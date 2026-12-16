@@ -4,6 +4,7 @@
 //
 // LEVELS: Reihenfolge der Lektionen. Sie folgt dem üblichen Aufbau im
 // Tastschreib-Unterricht: Grundstellung -> obere Reihe -> untere Reihe ->
+// (je Reihe zuerst die Zeigefinger, dann Mittel-, Ring- und kleine Finger) ->
 // Umlaute -> Großschreibung -> Satzzeichen -> Ziffern, mit regelmäßigen
 // Wiederholungen. "add" = neue Tasten der Lektion.
 // type: keys (neue Tasten), review (Wiederholung), shift (Großschreibung),
@@ -12,18 +13,18 @@
 
 const LEVELS = [
   { id: 'l01', type: 'keys',   name: 'Grundstellung',               add: 'asdfjklö' },
-  { id: 'l02', type: 'keys',   name: 'Mittelfinger oben',           add: 'ei' },
   { id: 'l03', type: 'keys',   name: 'Zeigefinger zur Mitte',       add: 'gh' },
-  { id: 'w01', type: 'review', name: 'Wiederholung 1',              add: '' },
   { id: 'l04', type: 'keys',   name: 'Zeigefinger oben',            add: 'ru' },
   { id: 'l05', type: 'keys',   name: 'Zeigefinger oben zur Mitte',  add: 'tz' },
+  { id: 'w01', type: 'review', name: 'Wiederholung 1',              add: '' },
+  { id: 'l02', type: 'keys',   name: 'Mittelfinger oben',           add: 'ei' },
   { id: 'l06', type: 'keys',   name: 'Ringfinger oben',             add: 'wo' },
+  { id: 'l10', type: 'keys',   name: 'Kleine Finger oben',          add: 'qp' },
   { id: 'w02', type: 'review', name: 'Wiederholung 2',              add: '' },
-  { id: 'l07', type: 'keys',   name: 'Mittelfinger unten',          add: 'c,' },
   { id: 'l08', type: 'keys',   name: 'Zeigefinger unten',           add: 'nm' },
   { id: 'l09', type: 'keys',   name: 'Zeigefinger unten zur Mitte', add: 'vb' },
+  { id: 'l07', type: 'keys',   name: 'Mittelfinger unten',          add: 'c,' },
   { id: 'w03', type: 'review', name: 'Wiederholung 3',              add: '' },
-  { id: 'l10', type: 'keys',   name: 'Kleine Finger oben',          add: 'qp' },
   { id: 'l11', type: 'keys',   name: 'Ringfinger unten',            add: 'x.' },
   { id: 'l12', type: 'keys',   name: 'Kleine Finger unten',         add: 'y-' },
   { id: 'l13', type: 'keys',   name: 'Umlaute und ß',               add: 'äüß' },

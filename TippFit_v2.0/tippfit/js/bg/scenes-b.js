@@ -322,6 +322,17 @@
   // Nur „hilfe“ verrät ein paar Befehle – die übrigen stehen versteckt in Büchern der Bücherei.
   const TERM_JOKES = ['Warum können Geister so schlecht lügen? Man kann durch sie hindurchsehen. 👻', 'Was macht ein Pirat am Computer? Er drückt die Enter-Taste … ARRR! 🏴‍☠️', 'Treffen sich zwei Tasten. Sagt die eine: „Ich bin Leer.“ Sagt die andere: „Ich bin Enter – komm rein!“', 'Wie nennt man einen Bumerang, der nicht zurückkommt? Stock. 🪵', 'Was ist grün und klopft an die Tür? Ein Klopfsalat. 🥬', 'Warum ging die Maus zum Arzt? Sie hatte einen Doppelklick im Knie. 🖱️'];
   const TERM_COLORS = { grün: [80, 255, 140], gruen: [80, 255, 140], blau: [90, 180, 255], pink: [255, 110, 200], gelb: [255, 225, 80], rot: [255, 90, 90], lila: [190, 130, 255], weiß: [235, 240, 235], weiss: [235, 240, 235], orange: [255, 160, 60] };
+  // ein gemalter Keks, einmal erzeugt und dann nur noch kopiert
+  let cookieCv = null;
+  function cookieSprite() {
+    if (cookieCv) return cookieCv;
+    const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+    const gr = g.createRadialGradient(26, 24, 4, 32, 32, 30); gr.addColorStop(0, '#f2c27a'); gr.addColorStop(0.75, '#d8984a'); gr.addColorStop(1, '#a8682a');
+    g.fillStyle = gr; g.beginPath(); for (let i = 0; i <= 24; i++) { const a = i / 24 * Math.PI * 2, rr = 29 - (i % 3 === 0 ? 1.5 : 0); g.lineTo(32 + Math.cos(a) * rr, 32 + Math.sin(a) * rr); } g.fill();
+    g.fillStyle = '#4a2a14'; for (const [x, y, r] of [[22, 20, 4], [40, 18, 3.5], [33, 33, 4.5], [18, 38, 3.5], [44, 40, 4], [30, 48, 3]]) { g.beginPath(); g.ellipse(x, y, r, r * 0.8, x / 9, 0, Math.PI * 2); g.fill(); }
+    g.fillStyle = 'rgba(255,240,200,.35)'; g.beginPath(); g.ellipse(24, 22, 10, 6, -0.6, 0, Math.PI * 2); g.fill();
+    return (cookieCv = c);
+  }
   function termRun(S, raw) {
     const D = S.data, cmd = raw.trim(), lc = cmd.toLowerCase().replace(/\s+/g, ' '), name = String(Store.get('name', '') || 'Tipp-Profi').slice(0, 16);
     const out = [];
@@ -422,8 +433,10 @@
           fx.drops.forEach((y, i) => { for (let j = 0; j < 14; j++) { ctx.fillStyle = j ? `rgba(${R},${G},${B},${1 - j / 14})` : '#eaffea'; ctx.fillText(String.fromCharCode(0x30A0 + ((i * 7 + j * 13 + Math.floor(t * 12)) % 96)), i * 16, y - j * 16); } fx.drops[i] = y > h + 240 ? rnd(-200, 0) : y + dt * (180 + (i % 5) * 40); });
           ctx.globalAlpha = 1;
         } else {
-          const rate = fx.kind === 'magic' ? 6 : 4;
-          if (fx.k < fx.len - 1.5) for (let i = 0; i < rate; i++) D.parts.push({ x: fx.kind === 'magic' ? w / 2 + rnd(-w * 0.4, w * 0.4) : rnd(0, w), y: fx.kind === 'magic' ? h / 2 + rnd(-h * 0.35, h * 0.35) : -20, vx: rnd(-30, 30), vy: fx.kind === 'magic' ? rnd(-40, 20) : rnd(80, 200), r: rnd(0, 6), vr: rnd(-4, 4), a: 1, hue: rnd(0, 360), kind: fx.kind });
+          // zeitbasiert und gedeckelt (spart Rechenleistung, egal wie viele Bilder pro Sekunde)
+          const rate = fx.kind === 'magic' ? 60 : fx.kind === 'cookie' ? 14 : 40; fx.acc = (fx.acc || 0) + rate * dt;
+          const cap = fx.kind === 'cookie' ? 45 : 160;
+          for (; fx.acc >= 1; fx.acc--) if (fx.k < fx.len - 1.5 && D.parts.length < cap) D.parts.push({ x: fx.kind === 'magic' ? w / 2 + rnd(-w * 0.4, w * 0.4) : rnd(0, w), y: fx.kind === 'magic' ? h / 2 + rnd(-h * 0.35, h * 0.35) : -20, vx: rnd(-30, 30), vy: fx.kind === 'magic' ? rnd(-40, 20) : rnd(80, 200), r: rnd(0, 6), vr: rnd(-4, 4), a: 1, hue: rnd(0, 360), kind: fx.kind });
         }
         if (fx.k >= fx.len) D.fx = null;
       }
@@ -431,13 +444,13 @@
       D.parts = D.parts.filter(p => {
         p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt; p.a -= dt * (p.kind === 'magic' ? 0.9 : 0.25); if (p.a <= 0 || p.y > h + 30) return false;
         ctx.globalAlpha = Math.min(1, p.a);
-        if (p.kind === 'cookie') { ctx.font = '26px system-ui'; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillText('🍪', 0, 0); ctx.restore(); }
+        if (p.kind === 'cookie') { ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.drawImage(cookieSprite(), -15, -15, 30, 30); ctx.restore(); }
         else if (p.kind === 'party') { ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = `hsl(${p.hue},95%,60%)`; ctx.fillRect(-5, -3, 10, 6); ctx.restore(); }
         else { ctx.fillStyle = `hsl(${p.hue},100%,75%)`; ctx.beginPath(); for (let k = 0; k < 8; k++) { const an = k * Math.PI / 4 + p.r, rr2 = k % 2 ? 2 : 7; ctx.lineTo(p.x + Math.cos(an) * rr2, p.y + Math.sin(an) * rr2); } ctx.fill(); }
         return true;
-      }).slice(-500);
+      }).slice(-200);
       ctx.globalAlpha = 1; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-      ctx.fillStyle = 'rgba(0,0,0,.25)'; for (let y = 0; y < h; y += 3) ctx.fillRect(0, y, w, 1);
+      ctx.drawImage(S.cache('scan', w, h, g => { g.fillStyle = 'rgba(0,0,0,.25)'; for (let y = 0; y < h; y += 3) g.fillRect(0, y, w, 1); }), 0, 0, w, h);
       // „Schummeln ist nicht okay“-Fenster
       if (D.cheat) {
         const ch = D.cheat; ch.k += dt; const sc = ch.k < 0.25 ? 0.6 + 0.4 * BG.U.ease(ch.k / 0.25) : ch.k > 4.6 ? Math.max(0, (5 - ch.k) / 0.4) : 1;

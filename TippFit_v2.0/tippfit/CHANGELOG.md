@@ -1,5 +1,21 @@
 # TippFit – Änderungen
 
+## Neu in Version 2.1
+
+- **🪐 Sonnensystem:**
+  - Absturz bei hohem Tempo behoben: Das System verschwindet nicht mehr nach wenigen Sekunden (geozentrische Spuren werden bei sehr hohem Tempo neu aufgebaut).
+  - Tempo sinnvoll begrenzt: höchstens etwa 2 Jahre pro Sekunde.
+  - Echter Maßstab geprüft. Mondabstände von Jupiter, Saturn, Uranus und Neptun auf die mittleren Planetenradien korrigiert, Saturnringe angepasst.
+  - Ein Zeichenfehler in einem Hintergrund beendet die Animation nicht mehr sofort.
+- **🖱️ Scroll-Schutz für „Bühne frei“:** Wer schnell nach unten scrollt, bleibt unten stehen. Erst eine neue Scroll-Bewegung nach etwa einer Sekunde Pause schiebt die Kacheln weg. Zurück reicht eine Bewegung nach oben. Gilt für alle Hintergründe.
+- **💻 Hacker-Terminal:** Der Keks-Befehl ist deutlich sparsamer (gemalte Kekse statt Emoji-Schrift, begrenzte Anzahl, Rasterlinien zwischengespeichert).
+- **📚 Lektionen neu sortiert:** In jeder Reihe zuerst die Zeigefinger, dann Mittel-, Ring- und kleine Finger.
+  - Obere Reihe: g h → r u → t z → Wiederholung → e i → w o → q p.
+  - Untere Reihe: n m → v b → c , → Wiederholung → x . → y -.
+  - Der Fortschritt bleibt erhalten (er hängt an der Lektion, nicht an ihrer Nummer).
+- **🎶 Takt-Tasten: „Zwischentöne bei eigenen Liedern“** (neue Einstellung, aus als Standard): Steine kommen nicht nur auf den Takt, sondern auch auf echte Töne aus der Musik (Melodie, Akkorde, Schlagzeug). Je lauter und voller die Musik, desto mehr Steine. Leise Stellen bleiben ruhig.
+- **🪐 Planeten-Tanz:** Die Planetenauswahl zeigt jetzt zu jedem Planeten sein Bild (Liste mit Bildchen, bedienbar mit Maus, Touch und Tastatur). Die seltsamen Symbole bei Merkur, Venus und Mars sind weg.
+
 ## Neu in Version 2.0 (zweite Vollversion)
 
 - **🪐 Neues Design „Sonnensystem (3D)“:**

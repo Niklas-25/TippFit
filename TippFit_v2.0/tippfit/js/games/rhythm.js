@@ -54,7 +54,7 @@
       { value: 'r-bottom', label: 'Untere Reihe: y x c v b n m , . -', keys: 'yxcvbnm,.-' },
       { value: 'r-left', label: 'Linke Hand: q w e r t a s d f g', keys: 'qwertasdfg' },
       { value: 'r-right', label: 'Rechte Hand: z u i o p h j k l ö', keys: 'zuiophjklö' },
-      { value: 'r-ei', label: 'Grundreihe + e i (Lektion 2)', keys: 'asdfeijklö' },
+      { value: 'r-ei', label: 'Grundreihe + e i (Mittelfinger oben)', keys: 'asdfeijklö' },
       { value: 'r-ru', label: 'f j + r u t z g h (Zeigefinger oben)', keys: 'frtgjuzh' }
     ],
     options: [
@@ -65,6 +65,8 @@
       { id: 'lives', type: 'seg', label: 'Herzen', def: '5', choices: [['3', '❤️ 3'], ['4', '❤️ 4'], ['5', '❤️ 5']] },
       { id: 'regain', type: 'check', label: '💖 Herz zurückgewinnen (alle 30 Treffer in Folge)', short: 'Herz zurückgewinnen', def: true },
       { id: 'holds', type: 'check', label: 'Lange Töne gedrückt halten', short: 'Halten', def: true },
+      { id: 'rich', type: 'check', label: '🎶 Zwischentöne bei eigenen Liedern', short: 'Zwischentöne', def: false,
+        note: 'Nur für hochgeladene Lieder: Statt nur dem Takt (Bass) zu folgen, kommen zusätzlich Steine auf echte Töne aus der Musik – Melodie, Akkorde, Schlagzeug. Je lauter und voller die Musik, desto mehr Steine; leise Stellen bleiben ruhig. Fühlt sich an wie richtig mitspielen – ist aber schwerer.' },
       { id: 'chords', type: 'seg', label: 'Zwei Tasten gleichzeitig', short: 'Zwei Tasten', def: 'off',
         choices: [['off', '1️⃣ aus'], ['hands', '🙌 ja – linke + rechte Hand'], ['any', '✌️ ja – auch gleiche Hand']],
         note: 'Bei kräftigen Schlägen kommen zwei Steine auf einmal. Es sind immer zwei verschiedene Finger (z. B. f + j), nie derselbe Finger (z. B. d + e). „Linke + rechte Hand“ ist leichter. Beide Steine getroffen = ✌️ Extrapunkte.' },
@@ -150,7 +152,7 @@
 
   // Steine für eigene Lieder: liegen genau auf dem erkannten Beat-Raster (siehe js/songlib.js)
   function tilesForAudio(analysis, t0, level, duration, tempo = 1) {
-    const picked = SongLib.events(analysis, level, duration, { holds: cfg.holds, tempo });
+    const picked = SongLib.events(analysis, level, duration, { holds: cfg.holds, tempo, rich: !!cfg.rich });
     const zs = picked.map(o => o.z).sort((a, b) => a - b);
     const n = s.lanes.length;
     let prevLane = -1, same = 0, prevT = -9;

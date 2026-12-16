@@ -20,19 +20,19 @@
     { id: 'earth', n: 'Erde', col: '#4a90e0', orb: '#5aa8ff', el: [1.00000, 0.01671, 0.0, 100.4645, 102.9377, 0, 35999.3724], r: 6371, day: 23.93, tilt: 23.44, temp: '≈ 15 °C', moonsN: 1, fact: 'Der einzige bekannte Ort mit Leben – und mit Leuten, die 10-Finger-Schreiben üben.' },
     { id: 'mars', n: 'Mars', col: '#d0603a', orb: '#ff7a4a', el: [1.52371, 0.09339, 1.8497, -4.5534, -23.9436, 49.5596, 19140.3027], r: 3390, day: 24.62, tilt: 25.19, temp: '≈ −63 °C', moonsN: 2, fact: 'Hier steht der Olympus Mons, der höchste Vulkan im Sonnensystem.' },
     { id: 'jupiter', n: 'Jupiter', col: '#d8b48a', orb: '#e8b070', el: [5.20289, 0.04839, 1.3044, 34.3964, 14.7285, 100.4739, 3034.7461], r: 69911, day: 9.93, tilt: 3.13, temp: '≈ −110 °C (Wolken)', moonsN: 'über 90', fact: 'Der Große Rote Fleck ist ein Sturm, größer als die Erde.' },
-    { id: 'saturn', n: 'Saturn', col: '#e6d29a', orb: '#ffe08a', el: [9.53668, 0.05386, 2.4859, 49.9548, 92.5988, 113.6624, 1222.4937], r: 58232, day: 10.66, tilt: 26.73, temp: '≈ −140 °C (Wolken)', moonsN: 'über 270', fact: 'Saturn hat eine so geringe Dichte, dass er in einer riesigen Badewanne schwimmen würde.', ring: [1.24, 2.27] },
+    { id: 'saturn', n: 'Saturn', col: '#e6d29a', orb: '#ffe08a', el: [9.53668, 0.05386, 2.4859, 49.9548, 92.5988, 113.6624, 1222.4937], r: 58232, day: 10.66, tilt: 26.73, temp: '≈ −140 °C (Wolken)', moonsN: 'über 270', fact: 'Saturn hat eine so geringe Dichte, dass er in einer riesigen Badewanne schwimmen würde.', ring: [1.28, 2.35] },
     { id: 'uranus', n: 'Uranus', col: '#9adbe0', orb: '#8af0f0', el: [19.18916, 0.04726, 0.7726, 313.2381, 170.9543, 74.0170, 428.4820], r: 25362, day: -17.24, tilt: 97.77, temp: '≈ −195 °C', moonsN: 29, fact: 'Rollt auf seiner Bahn – seine Achse liegt fast flach.', ring: [1.6, 2.0], faint: true },
     { id: 'neptune', n: 'Neptun', col: '#3a66d8', orb: '#5a80ff', el: [30.06992, 0.00859, 1.7700, -55.1203, 44.9640, 131.7841, 218.4594], r: 24622, day: 16.11, tilt: 28.32, temp: '≈ −200 °C', moonsN: 16, fact: 'Hier wehen die schnellsten Winde: über 2000 km/h.' },
     { id: 'pluto', n: 'Pluto', col: '#d8c0a0', orb: '#ff9ad0', el: [39.48212, 0.24882, 17.1404, 238.9290, 224.0689, 110.3039, 145.2078], r: 1188, day: -153.3, tilt: 122.5, temp: '≈ −230 °C', moonsN: 5, fact: 'Seit 2006 ein Zwergplanet – mit einem riesigen Herz aus Stickstoffeis.', dwarf: true }
   ];
-  // Monde: Name, Radius [km], Abstand [Planetenradien], Umlauf [Tage], Farbe, Bild
+  // Monde: Name, Radius [km], Abstand [mittlere Planetenradien], Umlauf [Tage], Farbe, Bild
   const MOONS = {
     earth: [['Mond', 1737, 60.3, 27.32, '#c8c8c8', 'moon', 'Immer dieselbe Seite zeigt zur Erde.']],
     mars: [['Phobos', 11, 2.76, 0.319, '#9a8a7a', 'rock', 'Kreist schneller, als sich Mars dreht.'], ['Deimos', 6, 6.9, 1.263, '#a89a88', 'rock', 'Winzig: nur etwa 12 km groß.']],
-    jupiter: [['Io', 1822, 5.9, 1.769, '#e8d060', 'io', 'Der Mond mit den meisten aktiven Vulkanen.'], ['Europa', 1561, 9.4, 3.551, '#e8e0d0', 'europa', 'Unter dem Eis liegt vermutlich ein Ozean.'], ['Ganymed', 2634, 15.0, 7.155, '#a89a8a', 'moon', 'Der größte Mond im Sonnensystem – größer als Merkur.'], ['Kallisto', 2410, 26.3, 16.69, '#7a6a5a', 'moon', 'Übersät mit Kratern.']],
-    saturn: [['Mimas', 198, 3.1, 0.942, '#cfcfcf', 'moon', 'Hat einen riesigen Krater.'], ['Enceladus', 252, 4.0, 1.370, '#f4f8ff', 'europa', 'Spritzt Wasserfontänen ins All.'], ['Rhea', 764, 9.0, 4.518, '#c8c4bc', 'moon', 'Zweitgrößter Saturnmond.'], ['Titan', 2575, 20.3, 15.95, '#e0a850', 'titan', 'Hat eine dichte Atmosphäre und Methan-Seen.'], ['Iapetus', 735, 59.1, 79.3, '#8a7a6a', 'moon', 'Eine Seite hell, eine Seite dunkel.']],
-    uranus: [['Miranda', 236, 5.1, 1.413, '#b8b8b8', 'moon', 'Hat 20 km hohe Klippen.'], ['Ariel', 579, 7.5, 2.520, '#c8c8c8', 'moon', 'Der hellste Uranusmond.'], ['Titania', 789, 17.1, 8.706, '#b8aca0', 'moon', 'Der größte Uranusmond.'], ['Oberon', 761, 22.8, 13.46, '#a89c90', 'moon', 'Der äußerste große Uranusmond.']],
-    neptune: [['Triton', 1353, 14.3, -5.877, '#d8c8c0', 'europa', 'Kreist rückwärts – vermutlich ein eingefangenes Objekt.'], ['Proteus', 210, 4.75, 1.122, '#8a8a8a', 'rock', 'Hat eine eckige Form.']],
+    jupiter: [['Io', 1822, 6.03, 1.769, '#e8d060', 'io', 'Der Mond mit den meisten aktiven Vulkanen.'], ['Europa', 1561, 9.6, 3.551, '#e8e0d0', 'europa', 'Unter dem Eis liegt vermutlich ein Ozean.'], ['Ganymed', 2634, 15.31, 7.155, '#a89a8a', 'moon', 'Der größte Mond im Sonnensystem – größer als Merkur.'], ['Kallisto', 2410, 26.93, 16.69, '#7a6a5a', 'moon', 'Übersät mit Kratern.']],
+    saturn: [['Mimas', 198, 3.19, 0.942, '#cfcfcf', 'moon', 'Hat einen riesigen Krater.'], ['Enceladus', 252, 4.09, 1.370, '#f4f8ff', 'europa', 'Spritzt Wasserfontänen ins All.'], ['Rhea', 764, 9.05, 4.518, '#c8c4bc', 'moon', 'Zweitgrößter Saturnmond.'], ['Titan', 2575, 20.98, 15.95, '#e0a850', 'titan', 'Hat eine dichte Atmosphäre und Methan-Seen.'], ['Iapetus', 735, 61.15, 79.3, '#8a7a6a', 'moon', 'Eine Seite hell, eine Seite dunkel.']],
+    uranus: [['Miranda', 236, 5.1, 1.413, '#b8b8b8', 'moon', 'Hat 20 km hohe Klippen.'], ['Ariel', 579, 7.5, 2.520, '#c8c8c8', 'moon', 'Der hellste Uranusmond.'], ['Titania', 789, 17.19, 8.706, '#b8aca0', 'moon', 'Der größte Uranusmond.'], ['Oberon', 761, 23.01, 13.46, '#a89c90', 'moon', 'Der äußerste große Uranusmond.']],
+    neptune: [['Triton', 1353, 14.41, -5.877, '#d8c8c0', 'europa', 'Kreist rückwärts – vermutlich ein eingefangenes Objekt.'], ['Proteus', 210, 4.75, 1.122, '#8a8a8a', 'rock', 'Hat eine eckige Form.']],
     pluto: [['Charon', 606, 16.5, 6.387, '#a8a0a0', 'moon', 'Halb so groß wie Pluto – die beiden umkreisen sich gegenseitig.'], ['Nix', 25, 41, 24.9, '#c8c8c8', 'rock', 'Ein kleiner, länglicher Mond.'], ['Hydra', 25, 54, 38.2, '#c8c8c8', 'rock', 'Der äußerste Plutomond.']]
   };
   const BELTS = {
@@ -213,7 +213,7 @@
   function fmtNum(v, dg = 0) { return v.toLocaleString('de-DE', { maximumFractionDigits: dg, minimumFractionDigits: dg }); }
   function fmtDays(d) { const a = Math.abs(d); return a >= 700 ? fmtNum(a / 365.25, 1) + ' Jahre' : a >= 2 ? fmtNum(a, a < 20 ? 1 : 0) + ' Tage' : fmtNum(a * 24, 1) + ' Stunden'; }
   // Tempo-Regler 0 … 100 → Tage pro Sekunde (0 = Pause)
-  const speedOf = v => v <= 0 ? 0 : 0.02 * Math.pow(10, v / 100 * 5);
+  const speedOf = v => v <= 0 ? 0 : 0.02 * Math.pow(10, Math.min(v, 100) / 100 * 4.56);
   function speedLabel(v) { const s = speedOf(v); if (!s) return 'Pause'; if (s < 1 / 24 * 1.5) return fmtNum(s * 24 * 60, 0) + ' Min./s'; if (s < 1.5) return fmtNum(s * 24, 1) + ' Std./s'; if (s < 200) return fmtNum(s, s < 10 ? 1 : 0) + ' Tage/s'; return fmtNum(s / 365.25, 1) + ' Jahre/s'; }
 
   const TRAIL_W = { sun: 365, mercury: 365, venus: 2920, mars: 1560, jupiter: 2400, saturn: 3000, uranus: 3000, neptune: 3000, pluto: 3000, moon: 30 };
@@ -306,12 +306,14 @@
     },
     geoAU(id, d) { const e = kepler(BODIES[2].el, d); return id === 'sun' ? mul(e, -1) : sub(kepler(BODIES.find(b => b.id === id).el, d), e); },
     stepTrails(S) {
-      const D = S.data; if (!D.trail || Math.abs(D.day - D.trailDay) > 4000) return this.fillTrails(S);
+      const D = S.data; if (!D.trail || !isFinite(D.day) || Math.abs(D.day - D.trailDay) > 4000) return this.fillTrails(S);
       for (const id in D.trail) {
         const pts = D.trail[id], W = TRAIL_W[id], stepD = W / D.trailN;
+        // zu weit hinterher (sehr schnell / Ruckler) oder rückwärts: neu aufbauen statt abzustürzen
+        if (!pts.length || (D.day - pts[pts.length - 1].d) / stepD > 60 || D.day < pts[pts.length - 1].d - stepD) return this.fillTrails(S);
         let last = pts[pts.length - 1].d, guard = 0;
-        while (D.day - last >= stepD && guard++ < 40) { last += stepD; pts.push({ d: last, p: this.geoAU(id, last) }); }
-        while (pts.length && pts[0].d < D.day - W) pts.shift();
+        while (D.day - last >= stepD && guard++ < 60) { last += stepD; pts.push({ d: last, p: this.geoAU(id, last) }); }
+        while (pts.length > 2 && pts[0].d < D.day - W) pts.shift();
       }
       D.trailDay = D.day;
     },

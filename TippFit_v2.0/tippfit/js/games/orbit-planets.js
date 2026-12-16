@@ -18,7 +18,7 @@ const OrbitPlanets = (() => {
     ['c-orange', '🟠 Orange', 'color', '#ff9a3a', 5], ['c-pink', '🩷 Pink', 'color', '#ff7ac8', 5], ['c-white', '⚪ Schneeweiß', 'color', '#f4f6ff', 5], ['c-black', '⚫ Mitternacht', 'color', '#2a2e44', 8],
     // Sonnensystem
     ['earth', '🌍 Erde', 'solar', '#4a90e0', 0], ['moon', '🌕 Mond', 'solar', '#c8c8c8', 0],
-    ['mercury', '☿ Merkur', 'solar', '#b9b3a8', 15], ['venus', '♀ Venus', 'solar', '#e8cf98', 20], ['mars', '♂ Mars', 'solar', '#ff7a4a', 25],
+    ['mercury', 'Merkur', 'solar', '#b9b3a8', 15], ['venus', 'Venus', 'solar', '#e8cf98', 20], ['mars', 'Mars', 'solar', '#ff7a4a', 25],
     ['jupiter', '🟤 Jupiter', 'solar', '#e8b070', 40], ['saturn', '🪐 Saturn', 'solar', '#ffe08a', 0, { t: 'Schaffe 10 Level', ok: () => levelsDone() >= 10 }],
     ['uranus', '🩵 Uranus', 'solar', '#8af0f0', 35], ['neptune', '🔷 Neptun', 'solar', '#5a80ff', 35], ['pluto', '💗 Pluto', 'solar', '#ffb8e0', 0, { t: 'Sammle 30 Sterne', ok: () => starsAll() >= 30 }],
     ['io', '🌋 Io (Jupitermond)', 'solar', '#e8d060', 30], ['europa', '🧊 Europa (Jupitermond)', 'solar', '#e8e0d0', 30], ['titan', '🟠 Titan (Saturnmond)', 'solar', '#e0a850', 30],
@@ -125,5 +125,82 @@ const OrbitPlanets = (() => {
     ctx.beginPath(); ctx.arc(0, 0, r * 1.7, front ? 0 : Math.PI, front ? Math.PI : TAU); ctx.stroke(); ctx.restore();
   }
   const col = id => (BY[id] || BY['c-blue']).col;
-  return { LIST, BY, GROUPS, has, choices, shopItems, draw, col, lockText };
+
+  // ---------- Auswahlliste mit Bildern (für die Einstellungen) ----------
+  // Ein Knopf zeigt den gewählten Planeten; darunter klappt eine Liste mit Bildchen auf.
+  // Bedienbar mit Maus, Touch und Tastatur (Pfeile, Pos1/Ende, Enter, Esc).
+  const plainName = n => n.replace(/^[^\p{L}\p{N}]+/u, '').trim();
+  function thumb(id, px) {
+    const c = document.createElement('canvas'), d = Math.min(2, window.devicePixelRatio || 1);
+    c.width = c.height = Math.round(px * d); c.style.width = c.style.height = px + 'px'; c.setAttribute('aria-hidden', 'true');
+    const g = c.getContext('2d'); g.scale(d, d);
+    try { draw(g, id, px / 2, px / 2, px * (/^(saturn|ringpink)$/.test(id) ? 0.21 : 0.3), 0); } catch (e) { /* Bild ist nur Schmuck */ }
+    return c;
+  }
+  let pickN = 0;
+  function picker(host, state, save, optId, label, def) {
+    if (!has(state[optId])) { state[optId] = def; save(); }
+    const uid = 'plp' + (++pickN);
+    host.innerHTML = `<span class="opt-title" id="${uid}-l">${label}</span>
+      <div class="pl-pick">
+        <button type="button" class="pl-btn field" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="${uid}-l ${uid}-v"><span class="pl-btn-img"></span><span class="pl-btn-name" id="${uid}-v"></span><span class="pl-caret" aria-hidden="true">▾</span></button>
+        <div class="pl-list hidden" role="listbox" tabindex="-1" aria-labelledby="${uid}-l"></div>
+      </div>`;
+    const btn = host.querySelector('.pl-btn'), list = host.querySelector('.pl-list');
+    const showCur = () => {
+      const p = BY[state[optId]]; const im = host.querySelector('.pl-btn-img'); im.innerHTML = ''; im.appendChild(thumb(p.id, 30));
+      host.querySelector('.pl-btn-name').textContent = plainName(p.n);
+    };
+    let built = false;
+    const build = () => {
+      built = true; list.innerHTML = '';
+      for (const [g, gn] of GROUPS) {
+        const grp = document.createElement('div'); grp.className = 'pl-grp'; grp.setAttribute('role', 'group');
+        const hd = document.createElement('div'); hd.className = 'pl-grp-h'; hd.textContent = gn; hd.id = uid + '-' + g; grp.setAttribute('aria-labelledby', hd.id); grp.appendChild(hd);
+        const row = document.createElement('div'); row.className = 'pl-grid';
+        LIST.filter(p => p.g === g).forEach(p => {
+          const ok = has(p.id), o = document.createElement('div');
+          o.className = 'pl-opt' + (ok ? '' : ' locked'); o.setAttribute('role', 'option'); o.id = uid + '-o-' + p.id; o.dataset.id = p.id;
+          o.setAttribute('aria-selected', String(p.id === state[optId])); if (!ok) o.setAttribute('aria-disabled', 'true');
+          o.appendChild(thumb(p.id, 40));
+          const nm = document.createElement('span'); nm.className = 'pl-n'; nm.textContent = plainName(p.n); o.appendChild(nm);
+          if (!ok) { const lk = document.createElement('span'); lk.className = 'pl-lock'; lk.textContent = lockText(p); o.appendChild(lk); }
+          o.addEventListener('click', () => { if (ok) choose(p.id); });
+          row.appendChild(o);
+        });
+        grp.appendChild(row); list.appendChild(grp);
+      }
+    };
+    const opts = () => [...list.querySelectorAll('.pl-opt')];
+    let act = null;
+    const setAct = el => { opts().forEach(o => o.classList.toggle('act', o === el)); act = el; if (el) { list.setAttribute('aria-activedescendant', el.id); el.scrollIntoView({ block: 'nearest' }); } };
+    const open = () => {
+      if (!built) build();
+      list.classList.remove('hidden'); btn.setAttribute('aria-expanded', 'true');
+      opts().forEach(o => o.setAttribute('aria-selected', String(o.dataset.id === state[optId])));
+      setAct(opts().find(o => o.dataset.id === state[optId]) || opts()[0]); list.focus();
+      setTimeout(() => document.addEventListener('pointerdown', outside, true), 0);
+    };
+    const close = (focusBtn) => { list.classList.add('hidden'); btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', outside, true); if (focusBtn) btn.focus(); };
+    const outside = e => { if (!host.contains(e.target)) close(false); };
+    const choose = id => { state[optId] = id; save(); showCur(); close(true); };
+    btn.addEventListener('click', () => list.classList.contains('hidden') ? open() : close(true));
+    btn.addEventListener('keydown', e => { if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) { e.preventDefault(); e.stopPropagation(); if (list.classList.contains('hidden')) open(); else close(true); } });
+    list.addEventListener('keydown', e => {
+      const all = opts(), i = all.indexOf(act), cols = Math.max(1, Math.round(list.querySelector('.pl-grid').clientWidth / (all[0].offsetWidth || 1)));
+      let n = null;
+      if (e.key === 'ArrowRight') n = all[Math.min(all.length - 1, i + 1)];
+      else if (e.key === 'ArrowLeft') n = all[Math.max(0, i - 1)];
+      else if (e.key === 'ArrowDown') n = all[Math.min(all.length - 1, i + cols)];
+      else if (e.key === 'ArrowUp') n = all[Math.max(0, i - cols)];
+      else if (e.key === 'Home') n = all[0];
+      else if (e.key === 'End') n = all[all.length - 1];
+      else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); if (act && act.getAttribute('aria-disabled') !== 'true') choose(act.dataset.id); return; }
+      else if (e.key === 'Escape' || e.key === 'Tab') { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); } close(e.key === 'Escape'); return; }
+      if (n) { e.preventDefault(); setAct(n); }
+    });
+    showCur();
+  }
+
+  return { LIST, BY, GROUPS, has, choices, shopItems, draw, col, lockText, picker };
 })();

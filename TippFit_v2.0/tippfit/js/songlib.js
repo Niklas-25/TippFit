@@ -413,6 +413,12 @@ const SongLib = (() => {
     const hiFl = new Float32Array(nF); for (let i = 0; i < nF; i++) hiFl[i] = Math.max(fMid[i], fHigh[i] * 0.9);
     const hits = peaks(hiFl, { k: 1.5, floor: 0.16, minGap: 0.07 }).map(o => ({ t: refine(full, buffer.sampleRate, fT(o.f) - 0.012, 0.04, 0.02), s: Math.round(o.s * 1000) / 1000 }));
     kicks.forEach(k => { k.z = cenAt(k.t); }); hits.forEach(h => { h.z = cenAt(h.t); });
+    // v2.1: feinere Anschläge für „Zwischentöne“ (Melodie, Akkorde, leise Schläge) mit ihrer Lautstärke
+    const melFl = new Float32Array(nF); for (let i = 0; i < nF; i++) melFl[i] = fMid[i] + 0.6 * fHigh[i] + 0.35 * fLow[i];
+    const notes = peaks(normalize(melFl), { k: 1.12, floor: 0.07, minGap: 0.06 }).map(o => {
+      const t = refine(full, buffer.sampleRate, fT(o.f) - 0.012, 0.04, 0.02);
+      return { t, s: Math.round(o.s * 1000) / 1000, e: Math.round(level(o.f) * 1000) / 1000, z: cenAt(t) };
+    });
 
     // ---- Schläge ----
     const peak = (f, w = 2) => { let m = 0; for (let k = -w; k <= w; k++) m = Math.max(m, raw[Math.round(f) + k] || 0); return m; };
@@ -437,7 +443,7 @@ const SongLib = (() => {
     const ivs = []; for (let i = 1; i < frames.length; i++) ivs.push(frames[i] - frames[i - 1]);
     const mIv = ivs.reduce((a, b) => a + b, 0) / (ivs.length || 1);
     const stability = ivs.length ? Math.sqrt(ivs.reduce((a, b) => a + (b - mIv) ** 2, 0) / ivs.length) / mIv : 0;
-    const result = { v: 5, bpm: Math.round(60 / beatLen), beatLen, beats, median, halfMedian, kicks, hits, stability: Math.round(stability * 1000) / 1000 };
+    const result = { v: 5, bpm: Math.round(60 / beatLen), beatLen, beats, median, halfMedian, kicks, hits, notes, stability: Math.round(stability * 1000) / 1000 };
     analysisCache[id] = result;
     return result;
   }
@@ -526,11 +532,29 @@ const SongLib = (() => {
       if (!dbl && pl.i - lastSub < spacing) continue;
       if (h.s >= need) { used.add(h); lastSub = pl.i; cands.push({ t: h.t, z: h.z, s: h.s, beat: pl.i + pl.q, kind: 'h', prio: 1 + h.s }); }
     }
+    // 3b. v2.1 „Zwischentöne“ (Einstellung): weitere echte Töne aus der Musik – je lauter die Stelle,
+    //     desto mehr Töne (wie beim echten Mitspielen). Leise Stellen bleiben ruhig.
+    const loudAt = t => { const b = B[beatAt(t)]; return b ? Math.max(0, Math.min(1, b.e)) : 0; };
+    if (opts.rich) {
+      const pool = (an.notes || []).concat(an.hits.filter(h => !used.has(h)), an.kicks.filter(k => !used.has(k)));
+      const subs = tri ? [1 / 3, 2 / 3] : [0.25, 0.5, 0.75];
+      for (const o of pool) {
+        if (o.t < 0.25 || o.t > duration - 0.25 || silentAt(o.t)) continue;
+        const loud = Math.max(loudAt(o.t), Math.min(1, o.e || 0));
+        if (loud < 0.12) continue;
+        const need = Math.max(0.16, 0.62 - 0.42 * loud - 0.015 * (level - 1));
+        const pl = place(o.t, subs);
+        if (o.s < (pl ? need : need + 0.22)) continue;
+        cands.push({ t: o.t, z: o.z, s: o.s, beat: pl ? pl.i + pl.q : beatAt(o.t) + 0.5, kind: 'n', prio: 0.6 + o.s * 0.5 + loud * 0.3, rich: loud });
+      }
+    }
     // 4. Mindestabstand: zuerst die wichtigsten Steine setzen
+    //    (mit Zwischentönen enger, je lauter die Musik – aber nie unspielbar dicht)
     cands.sort((a, b) => b.prio - a.prio);
     const taken = [];
-    const free = t => { for (const o of taken) if (Math.abs(o.t - t) < gapMin) return false; return true; };
-    for (const c of cands) if (free(c.t)) taken.push(c);
+    const gapFor = c => !opts.rich ? gapMin : Math.max(0.12 * tempo, gapMin * (0.85 - 0.35 * loudAt(c.t)));
+    const free = c => { const g = gapFor(c); for (const o of taken) if (Math.abs(o.t - c.t) < g) return false; return true; };
+    for (const c of cands) if (free(c)) taken.push(c);
     taken.sort((a, b) => a.t - b.t);
     // 5. Lange Töne: nach einem kräftigen Schlag klingt die Musik weiter, die nächsten Schläge sind leise
     if (opts.holds && level >= 2) {
@@ -548,7 +572,7 @@ const SongLib = (() => {
         while (taken[j + 1] && taken[j + 1].t < end + gapMin * 0.5) taken.splice(j + 1, 1);
       }
     }
-    return taken.map(({ prio, ...o }) => o);
+    return taken.map(({ prio, rich, ...o }) => o);
   }
 
   // ältere Regel (Raster), falls eine Analyse ohne Anschläge vorliegt

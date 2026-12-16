@@ -1,4 +1,4 @@
-# TippFit – 10-Finger-Training für die Schule (Version 2.0)
+# TippFit – 10-Finger-Training für die Schule (Version 2.1)
 
 Ein Tippspiel im Browser. **Starten: Doppelklick auf `index.html`.** Es braucht kein Internet, keine Installation und keine Adminrechte (Chrome, Edge oder Firefox).
 
@@ -109,6 +109,22 @@ Filmmusik wie *Interstellar* (Hans Zimmer) ist urheberrechtlich geschützt und d
   - Extras einzelner Designs: 🌌 Galaxie (Größe, Neigung von „von oben“ bis „von der Seite“, Drehung), Magic Fluid (Maus-Stärke, Zufall, **Größe der Farbwolken**, Lebensdauer der Farbe), Pixel-Weltraum (eigene Pixel-Figuren malen), Tageszeit (Ort, Wetter, Uhrzeit vorspulen).
 - **Tageszeit (live):** Himmel, Sonne, Mond und sogar Kacheln und Menüband folgen dem echten Sonnenstand (ohne Internet, nur über die Uhrzeit). Wer möchte, schaltet **echtes Wetter** dazu: Dann wird nur der ungefähre Ort (Koordinaten, gerundet) an open-meteo.com geschickt.
 - Bei „Animationen aus“ steht jeder Hintergrund still.
+
+## Neu in Version 2.1
+
+- **🪐 Sonnensystem:**
+  - Absturz bei hohem Tempo behoben: Das System verschwindet nicht mehr nach wenigen Sekunden (geozentrische Spuren werden bei sehr hohem Tempo neu aufgebaut).
+  - Tempo sinnvoll begrenzt: höchstens etwa 2 Jahre pro Sekunde.
+  - Echter Maßstab geprüft. Mondabstände von Jupiter, Saturn, Uranus und Neptun auf die mittleren Planetenradien korrigiert, Saturnringe angepasst.
+  - Ein Zeichenfehler in einem Hintergrund beendet die Animation nicht mehr sofort.
+- **🖱️ Scroll-Schutz für „Bühne frei“:** Wer schnell nach unten scrollt, bleibt unten stehen. Erst eine neue Scroll-Bewegung nach etwa einer Sekunde Pause schiebt die Kacheln weg. Zurück reicht eine Bewegung nach oben. Gilt für alle Hintergründe.
+- **💻 Hacker-Terminal:** Der Keks-Befehl ist deutlich sparsamer (gemalte Kekse statt Emoji-Schrift, begrenzte Anzahl, Rasterlinien zwischengespeichert).
+- **📚 Lektionen neu sortiert:** In jeder Reihe zuerst die Zeigefinger, dann Mittel-, Ring- und kleine Finger.
+  - Obere Reihe: g h → r u → t z → Wiederholung → e i → w o → q p.
+  - Untere Reihe: n m → v b → c , → Wiederholung → x . → y -.
+  - Der Fortschritt bleibt erhalten (er hängt an der Lektion, nicht an ihrer Nummer).
+- **🎶 Takt-Tasten: „Zwischentöne bei eigenen Liedern“** (neue Einstellung, aus als Standard): Steine kommen nicht nur auf den Takt, sondern auch auf echte Töne aus der Musik (Melodie, Akkorde, Schlagzeug). Je lauter und voller die Musik, desto mehr Steine. Leise Stellen bleiben ruhig.
+- **🪐 Planeten-Tanz:** Die Planetenauswahl zeigt jetzt zu jedem Planeten sein Bild (Liste mit Bildchen, bedienbar mit Maus, Touch und Tastatur). Die seltsamen Symbole bei Merkur, Venus und Mars sind weg.
 
 ## Neu in Version 2.0 (zweite Vollversion)
 

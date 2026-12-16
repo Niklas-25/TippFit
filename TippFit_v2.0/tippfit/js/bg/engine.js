@@ -160,6 +160,19 @@ const BG = (() => {
   }
 
   function register(id, def) { reg[id] = def; }
+  // Zusatzschicht für eine vorhandene Szene (wird nach der Szene gezeichnet und bekommt Maus/Finger zuerst)
+  function layer(id, L) {
+    const d = reg[id]; if (!d) return;
+    const w = Object.create(d);
+    w.init = function (S) { if (d.init) d.init.call(d, S); try { L.init && L.init(S); } catch (e) {} };
+    w.draw = function (S) { d.draw.call(d, S); try { L.draw(S); } catch (e) { console.warn('BG layer', e); } };
+    w.pointer = function (S, type, p) { let r; try { r = L.pointer && L.pointer(S, type, p); } catch (e) {} if (r) return true; return d.pointer ? d.pointer.call(d, S, type, p) : undefined; };
+    w.cursor = function (S, x, y) { let c = ''; try { c = L.cursor ? L.cursor(S, x, y) : ''; } catch (e) {} return c || (d.cursor ? d.cursor.call(d, S, x, y) : ''); };
+    w.stageChange = function (S, on) { if (d.stageChange) d.stageChange.call(d, S, on); try { L.stageChange && L.stageChange(S, on); } catch (e) {} };
+    w.destroy = function (S) { if (d.destroy) d.destroy.call(d, S); try { L.destroy && L.destroy(S); } catch (e) {} };
+    if (d.resize) w.resize = function (S) { d.resize.call(d, S); try { L.resize && L.resize(S); } catch (e) {} };
+    reg[id] = w;
+  }
   function defFor(theme) {
     const d = reg[theme];
     if (!d) return null;
@@ -249,7 +262,7 @@ const BG = (() => {
     cur.last = now;
     S.dt = fr ? 0 : dt; S.t += S.dt; S.q = q(); S.frozenNow = fr;
     const t0 = performance.now();
-    try { cur.def.draw(S); } catch (e) { console.warn('BG draw', S.id, e); stop(); return; }
+    try { cur.def.draw(S); cur.errs = 0; } catch (e) { console.warn('BG draw', S.id, e); if ((cur.errs = (cur.errs || 0) + 1) > 8) { stop(); return; } }
     measure(performance.now() - t0, fps);
   }
 
@@ -314,16 +327,20 @@ const BG = (() => {
     if (S) { S.stage = !!on; if (!silent && cur.def.stageChange) { try { cur.def.stageChange(S, !!on); } catch (e) {} } }
     bgCache = new WeakMap();
   }
-  let wheelAcc = 0, wheelT = 0;
+  let wheelAcc = 0, wheelT = 0, wheelArmed = false;
   window.addEventListener('wheel', e => {
     if (inGame() || (App.isModalOpen && App.isModalOpen()) || /^(setup|results|lesson)$/.test(document.body.dataset.screen || '')) return;
     // v2.0: Szenen mit eigenem Zoom (Sonnensystem) bekommen das Mausrad auf der Bühne selbst
     if (cur && cur.S.stage && cur.def.wheel && isBg(e.target) && !frozen()) { try { cur.def.wheel(cur.S, e); } catch (x) {} return; }
-    const now = performance.now(); if (now - wheelT > 600) wheelAcc = 0; wheelT = now;
+    const now = performance.now(), gap = now - wheelT; wheelT = now;
     if (!document.body.classList.contains('bg-stage')) {
       const bottom = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
-      if (e.deltaY > 0 && bottom) { wheelAcc += e.deltaY; if (wheelAcc > 380) { wheelAcc = 0; setStage(true); } }
-    } else if (e.deltaY < 0) { wheelAcc += -e.deltaY; if (wheelAcc > 260) { wheelAcc = 0; setStage(false); } }
+      // Schutz: schnelles Herunterscrollen endet unten. Erst eine neue Bewegung nach kurzer Pause
+      // (unten angekommen, ~1 s Ruhe) öffnet die Bühne.
+      if (gap > 600) { wheelAcc = 0; wheelArmed = bottom && gap >= 950; }
+      if (!bottom) wheelArmed = false;
+      if (e.deltaY > 0 && bottom && wheelArmed) { wheelAcc += e.deltaY; if (wheelAcc > 380) { wheelAcc = 0; wheelArmed = false; setStage(true); } }
+    } else if (e.deltaY < 0) { if (gap > 600) wheelAcc = 0; wheelAcc += -e.deltaY; if (wheelAcc > 260) { wheelAcc = 0; setStage(false); } }
   }, { passive: true });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('bg-stage')) setStage(false); });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => stageButton()); else setTimeout(() => stageButton());
@@ -416,7 +433,7 @@ const BG = (() => {
   });
 
   return {
-    register, mount, stop, setStage, defFor, refresh, q, fpsCap, frozen, inGame, runInGame, isBg, boxes, someWord, shake, U,
+    register, layer, mount, stop, setStage, defFor, refresh, q, fpsCap, frozen, inGame, runInGame, isBg, boxes, someWord, shake, U,
     has: id => !!reg[id], list: () => Object.keys(reg), current: () => cur && cur.S
   };
 })();
