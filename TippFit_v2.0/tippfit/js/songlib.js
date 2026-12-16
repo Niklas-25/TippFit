@@ -1,0 +1,648 @@
+// =====================================================================
+// EIGENE LIEDER (Musikdateien) für Takt-Tasten
+// Die Dateien werden im Browser gespeichert (IndexedDB) – nur auf diesem
+// Rechner. Die Steine werden automatisch aus der Musik berechnet.
+// =====================================================================
+
+const SongLib = (() => {
+  const DB = 'tippfit_songs';
+  let db = null;
+  let metas = [];          // Liste für die Auswahl (wird beim Start geladen)
+  const analysisCache = {};
+
+  function open() {
+    if (db) return Promise.resolve(db);
+    return new Promise((resolve, reject) => {
+      if (!window.indexedDB) return reject(new Error('Kein IndexedDB'));
+      const req = indexedDB.open(DB, 1);
+      req.onupgradeneeded = () => {
+        req.result.createObjectStore('files');
+        req.result.createObjectStore('meta', { keyPath: 'id' });
+      };
+      req.onsuccess = () => { db = req.result; resolve(db); };
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  function tx(store, mode, fn) {
+    return open().then(d => new Promise((resolve, reject) => {
+      const t = d.transaction(store, mode);
+      const r = fn(t.objectStore(store));
+      t.oncomplete = () => resolve(r && r.result);
+      t.onerror = () => reject(t.error);
+    }));
+  }
+
+  function refresh() {
+    return open().then(d => new Promise(resolve => {
+      const r = d.transaction('meta').objectStore('meta').getAll();
+      r.onsuccess = () => { metas = r.result.sort((a, b) => a.created.localeCompare(b.created)); resolve(metas); rateMissing(); };
+      r.onerror = () => resolve(metas);
+    })).catch(() => metas);
+  }
+
+  // Schwierigkeit eines eigenen Liedes – auf derselben Skala wie die eingebauten Lieder
+  // (Töne pro Sekunde bei 100 % Tempo, Grenzen in DIFF_TIERS). Gemessen an 16 Testliedern:
+  //  • Dichte: Steine pro Sekunde Musik im hohen Level (wie viel in der Musik passiert),
+  //  • Tempo: schnellere Lieder sind schwerer (√-Kurve), über 150 BPM deutlich schwerer,
+  //    bei „halb erkanntem“ Tempo (kräftige Zwischenschläge unter 92 BPM) zählt das doppelte Tempo,
+  //  • Wackelndes Tempo (live gespielt, Rubato) macht das Treffen schwerer.
+  function rateInfo(an, duration) {
+    if (!an || !an.beats || an.beats.length < 4) return { nps: 1.6, bpm: 0 };
+    const active = an.beats.filter(b => b.e >= 0.015 && b.t > 0.25 && b.t < duration - 0.25).length;
+    const span = Math.max(4, active * an.beatLen);
+    const dens = events(an, 8, duration, { holds: false }).length / span;
+    const bpm = 60 / an.beatLen;
+    const feel = bpm < 92 && an.halfMedian >= an.median * 0.5 ? bpm * 2 : bpm;
+    const speed = Math.pow(Math.max(50, Math.min(220, feel)) / 110, 0.55) * (feel > 150 ? Math.pow(feel / 150, 1.5) : 1);
+    const wobble = 1 + Math.min(0.3, (an.stability || 0) * 3);
+    return { nps: Math.round(0.81 * dens * speed * wobble * 100) / 100, bpm: Math.round(bpm) };
+  }
+  // ältere Lieder ohne Bewertung (oder mit alter Bewertung) im Hintergrund neu bewerten
+  let rating = false;
+  async function rateMissing() {
+    if (rating) return;
+    rating = true;
+    let changed = false;
+    for (const m of metas.filter(x => typeof x.nps !== 'number' || x.v !== RATE_V)) {
+      try {
+        const buf = await loadBuffer(m.id);
+        delete analysisCache[m.id];   // alte Analyse (ältere Version) verwerfen
+        Object.assign(m, rateInfo(await analyze(m.id, buf), buf.duration), { v: RATE_V });
+        await tx('meta', 'readwrite', st => st.put(m));
+        changed = true;
+      } catch (e) { /* Datei defekt – ohne Bewertung lassen */ }
+    }
+    rating = false;
+    if (changed) window.dispatchEvent(new Event('songlib-rated'));
+  }
+  const RATE_V = 5;   // Version der Takt-Erkennung: ändert sie sich, werden alle eigenen Lieder neu bewertet
+  // „wird berechnet“, solange die Bewertung fehlt oder aus einer älteren Version stammt
+  function tier(meta) { return typeof meta.nps === 'number' && meta.v === RATE_V ? tierOf(meta.nps) : null; }
+
+  async function add(file, info) {
+    const ac = Sound.audio();
+    const buf = await file.arrayBuffer();
+    // prüfen, ob die Datei abspielbar ist
+    const audio = await ac.decodeAudioData(buf.slice(0));
+    const id = 'c' + Date.now().toString(36);
+    const meta = Object.assign({ id, created: new Date().toISOString(), duration: Math.round(audio.duration) }, info);
+    Object.assign(meta, rateInfo(await analyze(id, audio), audio.duration), { v: RATE_V });
+    await tx('files', 'readwrite', s => s.put(new Blob([buf], { type: file.type || 'audio/mpeg' }), id));
+    await tx('meta', 'readwrite', s => s.put(meta));
+    await refresh();
+    return meta;
+  }
+
+  async function remove(id) {
+    await tx('files', 'readwrite', s => s.delete(id));
+    await tx('meta', 'readwrite', s => s.delete(id));
+    delete analysisCache[id];
+    await refresh();
+  }
+
+  async function loadBuffer(id) {
+    const blob = await tx('files', 'readonly', s => s.get(id));
+    if (!blob) throw new Error('Datei nicht gefunden');
+    return Sound.audio().decodeAudioData(await blob.arrayBuffer());
+  }
+
+  // Filter im Browser (Web Audio, offline): Tiefpass = Bassdrum/Bass, Hochpass = Snare/Hi-Hat/Melodie
+  async function filtered(buffer, type, freq) {
+    try {
+      const Off = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      const off = new Off(1, buffer.length, buffer.sampleRate);
+      const src = off.createBufferSource();
+      src.buffer = buffer;
+      let node = src;
+      for (let k = 0; k < 2; k++) {   // zweimal = steilere Flanke
+        const f = off.createBiquadFilter();
+        f.type = type; f.frequency.value = freq; f.Q.value = 0.7;
+        node.connect(f); node = f;
+      }
+      node.connect(off.destination);
+      src.start();
+      return (await off.startRendering()).getChannelData(0);
+    } catch (e) { return null; }
+  }
+  const bassOf = buffer => filtered(buffer, 'lowpass', 150);
+
+  // ---------- Takt-Erkennung (Version 5) ----------
+  // 1. Frequenzanalyse (FFT, 100 Bilder pro Sekunde) in ~35 Bändern von 30 Hz bis 11 kHz.
+  // 2. „Spektraler Fluss“: Wo wird es in einem Band plötzlich lauter? Getrennt für
+  //    Bass (Bassdrum, Bass), Mitten (Snare, Gitarre, Stimme) und Höhen (Hi-Hat).
+  // 3. Tempo: Selbstähnlichkeit (Autokorrelation) des Flusses + „Kamm“ über die Vielfachen
+  //    (Takt, zwei Takte …). Die besten Kandidaten – auch doppelt/halb so schnell – werden
+  //    jeweils komplett durch das Lied verfolgt; gewählt wird der, dessen Schläge am
+  //    deutlichsten auf echten Anschlägen liegen. So gibt es keine 2:3-Fehler mehr
+  //    (vorher z. B. 87 statt 130 BPM – die Steine lagen dann neben dem Takt).
+  // 4. Schlag-Verfolgung (dynamische Programmierung) mit dem gewählten Tempo.
+  // 5. Bassdrum-/Snare-Anschläge werden auf die Millisekunde genau im Signal gesucht.
+  const FPS = 100, NFFT = 1024;
+  const nextTick = () => new Promise(r => setTimeout(r, 0));
+
+  function fftTables(N) {
+    const rev = new Uint32Array(N), bits = Math.log2(N);
+    for (let i = 0; i < N; i++) { let r = 0; for (let b = 0; b < bits; b++) r = (r << 1) | ((i >> b) & 1); rev[i] = r; }
+    const cos = new Float32Array(N / 2), sin = new Float32Array(N / 2);
+    for (let i = 0; i < N / 2; i++) { cos[i] = Math.cos(2 * Math.PI * i / N); sin[i] = -Math.sin(2 * Math.PI * i / N); }
+    return { N, rev, cos, sin };
+  }
+  function fft(re, im, T) {
+    const N = T.N;
+    for (let i = 0; i < N; i++) { const j = T.rev[i]; if (j > i) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+    for (let size = 2; size <= N; size <<= 1) {
+      const half = size >> 1, step = N / size;
+      for (let i = 0; i < N; i += size) {
+        for (let j = 0, k = 0; j < half; j++, k += step) {
+          const a = i + j, b = a + half;
+          const tr = re[b] * T.cos[k] - im[b] * T.sin[k], ti = re[b] * T.sin[k] + im[b] * T.cos[k];
+          re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+        }
+      }
+    }
+  }
+
+  // Spektrum: log. Bandenergie je Bild, dazu Lautstärke (RMS) und Klangfarbe (Schwerpunkt)
+  async function spectrum(buffer) {
+    const c0 = buffer.getChannelData(0), c1 = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : null;
+    const down = buffer.sampleRate >= 32000 ? 2 : 1, sr = buffer.sampleRate / down;
+    const len = Math.floor(c0.length / down), x = new Float32Array(len);
+    for (let i = 0; i < len; i++) {
+      let v = 0;
+      for (let k = 0; k < down; k++) { const j = i * down + k; v += c1 ? (c0[j] + c1[j]) * 0.5 : c0[j]; }
+      x[i] = v / down;
+    }
+    const N = NFFT, hop = sr / FPS, T = fftTables(N);
+    const nF = Math.max(3, Math.floor((len - N) / hop) + 1);
+    // Bänder (etwa ein Drittel Oktave), jedes mindestens ein FFT-Bin breit
+    const bands = [];
+    let lo = Math.max(1, Math.round(30 / sr * N));
+    for (let f = 30 * 1.26; ; f *= 1.26) {
+      const hi = Math.min(N / 2, Math.max(lo + 1, Math.round(Math.min(f, 11000) / sr * N)));
+      if (hi > lo) { bands.push({ lo, hi, c: (lo + hi) / 2 * sr / N }); lo = hi; }
+      if (f >= 11000 || lo >= N / 2) break;
+    }
+    const B = bands.length, S = new Float32Array(nF * B), rms = new Float32Array(nF), cen = new Float32Array(nF);
+    const win = new Float32Array(N); for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N);
+    const re = new Float32Array(N), im = new Float32Array(N), mag = new Float32Array(N / 2);
+    for (let t = 0; t < nF; t++) {
+      const st = Math.round(t * hop);
+      let e = 0;
+      for (let i = 0; i < N; i++) { const v = x[st + i] || 0; e += v * v; re[i] = v * win[i]; im[i] = 0; }
+      rms[t] = Math.sqrt(e / N);
+      fft(re, im, T);
+      for (let k = 1; k < N / 2; k++) mag[k] = Math.sqrt(re[k] * re[k] + im[k] * im[k]) / (N / 4);
+      let cw = 0, cs = 1e-9;
+      for (let b = 0; b < B; b++) {
+        let m = 0; for (let k = bands[b].lo; k < bands[b].hi; k++) m += mag[k] * mag[k];
+        m = Math.sqrt(m / (bands[b].hi - bands[b].lo));
+        S[t * B + b] = Math.log1p(100 * m);
+        cw += b * m; cs += m;
+      }
+      cen[t] = cw / cs;
+      if (t % 1500 === 1499) await nextTick();   // Seite bleibt bedienbar
+    }
+    return { S, nF, B, bands, rms, cen, sr, x, frameTime: f => (f * hop + N / 2) / sr };
+  }
+
+  // Positiver spektraler Fluss in den Bändern [from, to) – Vergleich mit dem Maximum der Nachbarbänder
+  // im vorigen Bild, damit Vibrato und gleitende Töne keine falschen Anschläge erzeugen
+  function bandFlux(sp, from, to) {
+    const { S, nF, B } = sp, f = new Float32Array(nF);
+    for (let t = 1; t < nF; t++) {
+      let s = 0;
+      for (let b = from; b < to; b++) {
+        const p = (t - 1) * B;
+        const prev = Math.max(S[p + b], b > 0 ? S[p + b - 1] : 0, b + 1 < B ? S[p + b + 1] : 0);
+        const d = S[t * B + b] - prev;
+        if (d > 0) s += d;
+      }
+      f[t] = s;
+    }
+    return f;
+  }
+  const pct = (arr, q) => { const a = Float32Array.from(arr).sort(); return a[Math.min(a.length - 1, Math.floor(a.length * q))] || 1e-9; };
+  function normalize(f, q = 0.98) { const r = pct(f, q) || 1e-9; const o = new Float32Array(f.length); for (let i = 0; i < f.length; i++) o[i] = Math.min(1.5, f[i] / r); return o; }
+
+  // Anschläge (Spitzen im Fluss) finden: über einer gleitenden Schwelle, lokales Maximum, Mindestabstand
+  function peaks(fl, opts) {
+    const n = fl.length, W = Math.round(FPS * 0.25), pre = 3, minGap = Math.round(FPS * (opts.minGap || 0.08));
+    const cs = new Float64Array(n + 1); for (let i = 0; i < n; i++) cs[i + 1] = cs[i] + fl[i];
+    const out = []; let last = -1e9;
+    for (let i = 2; i < n - 2; i++) {
+      const a = Math.max(0, i - W), b = Math.min(n, i + W), mean = (cs[b] - cs[a]) / (b - a);
+      if (fl[i] < mean * (opts.k || 1.4) + (opts.floor || 0.12)) continue;
+      let isMax = true;
+      for (let k = -pre; k <= pre; k++) if (k && fl[i + k] > fl[i]) { isMax = false; break; }
+      if (!isMax) continue;
+      if (i - last < minGap) { if (out.length && fl[i] > out[out.length - 1].s) out.pop(); else continue; }
+      out.push({ f: i, s: fl[i] }); last = i;
+    }
+    return out;
+  }
+  // Anschlag auf die Millisekunde: steilster Anstieg der Lautstärke im (gefilterten) Signal
+  function refine(data, sr, t, back = 0.05, fwd = 0.03) {
+    if (!data) return t;
+    const WIN = Math.round(sr * 0.003), STEP = Math.max(1, Math.round(sr * 0.0005));
+    const c = Math.round(t * sr), from = Math.max(0, c - Math.round(sr * back)), to = Math.min(data.length - WIN - 1, c + Math.round(sr * fwd));
+    let prev = -1, best = 0, bt = -1;
+    for (let p = from; p < to; p += STEP) {
+      let e = 0; for (let j = 0; j < WIN; j++) e += data[p + j] * data[p + j];
+      e = Math.sqrt(e / WIN);
+      if (prev >= 0 && e - prev > best) { best = e - prev; bt = p + WIN; }
+      prev = e;
+    }
+    return bt >= 0 ? bt / sr : t;
+  }
+
+  // Autokorrelation (normiert) für Verzögerungen 0..maxLag
+  function autocorr(on, maxLag) {
+    const n = on.length, ac = new Float32Array(maxLag + 1);
+    for (let lag = 1; lag <= maxLag; lag++) { let s = 0; for (let i = 0; i + lag < n; i++) s += on[i] * on[i + lag]; ac[lag] = s / (n - lag); }
+    return ac;
+  }
+  const acAt = (ac, l) => { const i = Math.floor(l), f = l - i; return i + 1 < ac.length ? ac[i] * (1 - f) + ac[i + 1] * f : 0; };
+
+  // Schlag-Verfolgung (dynamische Programmierung nach Ellis): jeder Schlag sucht seinen Vorgänger
+  // etwa eine Periode vorher auf einem kräftigen Anschlag; Abweichungen vom Tempo kosten Punkte.
+  function track(on, period, tight = 100) {
+    const n = on.length, score = new Float32Array(n), back = new Int32Array(n).fill(-1);
+    const lo = Math.max(1, Math.round(period * 0.75)), hi = Math.round(period * 1.33);
+    for (let t = 0; t < n; t++) {
+      let bv = -Infinity, bi = -1;
+      for (let tau = Math.max(0, t - hi); tau <= t - lo; tau++) {
+        const pen = Math.log((t - tau) / period), v = score[tau] - tight * pen * pen;
+        if (v > bv) { bv = v; bi = tau; }
+      }
+      score[t] = on[t] + (bi >= 0 ? Math.max(bv, 0) : 0);
+      back[t] = bi >= 0 && bv > 0 ? bi : -1;
+    }
+    let end = Math.max(0, n - Math.round(period * 1.5));
+    for (let t = end; t < n; t++) if (score[t] > score[end]) end = t;
+    const fr = [];
+    for (let t = end; t >= 0; t = back[t]) { fr.push(t); if (back[t] < 0) break; }
+    fr.reverse();
+    // Anfang und Ende mit dem Raster auffüllen (z. B. ruhiges Intro)
+    while (fr.length && fr[0] - period >= 0) fr.unshift(fr[0] - period);
+    while (fr.length && fr[fr.length - 1] + period < n - 1) fr.push(fr[fr.length - 1] + period);
+    return fr;
+  }
+
+  async function analyze(id, buffer) {
+    if (analysisCache[id]) return analysisCache[id];
+    const sp = await spectrum(buffer);
+    const { nF, bands, rms, cen, sr } = sp;
+    const lowTo = bands.findIndex(b => b.c > 160), midTo = bands.findIndex(b => b.c > 2500);
+    const fLow = normalize(bandFlux(sp, 0, lowTo)), fMid = normalize(bandFlux(sp, lowTo, midTo)), fHigh = normalize(bandFlux(sp, midTo, sp.B));
+    const fAll = normalize(bandFlux(sp, 0, sp.B));
+    await nextTick();
+    // Taktgefühl: Bass (Bassdrum/Bass) zählt stärker, dann Snare/Mitten, Hi-Hat am wenigsten
+    const raw = new Float32Array(nF);
+    for (let i = 0; i < nF; i++) raw[i] = fLow[i] + 0.7 * fMid[i] + 0.3 * fHigh[i] + 0.5 * fAll[i];
+    const nov = new Float32Array(nF);
+    for (let i = 0; i < nF; i++) nov[i] = 0.25 * (raw[i - 1] || 0) + 0.5 * raw[i] + 0.25 * (raw[i + 1] || 0);
+    // gleitenden Mittelwert abziehen (±0,4 s), dann auf Streuung 1 bringen
+    const on = new Float32Array(nF);
+    { const W = 40, cs = new Float64Array(nF + 1); for (let i = 0; i < nF; i++) cs[i + 1] = cs[i] + nov[i];
+      for (let i = 0; i < nF; i++) { const a = Math.max(0, i - W), b = Math.min(nF, i + W + 1); on[i] = Math.max(0, nov[i] - (cs[b] - cs[a]) / (b - a)); }
+      let sd = 0; for (let i = 0; i < nF; i++) sd += on[i] * on[i]; sd = Math.sqrt(sd / nF) || 1; for (let i = 0; i < nF; i++) on[i] /= sd; }
+
+    // ---- Tempo-Kandidaten ----
+    const minP = FPS * 60 / 220, maxP = FPS * 60 / 50;
+    const onZ = new Float32Array(nF); { let m = 0; for (let i = 0; i < nF; i++) m += on[i]; m /= nF; for (let i = 0; i < nF; i++) onZ[i] = on[i] - m; }
+    const ac = autocorr(onZ, Math.ceil(maxP * 4) + 2);
+    const comb = l => acAt(ac, l) + 0.5 * acAt(ac, 2 * l) + 0.33 * acAt(ac, 3 * l) + 0.25 * acAt(ac, 4 * l);
+    const cand = [];
+    for (let l = Math.ceil(minP) + 1; l < maxP - 1; l++) {
+      const c = comb(l);
+      if (c > comb(l - 1) && c >= comb(l + 1)) {
+        // Feinjustierung des Maximums (Parabel)
+        const a = comb(l - 1), b = c, d = comb(l + 1), den = a - 2 * b + d;
+        cand.push({ p: l + (den < 0 ? Math.max(-0.5, Math.min(0.5, 0.5 * (a - d) / den)) : 0), c });
+      }
+    }
+    cand.sort((a, b) => b.c - a.c);
+    const tries = [];
+    const addTry = p => { if (p >= FPS * 60 / 230 && p <= FPS * 60 / 45 && !tries.some(q => Math.abs(q / p - 1) < 0.03)) tries.push(p); };
+    cand.slice(0, 6).forEach(c => { addTry(c.p); addTry(c.p * 2); addTry(c.p / 2); });
+    if (!tries.length) tries.push(FPS * 60 / 120);
+    // Jeder Kandidat wird durch das ganze Lied verfolgt und bewertet:
+    //  • Raster: Wie viel der Anschläge (nach Stärke gewichtet) liegt auf seinem 16tel-Raster?
+    //    Ein falsches Tempo (2:3, 4:5 …) lässt viele Anschläge neben dem Raster liegen.
+    //  • Gleichmäßigkeit: Ein falsches Tempo muss „springen“, um Anschläge zu treffen.
+    //  • Kraft: Wie deutlich liegen die Schläge auf Anschlägen?
+    // Danach wird innerhalb der Oktav-Familie (halb/doppelt so schnell) das spielbare Tempo gewählt.
+    const onPos = (f, w = 2) => { let m = 0; const c = Math.round(f); for (let k = -w; k <= w; k++) m = Math.max(m, on[c + k] || 0); return m; };
+    let meanOn = 0; for (let i = 0; i < nF; i++) meanOn += on[i]; meanOn = meanOn / nF || 1;
+    const rawN = normalize(raw);
+    const strong = peaks(rawN, { k: 1.3, floor: 0.1, minGap: 0.05 });
+    const strongF = strong.filter(o => o.s >= 0.25).map(o => o.f);
+    if (!strongF.length) strongF.push(-1e9);
+    const loudF = pct(rms, 0.9) || 1e-6;
+    const level = f => { let m = 0, c = 0; for (let k = -3; k <= 3; k++) { const v = rms[Math.round(f) + k]; if (v !== undefined) { m += v; c++; } } return c ? m / c / loudF : 0; };
+    const results = [];
+    for (const p of tries) {
+      const fr = track(on, p);
+      if (fr.length < 4) continue;
+      let sb = 0, sm = 0, reg = 0;
+      for (let i = 0; i + 1 < fr.length; i++) {
+        sb += onPos(fr[i]);
+        const L = fr[i + 1] - fr[i];
+        if (Math.abs(L / p - 1) < 0.1) reg++;
+        sm += onPos(fr[i] + L / 2, 1);
+      }
+      const k = fr.length - 1;
+      sb /= k; sm /= k; reg /= k;
+      const bpm = 60 * FPS / p;
+      // Raster-Erklärung: liegen die kräftigen Anschläge auf 16teln oder Triolen dieses Schlags?
+      // (Abstand in Anteilen eines Schlags, damit schnelle und langsame Tempi fair verglichen werden)
+      let gw3 = 0, gt = 0, j = 0;
+      for (const o of strong) {
+        while (j + 1 < fr.length && fr[j + 1] <= o.f) j++;
+        if (j + 1 >= fr.length || o.f < fr[0]) continue;
+        const frac = (o.f - fr[j]) / (fr[j + 1] - fr[j]);
+        const d = Math.min(Math.abs(frac * 4 - Math.round(frac * 4)) / 4, Math.abs(frac * 3 - Math.round(frac * 3)) / 3);
+        gw3 += o.s * Math.exp(-0.5 * (d / 0.035) ** 2); gt += o.s;
+      }
+      const grid3 = gt ? gw3 / gt : 0;
+      // Trefferquote: Anteil der Schläge, die genau (±30 ms) auf einem deutlichen Anschlag liegen
+      let hit = 0, cnt = 0, q = 0;
+      for (const f of fr) {
+        if (level(f) < 0.05) continue;   // Stille zählt nicht
+        cnt++;
+        while (q + 1 < strongF.length && strongF[q + 1] <= f) q++;
+        if (Math.abs(strongF[q] - f) <= 3 || (strongF[q + 1] !== undefined && Math.abs(strongF[q + 1] - f) <= 3)) hit++;
+      }
+      const hr = cnt ? hit / cnt : 0;
+      // Gesamtwertung: kräftige Schläge, Anschläge im Raster, gleichmäßige Abstände, Schläge treffen Anschläge
+      const score = (sb / meanOn) * Math.pow(grid3, 2) * Math.pow(reg, 1.5) * Math.pow(hr, 3);
+      results.push({ p, fr, score, bpm, sb, sm });
+      await nextTick();
+    }
+    results.sort((a, b) => b.score - a.score);
+    // Metrik-Familie des Besten: Kandidaten im Verhältnis 2, 3 oder 4 –
+    // sie beschreiben denselben Takt (Achtel, Schlag, halber Takt, Takt). Ein Verhältnis wie 2:3 gehört
+    // NICHT dazu: das wäre ein falsches Raster.
+    let best = results[0] || { p: FPS * 60 / 120, fr: track(on, FPS * 60 / 120), bpm: 120, sb: 1, sm: 0 };
+    if (results.length) {
+      const related = (x, y) => { const r = x.p > y.p ? x.p / y.p : y.p / x.p; return [2, 3, 4].some(k => Math.abs(r / k - 1) < 0.03); };
+      const pool = results.filter(r => r.score >= best.score * 0.25);
+      const fam = [best];
+      for (const r of pool) if (r !== best && related(best, r)) fam.push(r);
+      fam.sort((a, b) => a.bpm - b.bpm);
+      // Grundschlag: der stärkste gut spielbare (70–185 BPM) …
+      const playable = fam.filter(r => r.bpm >= 70 && r.bpm <= 185).sort((a, b) => b.score - a.score);
+      let pick = playable[0] || fam.find(r => r.bpm >= 70) || fam[fam.length - 1];
+      // … doppelt so schnell, wenn die Zwischenschläge fast so kräftig sind wie die Schläge
+      for (;;) {
+        const faster = fam.find(r => Math.abs(r.p * 2 / pick.p - 1) < 0.03);
+        if (faster && faster.bpm <= 185 && pick.sm >= pick.sb * 0.75) pick = faster; else break;
+      }
+      best = pick;
+    }
+    const frames = best.fr;
+
+    // ---- Anschläge: Bass (Bassdrum, Bass) und helle Anschläge (Snare, Hi-Hat, Melodie) ----
+    const bassData = await bassOf(buffer);
+    const full = buffer.getChannelData(0);
+    const cenAt = t => cen[Math.max(0, Math.min(nF - 1, Math.round(t * FPS - NFFT / 2 / sr * FPS)))] || 0;
+    const fT = f => sp.frameTime(f);
+    // Bild → Zeit liegt etwas nach dem Anschlag (das Fenster ist 46 ms lang): auf die Millisekunde nachjustieren
+    const kicks = peaks(fLow, { k: 1.4, floor: 0.14, minGap: 0.1 }).map(o => { const t = refine(bassData || full, buffer.sampleRate, fT(o.f) - 0.012); return { t: refine(full, buffer.sampleRate, t, 0.02, 0.006), s: Math.round(o.s * 1000) / 1000 }; });
+    const hiFl = new Float32Array(nF); for (let i = 0; i < nF; i++) hiFl[i] = Math.max(fMid[i], fHigh[i] * 0.9);
+    const hits = peaks(hiFl, { k: 1.5, floor: 0.16, minGap: 0.07 }).map(o => ({ t: refine(full, buffer.sampleRate, fT(o.f) - 0.012, 0.04, 0.02), s: Math.round(o.s * 1000) / 1000 }));
+    kicks.forEach(k => { k.z = cenAt(k.t); }); hits.forEach(h => { h.z = cenAt(h.t); });
+
+    // ---- Schläge ----
+    const peak = (f, w = 2) => { let m = 0; for (let k = -w; k <= w; k++) m = Math.max(m, raw[Math.round(f) + k] || 0); return m; };
+    // Schlagzeit: auf einen echten Anschlag in der Nähe (±35 ms) ziehen, sonst Raster
+    const allOn = kicks.concat(hits).sort((a, b) => a.t - b.t);
+    const snapT = (t, w = 0.035) => { let bt = t, bd = w; for (const o of allOn) { const d = Math.abs(o.t - t); if (d < bd) { bd = d; bt = o.t; } if (o.t > t + w) break; } return bt; };
+    const beats = frames.map((f, i) => {
+      const nx = frames[i + 1];
+      return {
+        t: snapT(fT(f)), s: peak(f), e: level(f), z: cen[Math.round(f)] || 0, i,
+        sub: nx !== undefined ? [0.25, 0.5, 0.75].map(q => { const g = f + (nx - f) * q; return { t: snapT(fT(g), 0.025), q, s: peak(g, 1), z: cen[Math.round(g)] || 0 }; }) : []
+      };
+    });
+    // Reihenfolge absichern (Nachziehen darf Schläge nicht vertauschen)
+    for (let i = 1; i < beats.length; i++) if (beats[i].t <= beats[i - 1].t + 0.05) beats[i].t = fT(frames[i]);
+    const sorted = beats.map(b => b.s).sort((a, b) => a - b);
+    const median = sorted[Math.floor(sorted.length / 2)] || 0.1;
+    const halfS = beats.flatMap(b => b.sub.filter(x => x.q === 0.5).map(x => x.s)).sort((a, b) => a - b);
+    const halfMedian = halfS[Math.floor(halfS.length / 2)] || median;
+    const beatLen = beats.length > 1 ? (beats[beats.length - 1].t - beats[0].t) / (beats.length - 1) : best.p / FPS;
+    // Wie gleichmäßig ist das Tempo? (Streuung der Schlagabstände, 0 = Metronom)
+    const ivs = []; for (let i = 1; i < frames.length; i++) ivs.push(frames[i] - frames[i - 1]);
+    const mIv = ivs.reduce((a, b) => a + b, 0) / (ivs.length || 1);
+    const stability = ivs.length ? Math.sqrt(ivs.reduce((a, b) => a + (b - mIv) ** 2, 0) / ivs.length) / mIv : 0;
+    const result = { v: 5, bpm: Math.round(60 / beatLen), beatLen, beats, median, halfMedian, kicks, hits, stability: Math.round(stability * 1000) / 1000 };
+    analysisCache[id] = result;
+    return result;
+  }
+
+  // Welche Schläge werden in welchem Level zu Steinen?
+  //  Grundregel: AUF JEDEN SCHLAG KOMMT EIN STEIN (nur bei echter Stille nicht).
+  //  Sehr schnelle Lieder (über 150 BPM) und „sehr langsam“: jeder zweite Schlag.
+  //  ab Level 3: zusätzlich deutlich hörbare halbe Schläge (Achtel)
+  //  ab Level 5: mehr halbe Schläge, ab Level 8 auch kräftige Sechzehntel
+  //  Lange Töne: Wenn nach einem Schlag die Musik weiterklingt, aber kein neuer Ton kommt,
+  //  wird daraus ein Halte-Stein über bis zu 2 Schläge.
+  // v4: Steine auf ECHTEN Anschlägen. Das Beat-Raster sagt nur, WO im Takt etwas sinnvoll ist
+  // (Schlag, halber Schlag, Viertel) – die Zeit kommt vom tatsächlichen Bass-/Snare-Anschlag.
+  //  1. Jeder Schlag: Bassdrum in der Nähe (±35 ms) → Stein genau darauf. Sonst Snare/Hi-Hat,
+  //     sonst (Musik läuft, aber kein klarer Ton) das Raster.
+  //  2. Bass-Schläge zwischen den Schlägen (Synkopen) ab Level 2, wenn sie auf einem halben Schlag liegen.
+  //  3. Zwischentöne (Snare/Hi-Hat/Melodie) auf halben Schlägen ab Level 3, auf Vierteln ab Level 7 –
+  //     nur wenn sie kräftig sind und genau auf diese Stelle fallen (sonst wirkt es unrhythmisch).
+  //  4. Mindestabstand je nach Level (im gespielten Tempo) – das Kräftigere gewinnt.
+  function events(an, level, duration, opts = {}) {
+    if (!an.beats) return [];
+    if (!an.kicks) return eventsGrid(an, level, duration, opts);
+    const tempo = opts.tempo || 1;
+    const B = an.beats, bl = an.beatLen;
+    const every = (bl / tempo < 0.4 || opts.sparse) ? 2 : 1;
+    // Mindestabstand im gespielten Tempo: Level 1–2 nur Schläge, ab 3 halbe Schläge möglich, ab 7 Viertel
+    const gapMin = (level <= 2 ? 0.4 : level <= 4 ? 0.24 : level <= 6 ? 0.19 : 0.13) * tempo;
+    const used = new Set();
+    const nearest = (list, t, w) => {
+      let lo = 0, hi = list.length - 1;
+      while (lo < hi) { const m = (lo + hi) >> 1; if (list[m].t < t) lo = m + 1; else hi = m; }
+      let best = null, bd = w;
+      for (let k = Math.max(0, lo - 2); k <= Math.min(list.length - 1, lo + 2); k++) {
+        const d = Math.abs(list[k].t - t);
+        if (d <= bd && !used.has(list[k])) { best = list[k]; bd = d; }
+      }
+      return best;
+    };
+    const beatAt = t => { let lo = 0, hi = B.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (B[m].t <= t) lo = m; else hi = m - 1; } return lo; };
+    const silentAt = t => { const b = B[beatAt(t)]; return !b || b.e < 0.015; };
+    const cands = [];
+    // 1. Schläge
+    B.forEach((b, i) => {
+      if (b.t < 0.25 || b.t > duration - 0.25 || b.e < 0.015) return;
+      const main = i % every === 0;
+      if (!main && level < 3) return;
+      const k = nearest(an.kicks, b.t, 0.035);
+      if (k) { used.add(k); cands.push({ t: k.t, z: k.z, s: b.s, beat: i, kind: 'k', prio: main ? 3 + k.s : 1.6 + k.s }); return; }
+      const h = nearest(an.hits, b.t, 0.035);
+      if (h && h.s >= 0.3) { used.add(h); cands.push({ t: h.t, z: h.z, s: b.s, beat: i, kind: 'h', prio: main ? 2.5 + h.s : 1.4 + h.s }); return; }
+      cands.push({ t: b.t, z: b.z, s: b.s, beat: i, kind: 'g', prio: main ? 2 : 1 });
+    });
+    // Lage im Takt: Abstand zur nächsten erlaubten Unterteilung (in Sekunden)
+    const place = (t, subs) => {
+      const i = beatAt(t), b = B[i], nb = B[i + 1];
+      if (!b || !nb) return null;
+      const frac = (t - b.t) / (nb.t - b.t);
+      let best = null;
+      for (const q of subs) { const d = Math.abs(frac - q) * (nb.t - b.t); if (d < 0.045 && (!best || d < best.d)) best = { d, q, i }; }
+      return best;
+    };
+    const dbl = an.halfMedian >= an.median * 0.6;
+    // v12: Shuffle/Triolen erkennen – liegen die Zwischentöne eher auf 1/3 und 2/3 des Schlags als auf der Hälfte?
+    let nTri = 0, nBin = 0;
+    for (const h of an.hits) { const i = beatAt(h.t), b = B[i], nb = B[i + 1]; if (!b || !nb || h.s < 0.4) continue; const f = (h.t - b.t) / (nb.t - b.t); if (Math.abs(f - 1 / 3) < 0.07 || Math.abs(f - 2 / 3) < 0.07) nTri++; else if (Math.abs(f - 0.5) < 0.07 || Math.abs(f - 0.25) < 0.05 || Math.abs(f - 0.75) < 0.05) nBin++; }
+    const tri = nTri > nBin * 2.5 && nTri > B.length * 0.3;
+    if (opts.debug) opts.debug.tri = [nTri, nBin, B.length, tri];
+    const SUB_LOW = tri ? [2 / 3] : [0.5], SUB_MID = tri ? [1 / 3, 2 / 3] : [0.5], SUB_HIGH = tri ? [1 / 3, 2 / 3] : [0.25, 0.5, 0.75];
+    const isMain = q => q === 0.5 || q === 2 / 3;
+    // 2. Bass-Synkopen
+    if (level >= 2 && every === 1) for (const k of an.kicks) {
+      if (used.has(k) || k.t < 0.25 || k.t > duration - 0.25 || silentAt(k.t)) continue;
+      const pl = place(k.t, level >= 6 ? SUB_HIGH : SUB_LOW);
+      if (pl && k.s >= (dbl ? 0.3 : 0.45)) { used.add(k); cands.push({ t: k.t, z: k.z, s: k.s, beat: pl.i + pl.q, kind: 'k', prio: 1.8 + k.s }); }
+    }
+    // 3. Zwischentöne
+    // Level 3–4: höchstens auf jedem zweiten Schlag ein Zwischenton (sanfter Einstieg)
+    let lastSub = -9;
+    // v12: etwas mehr Zwischentöne – Level 2 vereinzelt (nur sehr deutliche), Level 3 jeder zweite Schlag, ab Level 4 jeder Schlag möglich
+    if (level >= 2 && every === 1 || dbl && level >= 2) for (const h of an.hits) {
+      if (used.has(h) || h.t < 0.25 || h.t > duration - 0.25 || silentAt(h.t)) continue;
+      const pl = place(h.t, level >= 7 ? SUB_HIGH : level >= 5 ? SUB_MID : SUB_LOW);
+      if (!pl) continue;
+      const need = isMain(pl.q) ? (level >= 5 ? 0.26 : level === 2 && !dbl ? 0.6 : dbl ? 0.36 : 0.42) : 0.55;
+      const spacing = level === 2 ? 4 : level === 3 ? 2 : 1;
+      if (!dbl && pl.i - lastSub < spacing) continue;
+      if (h.s >= need) { used.add(h); lastSub = pl.i; cands.push({ t: h.t, z: h.z, s: h.s, beat: pl.i + pl.q, kind: 'h', prio: 1 + h.s }); }
+    }
+    // 4. Mindestabstand: zuerst die wichtigsten Steine setzen
+    cands.sort((a, b) => b.prio - a.prio);
+    const taken = [];
+    const free = t => { for (const o of taken) if (Math.abs(o.t - t) < gapMin) return false; return true; };
+    for (const c of cands) if (free(c.t)) taken.push(c);
+    taken.sort((a, b) => a.t - b.t);
+    // 5. Lange Töne: nach einem kräftigen Schlag klingt die Musik weiter, die nächsten Schläge sind leise
+    if (opts.holds && level >= 2) {
+      for (let j = 0; j < taken.length; j++) {
+        const ev = taken[j];
+        if (!Number.isInteger(ev.beat) || ev.kind === 'h') continue;
+        const i = ev.beat, n1 = B[i + 1], n2 = B[i + 2];
+        if (!n1 || !n2 || B[i].s < an.median) continue;
+        const weak = x => x.s < an.median * 0.45 && x.e > 0.25;
+        let end = null;
+        if (weak(n1) && n2.s < an.median * 0.7 && !(i % 7)) end = ev.t + (n2.t - ev.t) * 0.85;
+        else if (weak(n1) && every === 1 && !(i % 3)) end = ev.t + (n1.t - ev.t) * 0.8;
+        if (end === null || (taken[j + 1] && taken[j + 1].t < end + gapMin * 0.5 && taken[j + 1].prio >= 2.5)) continue;
+        ev.end = end;
+        while (taken[j + 1] && taken[j + 1].t < end + gapMin * 0.5) taken.splice(j + 1, 1);
+      }
+    }
+    return taken.map(({ prio, ...o }) => o);
+  }
+
+  // ältere Regel (Raster), falls eine Analyse ohne Anschläge vorliegt
+  function eventsGrid(an, level, duration, opts = {}) {
+    const out = [];
+    const every = (an.beatLen / (opts.tempo || 1) < 0.4 || opts.sparse) ? 2 : 1;   // gemessen am gespielten Tempo
+    const silent = b => b.e < 0.015;
+    let skipUntil = -1;
+    an.beats.forEach((b, i) => {
+      if (b.t < 0.25 || b.t > duration - 0.25 || silent(b)) return;
+      if (i < skipUntil) return;
+      if (i % every === 0) {
+        const ev = { t: b.t, z: b.z, s: b.s, beat: i };
+        // Halte-Stein: die nächsten Schläge sind leise Anschläge, die Musik klingt aber weiter
+        if (opts.holds && level >= 2 && i + 2 < an.beats.length && b.s >= an.median) {
+          const n1 = an.beats[i + 1], n2 = an.beats[i + 2];
+          const weak = x => x.s < an.median * 0.45 && x.e > 0.25;
+          if (weak(n1) && n2.s < an.median * 0.7 && !(i % 7)) {
+            ev.end = b.t + (n2.t - b.t) * 0.85;
+            skipUntil = i + 2;
+          } else if (weak(n1) && every === 1 && !(i % 3)) {
+            ev.end = b.t + (n1.t - b.t) * 0.8;
+            skipUntil = i + 1;
+          }
+        }
+        out.push(ev);
+      } else if (level >= 3) {
+        out.push({ t: b.t, z: b.z, s: b.s, beat: i });   // schnelle Lieder: ab Level 3 jeder Schlag
+      }
+      if (skipUntil > i) return;
+      for (const x of b.sub) {
+        let take = false;
+        // „Doppeltes Tempo“: Sind die halben Schläge fast so kräftig wie die Schläge, sind es eigentlich
+        // auch Schläge (das Tempo wurde halb so schnell erkannt) – dann gehören sie früh dazu.
+        const dbl = an.halfMedian >= an.median * 0.6;
+        if (x.q === 0.5) take = every === 1 && ((level >= 5 && x.s >= an.halfMedian * 1.1) || (level >= 3 && x.s >= an.halfMedian * 1.8) ||
+          (dbl && x.s >= an.halfMedian * 0.5 && (level >= 2 || an.beatLen >= 0.8)));
+        else take = level >= 8 && x.s >= an.median * 1.2;
+        if (take) out.push({ t: x.t, z: x.z, s: x.s, beat: i + x.q });
+      }
+    });
+    return out;
+  }
+
+  // ---------- Langsamer abspielen, ohne dass die Musik tiefer klingt ----------
+  // WSOLA: kurze Stücke (46 ms) werden überlappend neu zusammengesetzt; jedes Stück wird so
+  // verschoben, dass es zur vorherigen Wellenform passt. Ergebnis wird pro Tempo zwischengespeichert.
+  const stretchCache = {};
+  async function stretch(id, buffer, tempo) {
+    if (Math.abs(tempo - 1) < 0.01) return buffer;
+    const key = id + '@' + tempo.toFixed(2);
+    if (stretchCache[key]) return stretchCache[key];
+    // Lange Stücke (46 ms) mit 75 % Überlappung = weicher, runder Klang (auch im Bass).
+    // Die Stückmitte im Eingang liegt genau bei (Ausgangszeit × Tempo) – so gibt es keine Verschiebung.
+    const N = 2048, Hs = N / 4, SEEK = 512, OV = N - Hs;
+    const chs = buffer.numberOfChannels, inLen = buffer.length, PAD = N + SEEK;
+    const outLen = Math.floor(inLen / tempo) + N;
+    const ac = Sound.audio();
+    const out = ac.createBuffer(chs, outLen, buffer.sampleRate);
+    // Eingang vorne und hinten mit Stille auffüllen (Stücke dürfen über den Rand ragen)
+    const ins = [], outs = [];
+    for (let c = 0; c < chs; c++) { const x = new Float32Array(inLen + 2 * PAD); x.set(buffer.getChannelData(c), PAD); ins.push(x); outs.push(out.getChannelData(c)); }
+    const mono = chs > 1 ? ins[0].map((v, i) => (v + ins[1][i]) / 2) : ins[0];
+    const win = new Float32Array(N);
+    for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N);
+    const norm = new Float32Array(outLen);
+    const corr = (p, q, step) => { let sc = 0, ea = 1e-9, eb = 1e-9; for (let i = 0; i < OV; i += step) { const a = mono[p + i], b = mono[q + i]; sc += a * b; ea += a * a; eb += b * b; } return sc / Math.sqrt(ea * eb); };
+    let prevPos = -1, k = 0;
+    for (let o = 0; o + N < outLen; o += Hs, k++) {
+      const nominal = PAD + Math.round((o + N / 2) * tempo - N / 2);
+      if (nominal + N + SEEK >= inLen + 2 * PAD) break;
+      let pos = nominal;
+      if (prevPos >= 0) {
+        // natürliche Fortsetzung des vorigen Stücks: grob suchen, dann genau
+        const target = prevPos + Hs;
+        let best = -Infinity;
+        for (let d = -SEEK; d <= SEEK; d += 8) { const sc = corr(nominal + d, target, 8); if (sc > best) { best = sc; pos = nominal + d; } }
+        const c0 = pos;
+        for (let d = -7; d <= 7; d++) { const sc = corr(c0 + d, target, 2); if (sc > best) { best = sc; pos = c0 + d; } }
+      }
+      for (let c = 0; c < chs; c++) { const a = ins[c], bb = outs[c]; for (let i = 0; i < N; i++) bb[o + i] += a[pos + i] * win[i]; }
+      for (let i = 0; i < N; i++) norm[o + i] += win[i];
+      prevPos = pos;
+      if (k % 300 === 299) await new Promise(r => setTimeout(r, 0));   // Seite bleibt bedienbar
+    }
+    for (let c = 0; c < chs; c++) { const bb = outs[c]; for (let i = 0; i < outLen; i++) if (norm[i] > 1e-3) bb[i] /= norm[i]; }
+    stretchCache[key] = out;
+    return out;
+  }
+
+  function creditOf(meta) {
+    if (meta.credit && meta.credit.trim()) return meta.credit.trim();
+    return `Music: ${meta.title || 'Unbekannt'} by ${meta.artist || 'Unbekannt'}` + (meta.link ? `. Quelle: ${meta.link}` : '');
+  }
+
+  return { refresh, add, remove, loadBuffer, analyze, events, rateInfo, stretch, creditOf, tier, list: () => metas, get: id => metas.find(m => m.id === id) };
+})();

@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TippFit – 10-Finger-Training</title>
+  <!-- Theme so früh wie möglich setzen, damit es beim Laden nicht flackert -->
+  <script>
+    try {
+      var t = JSON.parse(localStorage.getItem('tippfit_settings') || '{}').theme || 'system';
+      var pq = new URLSearchParams(location.search);
+      if (pq.has('preview')) { document.documentElement.classList.add('is-preview'); if (pq.get('theme')) t = pq.get('theme'); }
+      if (t === 'system') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.dataset.theme = t;
+    } catch (e) {}
+  </script>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/v20.css">
+  <link rel="stylesheet" href="css/v21.css">
+  <link rel="stylesheet" href="css/v22.css">
+  <link rel="stylesheet" href="css/v23.css">
+</head>
+<body data-screen="home">
+  <div id="theme-fx" aria-hidden="true"></div>
+  <div id="theme-fx-front" aria-hidden="true"></div>
+  <header class="topbar">
+    <button class="logo" data-go="home" title="Zur Startseite"><span class="logo-key">T</span> <span class="logo-txt">TippFit</span></button>
+    <nav class="nav nav-main" aria-label="Hauptmenü">
+      <button data-go="home" data-tab="home"><span class="ni">🏠</span><span class="nt"><span class="lbl">Start</span><small>Lernen &amp; Spiele</small></span></button>
+      <button data-go="progress" data-tab="progress"><span class="ni">📈</span><span class="nt"><span class="lbl">Fortschritt</span><small>Lernkurve &amp; Runden</small></span></button>
+      <button data-go="achievements" data-tab="achievements"><span class="ni">🏅</span><span class="nt"><span class="lbl">Erfolge</span><small>Abzeichen sammeln</small></span></button>
+      <button data-go="shop" data-tab="shop" class="nav-shop" title="Deine Münzen – hier geht es zum Shop"><span class="ni">🛍️</span><span class="nt"><span class="lbl">Shop</span><small><span class="coin-chip">🪙 <b id="coin-display">0</b></span></small></span></button>
+    </nav>
+    <div class="nav nav-side">
+      <button class="nav-icon" id="nav-help" title="Hilfe: Was finde ich wo?" aria-label="Hilfe">❓<span class="lbl">Hilfe</span></button>
+      <button class="nav-icon" data-go="settings" data-tab="settings" title="Einstellungen" aria-label="Einstellungen">⚙️<span class="lbl">Einstellungen</span></button>
+      <button class="player-chip" data-go="profile" data-tab="profile" title="Mein Profil: Name, Klasse, letzte Runden"><span id="player-avatar">👤</span> <span id="player-name-display">Gast</span></button>
+    </div>
+  </header>
+
+  <!-- Hinweisfenster (z. B. neue Tasten, Lektions-Hinweis) -->
+  <div id="modal" class="modal hidden" role="dialog" aria-modal="true"><div class="modal-box" id="modal-box"></div></div>
+
+  <main id="app">
+    <!-- ===================== STARTSEITE ===================== -->
+    <section id="screen-home" class="screen active">
+      <div id="backup-banner" class="backup-banner hidden" role="status"></div>
+      <div class="lay-bar hidden" id="lay-bar"></div>
+      <div class="home-grid" id="home-grid">
+        <div class="hb" data-block="hello">
+          <div class="hero-main">
+            <h1 id="hello">Hallo!</h1>
+            <p>Lerne das Tippen mit zehn Fingern: erst Schritt für Schritt in den Lektionen, dann in den Spielen.</p>
+            <div class="hero-profile">
+              <span id="hero-class" class="hero-class hidden"></span>
+              <button class="btn small light" data-go="profile" id="hero-profile-btn">👤 Mein Profil</button>
+              <button class="btn small light hidden" id="hero-import-btn">📂 Fortschritt einspielen</button>
+            </div>
+            <div class="deco">ASDF JKLÖ</div>
+          </div>
+        </div>
+        <div class="hb" data-block="stats">
+          <div class="quick-stats">
+            <div class="qs"><span class="qs-i">⏱️</span><b id="qs-today">0 min</b><small>heute geübt</small></div>
+            <div class="qs"><span class="qs-i">📚</span><b id="qs-total">0 min</b><small>insgesamt</small></div>
+            <div class="qs"><span class="qs-i">⚡</span><b id="qs-apm">–</b><small>beste Anschläge/Min</small></div>
+            <button class="qs qs-btn" id="qs-streak-btn" title="Übungskalender öffnen"><span class="qs-i">🔥</span><b id="qs-streak">0</b><small>Tage in Folge · 📅</small></button>
+          </div>
+        </div>
+        <div class="hb" data-block="modes">
+          <div class="hb-head"><h3>🎮 Üben &amp; Spielen</h3><small>Wähle ein Spiel – im nächsten Schritt stellst du es ein.</small></div>
+          <div class="menu-grid">
+        <button class="menu-card feature" data-go="lesson-select" style="--c:#dfe8ff">
+          <div class="art">📘<span class="tag">📚 Lernen</span></div><b>Lektionen</b>
+          <small>Neue Tasten Schritt für Schritt – mit Finger-Hilfe. Hier beginnt dein Weg zum 10-Finger-Profi: Grundreihe, obere und untere Reihe, Großbuchstaben, Ziffern.</small>
+          <span class="rec" data-rec="lesson"></span>
+        </button>
+        <button class="menu-card game" data-setup="balloon" style="--c:#ffe3ea">
+          <div class="art">🎈<span class="tag">🎮 Spiel</span></div><b>Ballon-Spiel</b>
+          <small>Lass die Ballons platzen, bevor sie davonfliegen.</small>
+          <span class="rec" data-rec="balloon"></span>
+        </button>
+        <button class="menu-card game" data-setup="reaction" style="--c:#fff1cc">
+          <div class="art">⚡<span class="tag">🎮 Spiel</span></div><b>Blitz-Reaktion</b>
+          <small>Buchstabe oder Wort erscheint – tippe es, so schnell du kannst!</small>
+          <span class="rec" data-rec="reaction"></span>
+        </button>
+        <button class="menu-card game" data-setup="rhythm" style="--c:#e3f7ec">
+          <div class="art">🎵<span class="tag">🎮 Spiel</span></div><b>Takt-Tasten</b>
+          <small>Die Steine fallen im Takt der Musik – triff die Linie!</small>
+          <span class="rec" data-rec="rhythm"></span>
+        </button>
+        <button class="menu-card game" data-setup="orbit" style="--c:#e6e4ff">
+          <div class="art">🪐<span class="tag">🎮 Spiel</span></div><b>Planeten-Tanz</b>
+          <small>Zwei Planeten tanzen im Takt – tippe j und h genau, wenn sie aufs nächste Feld treffen.</small>
+          <span class="rec" data-rec="orbit"></span>
+        </button>
+        <button class="menu-card game" data-setup="race" style="--c:#ffe6d5">
+          <div class="art">🏎️<span class="tag">🎮 Spiel</span></div><b>Tipp-Rennen</b>
+          <small>Tippe schneller als dein Gegner – Rennen für Rennen.</small>
+          <span class="rec" data-rec="race"></span>
+        </button>
+        <button class="menu-card test" data-setup="speed" style="--c:#efe6ff">
+          <div class="art">⏱️<span class="tag">📊 Test</span></div><b>Tempo-Test</b>
+          <small>Wie viele Anschläge schaffst du pro Minute?</small>
+          <span class="rec" data-rec="speed"></span>
+        </button>
+        <button class="menu-card test" data-setup="words" style="--c:#dff4ff">
+          <div class="art">🔤<span class="tag">📊 Test</span></div><b>Wort-Sprint</b>
+          <small>Wort für Wort: Leertaste schickt ab – grün oder rot?</small>
+          <span class="rec" data-rec="words"></span>
+        </button>
+      </div>
+        </div>
+        <div class="hb" data-block="path">
+          <div class="panel path-panel">
+            <div class="path-head">
+              <div><div class="section-title" style="margin:0">🧭 Dein Lernweg</div>
+                <small class="picker-info" id="path-info"></small></div>
+              <button class="btn primary small" id="path-next">Weiterüben ▶</button>
+            </div>
+            <div class="path" id="path"></div>
+          </div>
+        </div>
+        <div class="hb" data-block="weak">
+          <button class="weak-banner" data-go="weak">
+            <span class="wb-icon">🎯</span>
+            <span class="wb-body"><b>Schwächentraining</b><small id="weak-teaser">Die App findet heraus, welche Tasten und Griffe dir schwerfallen – und trainiert genau die.</small></span>
+            <span class="wb-go">Los ▶</span>
+          </button>
+        </div>
+        <div class="hb" data-block="ach"><div class="panel ach-panel" id="home-ach"></div></div>
+        <div class="hb" data-block="tip">
+          <div class="tip-box tip-top">
+            <span class="big">💡</span>
+            <span id="tip-text">Lege deine Zeigefinger auf <kbd>F</kbd> und <kbd>J</kbd> – dort fühlst du kleine Erhebungen.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== EINSTELLUNGEN VOR DEM SPIEL (für alle Spiele gleich) ===================== -->
+    <section id="screen-setup" class="screen">
+      <div class="setup-head"><h2 id="setup-title">Spiel</h2><p class="lead" id="setup-lead"></p></div>
+      <div class="setup-grid">
+        <div class="panel" id="setup-options"></div>
+        <div class="panel" id="setup-keys-panel">
+          <div class="picker-head">
+            <span class="opt-title" style="margin:0">Welche Tasten?</span>
+            <select id="setup-preset" class="field" style="width:auto"></select>
+          </div>
+          <div class="picker-info" id="picker-info">Klicke Tasten an oder drücke sie auf deiner Tastatur, um sie an- oder abzuwählen.</div>
+          <div id="setup-picker"></div>
+          <div class="picked-list" id="setup-picked"></div>
+          <div class="actions" style="justify-content:flex-start;margin-top:10px">
+            <button class="btn small secondary" id="pick-home">Grundreihe</button>
+            <button class="btn small secondary" id="pick-all">Alle Buchstaben</button>
+            <button class="btn small secondary" id="pick-none">Alle abwählen</button>
+          </div>
+          <div class="rand-box" id="setup-random-box">
+            <span class="opt-title" style="margin:0">🎲 Zufällige Tasten <button type="button" class="info-i" data-info="info-rand" aria-expanded="false" title="Mehr Infos">i</button></span>
+            <div class="info-txt" id="info-rand">Es kommen nur Tasten aus Lektionen, die du schon geschafft hast (ab ⭐⭐). „Bei jedem Start neu würfeln“ wählt vor jeder Runde neue Tasten.</div>
+            <div class="rand-row">
+              <label>Anzahl <select id="rand-n" class="field"></select></label>
+              <div class="seg" id="rand-hand">
+                <label><input type="radio" name="rand-hand" value="L"> 🫲 nur links</label>
+                <label><input type="radio" name="rand-hand" value="R"> 🫱 nur rechts</label>
+                <label><input type="radio" name="rand-hand" value="B"> 🙌 beide</label>
+              </div>
+              <button class="btn small primary" id="rand-go">🎲 Würfeln</button>
+            </div>
+            <label class="check-row"><input type="checkbox" id="rand-each"> Bei jedem Start neu würfeln</label>
+            <small class="picker-info" id="rand-note"></small>
+          </div>
+        </div>
+      </div>
+      <div class="actions setup-bar">
+        <button class="btn secondary" data-go="home">◀ Zurück</button>
+        <span class="setup-sum" id="setup-sum"></span>
+        <button class="btn primary big-go" id="setup-start">Los geht's! ▶</button>
+      </div>
+    </section>
+
+    <!-- ===================== SPIEL: BALLON ===================== -->
+    <section id="screen-balloon" class="screen">
+      <div class="hud">
+        <span>Punkte: <b id="bh-score">0</b></span>
+        <span>Level: <b id="bh-level">1</b></span>
+        <span id="bh-lives" class="lives"></span>
+        <button class="btn small secondary" data-pause="balloon">⏸ Pause (Esc)</button>
+      </div>
+      <div class="level-bar" id="balloon-lvl"><b>Level 1</b><div class="bar"><div></div></div><small></small></div>
+      <div class="canvas-wrap">
+        <canvas id="balloon-canvas" class="game-canvas"></canvas>
+        <div class="overlay hidden" data-overlay="balloon"></div>
+      </div>
+      <div id="balloon-finger" class="finger-hint"></div>
+      <div id="balloon-kb"></div>
+    </section>
+
+    <!-- ===================== SPIEL: TIPP-RENNEN ===================== -->
+    <section id="screen-race" class="screen">
+      <div class="hud">
+        <span>Level: <b id="rc-level">1</b></span>
+        <span>Siege: <b id="rc-wins">0</b></span>
+        <span>Anschläge/Min: <b id="rc-apm">–</b></span>
+        <span id="rc-lives" class="lives"></span>
+        <button class="btn small secondary" data-pause="race">⏸ Pause (Esc)</button>
+      </div>
+      <div class="level-bar" id="race-lvl"><b>Level 1</b><div class="bar"><div></div></div><small></small></div>
+      <div class="canvas-wrap">
+        <canvas id="race-canvas" class="game-canvas race-canvas"></canvas>
+        <div class="overlay hidden" data-overlay="race"></div>
+      </div>
+      <div id="race-topic" class="race-topic"></div>
+      <div id="race-text" class="type-text race-text"></div>
+      <div id="race-finger" class="finger-hint"></div>
+      <div id="race-kb"></div>
+    </section>
+
+    <!-- ===================== SPIEL: BLITZ-REAKTION ===================== -->
+    <section id="screen-reaction" class="screen">
+      <div class="hud">
+        <span>Zeit pro Buchstabe: <b id="rh-limit">3,5 s</b></span>
+        <span>Letzte: <b id="rh-last">–</b></span>
+        <span>Ø Zeit: <b id="rh-avg">–</b></span>
+        <span id="rh-lives" class="lives"></span>
+        <button class="btn small secondary" data-pause="reaction">⏸ Pause (Esc)</button>
+      </div>
+      <div class="level-bar" id="reaction-lvl"><b>Level 1</b><div class="bar"><div></div></div><small></small></div>
+      <div class="canvas-wrap">
+        <canvas id="reaction-canvas" class="game-canvas"></canvas>
+        <div class="overlay hidden" data-overlay="reaction"></div>
+      </div>
+      <div id="reaction-finger" class="finger-hint"></div>
+      <div id="reaction-kb"></div>
+    </section>
+
+    <!-- ===================== SPIEL: TAKT-TASTEN ===================== -->
+    <section id="screen-rhythm" class="screen">
+      <div class="hud">
+        <span>Punkte: <b id="th-score">0</b></span>
+        <span>Kombo: <b id="th-combo">0</b></span>
+        <span>Tempo: <b id="th-tempo">70 %</b></span>
+        <span id="th-lives" class="lives"></span>
+        <button class="btn small secondary" data-pause="rhythm">⏸ Pause (Esc)</button>
+      </div>
+      <div class="level-bar" id="rhythm-lvl"><b>Level 1</b><div class="bar"><div></div></div><small></small></div>
+      <div class="canvas-wrap">
+        <canvas id="rhythm-canvas" class="game-canvas" style="height:min(64vh,560px)"></canvas>
+        <div class="overlay hidden" data-overlay="rhythm"></div>
+      </div>
+      <div id="rhythm-finger" class="finger-hint"></div>
+      <div id="rhythm-kb"></div>
+    </section>
+
+    <!-- ===================== v22: PLANETEN-TANZ ===================== -->
+    <section id="screen-orbit" class="screen">
+      <div class="hud">
+        <span>Punkte: <b id="oh-score">0</b></span>
+        <span>Kombo: <b id="oh-combo">0</b></span>
+        <span>Treffer: <b id="oh-acc">–</b></span>
+        <span id="oh-lives" class="lives"></span>
+        <button class="btn small secondary" data-pause="orbit">⏸ Pause (Esc)</button>
+      </div>
+      <div class="level-bar" id="orbit-lvl"><b>Level 1</b><div class="bar"><div></div></div><small></small></div>
+      <div class="canvas-wrap">
+        <canvas id="orbit-canvas" class="game-canvas" style="height:min(62vh,560px)"></canvas>
+        <div class="overlay hidden" data-overlay="orbit"></div>
+      </div>
+      <div id="orbit-finger" class="finger-hint"></div>
+      <div id="orbit-kb"></div>
+    </section>
+
+
+    <!-- ===================== LEKTIONEN: AUSWAHL ===================== -->
+    <section id="screen-lesson-select" class="screen">
+      <h2>📘 Lektionen</h2>
+      <p class="lead">Die Lektionen bauen aufeinander auf: zuerst die Grundreihe, dann kommen nach und nach neue Tasten dazu.
+        Ab 94&nbsp;% Genauigkeit gibt es ⭐⭐ und die nächste Lektion wird empfohlen.</p>
+      <div class="lesson-options panel">
+        <label class="check-row"><input type="checkbox" id="lo-kb" checked> Bildschirm-Tastatur zeigen</label>
+        <label class="check-row"><input type="checkbox" id="lo-finger" checked> Finger-Hinweis („f mit dem linken Zeigefinger“)</label>
+      </div>
+      <div id="lesson-list" class="lesson-grid"></div>
+      <div class="actions"><button class="btn secondary" data-go="home">Zurück</button></div>
+    </section>
+
+    <!-- ===================== LEKTIONEN: ÜBEN ===================== -->
+    <section id="screen-lesson" class="screen">
+      <div class="hud">
+        <span id="lh-title">Lektion</span>
+        <span>Fortschritt: <b id="lh-progress">0 %</b></span>
+        <span>Fehler: <b id="lh-errors">0</b></span>
+        <button class="btn small secondary" id="lh-quit">✖ Abbrechen (Esc)</button>
+      </div>
+      <div class="progress-bar"><div id="lh-bar"></div></div>
+      <p class="lesson-part" id="lesson-part"></p>
+      <p class="lesson-tip hidden" id="lesson-tip"></p>
+      <div id="lesson-text" class="type-text"></div>
+      <div id="lesson-finger" class="finger-hint"></div>
+      <div id="lesson-kb"></div>
+    </section>
+
+    <!-- ===================== TEMPO-TEST ===================== -->
+    <section id="screen-speed" class="screen">
+      <div class="hud">
+        <span>📖 <b id="sh-topic"></b></span>
+        <span>Zeit: <b id="sh-time">60</b> s</span>
+        <span>Anschläge/Min: <b id="sh-apm">0</b></span>
+        <span>Fehler: <b id="sh-errors">0</b></span>
+        <span id="sh-bs-label"></span>
+        <button class="btn small secondary" id="sh-quit">✖ Abbrechen (Esc)</button>
+      </div>
+      <div id="speed-text" class="type-text scrolling"></div>
+      <div id="speed-input" class="speed-input hidden" aria-label="Hier tippst du"></div>
+      <div id="speed-exam" class="speed-exam" aria-label="Schreibfeld für die Abschrift"></div>
+      <p id="speed-wait" class="hint">Beginne zu tippen, dann läuft die Zeit.</p>
+      <div id="speed-finger" class="finger-hint"></div>
+      <div id="speed-kb"></div>
+    </section>
+
+    <!-- ===================== WORT-SPRINT ===================== -->
+    <section id="screen-words" class="screen">
+      <div class="hud">
+        <span>🔤 <b>Wort-Sprint</b></span>
+        <span class="wh-clock">⏱️ <b id="wh-time">1:00</b></span>
+        <span>WPM: <b id="wh-wpm">–</b></span>
+        <span>✅ <b id="wh-ok">0</b> · ❌ <b id="wh-bad">0</b></span>
+        <button class="btn small secondary" id="wh-quit">✖ Beenden (Esc)</button>
+      </div>
+      <div class="words-box">
+        <div id="words-text" class="words-text" aria-label="Diese Wörter abtippen"></div>
+        <div class="words-row">
+          <input id="words-input" class="words-input" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Hier tippen">
+          <button class="btn secondary" id="wh-restart" title="Neue Wörter, neue Runde">↻ Neu</button>
+        </div>
+      </div>
+      <p id="words-wait" class="hint">Beginne zu tippen, dann läuft die Zeit. <b>Leertaste</b> = Wort abschicken.</p>
+      <div id="words-finger" class="finger-hint"></div>
+      <div id="words-kb"></div>
+    </section>
+
+    <!-- ===================== ERGEBNIS ===================== -->
+    <section id="screen-results" class="screen">
+      <div class="result-head">
+        <h2 id="res-title">Ergebnis</h2>
+        <div id="res-stars" class="stars"></div>
+      </div>
+      <div id="res-hero" class="hidden"></div>
+      <div id="res-record" class="new-record hidden"></div>
+      <div id="res-short" class="short-note hidden"></div>
+      <div id="res-achievements" class="hidden"></div>
+      <div id="res-coins" class="res-coins hidden"></div>
+      <div id="res-stats" class="stats"></div>
+      <div id="res-review" class="panel review-panel hidden"><h3>📝 Korrektur</h3><div id="res-review-body"></div></div>
+      <div class="result-cols">
+        <div class="panel">
+          <h3>🎯 Daran kannst du noch arbeiten</h3>
+          <div id="res-problems" class="problems"></div>
+        </div>
+        <div class="panel">
+          <h3>⚙️ Einstellungen dieser Runde</h3>
+          <ul id="res-settings" class="settings-list"></ul>
+        </div>
+      </div>
+      <div class="panel" style="max-width:860px;margin:16px auto 0">
+        <h3 id="res-chart-title">📈 Deine Lernkurve</h3>
+        <div id="res-chart"></div>
+      </div>
+      <div class="actions">
+        <button class="btn secondary" data-go="home">🏠 Menü</button>
+        <button class="btn ok" id="res-pdf">📄 Lernnachweis als PDF</button>
+        <button class="btn secondary hidden" id="res-train" title="Übung nur mit den Tasten, bei denen du Fehler gemacht hast">🎯 Fehler-Tasten üben</button>
+        <button class="btn secondary hidden" id="res-extra">Weiter</button>
+        <button class="btn primary" id="res-again">↻ Nochmal</button>
+      </div>
+    </section>
+
+    <!-- ===================== MEIN FORTSCHRITT ===================== -->
+    <section id="screen-progress" class="screen">
+      <h2>📈 Mein Fortschritt</h2>
+      <p class="lead">Groß steht jeweils dein Durchschnitt der letzten 100 Runden – er wächst, wenn du regelmäßig übst. Darunter dein Bestwert und deine Lernkurve. Alles wird nur in diesem Browser gespeichert –
+        mit „Fortschritt sichern“ kannst du eine Datei speichern und sie an einem anderen Rechner wieder laden.</p>
+      <div id="records" class="records-grid"></div>
+      <div class="panel chart-wrap">
+        <div class="chart-tabs" id="chart-tabs"></div>
+        <div class="chart-opts"><div class="chart-range" id="chart-range" aria-label="Zeitraum"></div></div>
+        <div class="chart-nav" id="chart-nav"></div>
+        <div id="progress-chart"></div>
+      </div>
+      <div class="panel">
+        <h3>🗂️ Letzte Runden</h3>
+        <div style="overflow-x:auto"><table class="history-table" id="history-table"></table></div>
+      </div>
+      <div class="actions">
+        <button class="btn secondary" id="pr-pdf">📄 Übersicht als PDF</button>
+        <button class="btn secondary" id="pr-export">💾 Fortschritt sichern</button>
+        <button class="btn secondary" id="pr-import">📂 Fortschritt laden</button>
+        <input type="file" id="pr-file" accept=".json,application/json" class="hidden">
+      </div>
+    </section>
+
+    <!-- ===================== ERFOLGE ===================== -->
+    <section id="screen-achievements" class="screen">
+      <h2>🏅 Erfolge</h2>
+      <p class="lead"><span id="ach-summary"></span>. Je mehr Erfolge du sammelst, desto mehr Soundpakete und Designs schaltest du frei.</p>
+      <div id="ach-hero"></div>
+      <div class="ach-tabs" id="ach-tabs"></div>
+      <div id="ach-list"></div>
+      <div class="actions"><button class="btn secondary" data-go="home">Zurück</button></div>
+    </section>
+
+    <!-- ===================== GARAGE / SHOWROOM ===================== -->
+    <section id="screen-garage" class="screen">
+      <div class="g-head"><h2>🏎️ Showroom</h2><span class="pill gold">🪙 <b id="g-coins">0</b></span></div>
+      <div class="g-wrap">
+        <nav class="g-cats panel" id="g-cats" aria-label="Kategorien"></nav>
+        <div class="g-stage panel">
+          <canvas id="g-canvas" aria-label="Dein Auto auf der Drehscheibe"></canvas>
+          <div class="g-under"><button class="btn secondary" id="g-test">▶ Testen</button><div class="g-action" id="g-action"></div></div>
+        </div>
+        <div class="g-grid panel" id="g-grid"></div>
+      </div>
+      <div class="actions"><button class="btn secondary" data-go="profile">Zum Profil</button><button class="btn secondary" data-go="home">🏠 Menü</button></div>
+    </section>
+
+    <!-- ===================== SCHWÄCHENTRAINING ===================== -->
+    <section id="screen-weak" class="screen">
+      <h2>🎯 Schwächentraining</h2>
+      <p class="lead">Die App merkt sich bei jedem Spiel und Test, welche Tasten du verwechselst, wo du zögerst und welche Übergänge holpern. Hier trainierst du genau das – ohne Lernnachweis und ohne Wertung, nur für dich. Die Zeit zählt als Übungszeit, Münzen gibt es auch.</p>
+      <div id="weak-body"></div>
+      <div class="actions"><button class="btn secondary" data-go="home">Zurück</button></div>
+    </section>
+
+    <!-- ===================== PROFIL ===================== -->
+    <section id="screen-profile" class="screen">
+      <div class="profile-hero">
+        <div class="avatar-big" id="prof-avatar-big">🦊</div>
+        <div class="profile-form">
+          <h2 id="prof-hello">Mein Profil</h2>
+          <label>Dein Name <span class="req">(Pflicht)</span>
+            <input id="prof-name" class="field" maxlength="40" placeholder="Vor- und Nachname" autocomplete="off"></label>
+          <label>Deine Klasse <span class="opt">(freiwillig)</span>
+            <input id="prof-class" class="field" maxlength="12" placeholder="z. B. 6b" autocomplete="off"></label>
+          <div class="profile-actions"><button class="btn primary" id="prof-save">💾 Speichern</button></div>
+          <div id="prof-msg" class="prof-msg"></div>
+        </div>
+      </div>
+      <div class="profile-cols">
+        <div class="panel">
+          <h3>🎯 Mein Tagesziel</h3>
+          <div class="goal-box">
+            <div class="goal-main">
+              <button class="goal-step" id="prof-goal-minus" aria-label="5 Minuten weniger">−</button>
+              <div class="goal-val"><b id="prof-goal-v">20 Min.</b><span>pro Tag</span></div>
+              <button class="goal-step" id="prof-goal-plus" aria-label="5 Minuten mehr">+</button>
+            </div>
+            <input type="range" id="prof-goal" class="goal-range" min="10" max="120" step="5" aria-label="Tagesziel in Minuten">
+            <div class="goal-chips" id="prof-goal-chips"></div>
+          </div>
+          <p class="muted" id="prof-goal-info"></p>
+          <button class="btn secondary small" id="prof-cal">📅 Übungskalender ansehen</button>
+        </div>
+        <div class="panel">
+          <h3>💾 Konto mitnehmen</h3>
+          <p class="muted">Zuhause sichern, in der Schule einspielen (oder umgekehrt): Runden, Erfolge, Münzen, Käufe, Profilbild und Einstellungen.</p>
+          <div class="btn-row">
+            <button class="btn primary" id="prof-export">💾 Fortschritt sichern</button>
+            <button class="btn secondary" id="prof-import">📂 Fortschritt einspielen</button>
+          </div>
+        </div>
+        <div class="panel">
+          <h3>📊 Lernstand (letzte 30 Tage)</h3>
+          <p class="muted">PDF mit Diagrammen: wie oft, wie lange und wie gut in allen Spielen und Tests geübt wurde.</p>
+          <button class="btn ok" id="prof-report">📄 Lernstandsbericht herunterladen</button>
+        </div>
+      </div>
+      <div class="panel stats-panel">
+        <h3>📊 Meine Statistik</h3>
+        <div id="prof-stats"></div>
+      </div>
+      <div class="panel">
+        <h3>🎭 Dein Profilbild</h3>
+        <p class="muted">Weitere Bilder kannst du im 🪙 Münz-Shop kaufen.</p>
+        <div id="prof-avatars" class="avatar-grid"></div>
+      </div>
+      <div class="panel garage-panel">
+        <h3>🏎️ Meine Garage</h3>
+        <p class="muted">Im Showroom gestaltest du dein Auto für das Tipp-Rennen: schnellere Autos schaltest du nur mit Tempo frei, Lack, Muster, Anbauteile und Flammen kaufst du mit Münzen.</p>
+        <div id="prof-garage"></div>
+      </div>
+      <div class="panel">
+        <h3>📚 Meine letzten Runden</h3>
+        <p class="muted" id="prof-count"></p>
+        <div id="prof-filter" class="chip-row"></div>
+        <div id="prof-rounds" class="round-list"></div>
+        <div class="center"><button class="btn secondary hidden" id="prof-more">Weitere Runden anzeigen</button></div>
+      </div>
+    </section>
+
+    <!-- ===================== SHOP ===================== -->
+    <section id="screen-shop" class="screen">
+      <div class="shop-hero">
+        <div class="shop-coin">🪙</div>
+        <div>
+          <h2>Münz-Shop</h2>
+          <p>Du hast <b class="big-num" id="shop-balance">0</b> Münzen <span class="muted-light">(insgesamt verdient: <span id="shop-earned">0</span>)</span></p>
+        </div>
+      </div>
+      <details class="panel coin-info">
+        <summary><span>💡 Wofür bekomme ich Münzen?</span><small>antippen zum Aufklappen</small></summary>
+        <div class="coin-tiles">
+          <div class="coin-tile"><span>⌨️</span><b>300 Anschläge</b><em>= 🪙 1</em><small>richtige Anschläge in jeder Runde, in jedem Spiel</small></div>
+          <div class="coin-tile"><span>🏆</span><b>Neuer Rekord</b><em>+ 🪙 1</em><small>dein persönlicher Bestwert</small></div>
+          <div class="coin-tile"><span>🏅</span><b>Jeder Erfolg</b><em>+ 🪙 1</em><small>siehe 🏅 Erfolge</small></div>
+          <div class="coin-tile"><span>📅</span><b>20 Min. am Tag</b><em>+ 🪙 2</em><small>für jeden Übungstag</small></div>
+        </div>
+        <h4>🎯 Genau tippen zählt:</h4>
+        <div class="acc-ladder">
+          <div class="l0"><b>unter 80 %</b><span>keine Münzen</span></div>
+          <div class="l1"><b>80–89 %</b><span>× 0,5</span></div>
+          <div class="l2"><b>90–94 %</b><span>× 0,8</span></div>
+          <div class="l3"><b>95–97 %</b><span>× 1</span></div>
+          <div class="l4"><b>ab 98 %</b><span>× 1,2 ⭐</span></div>
+        </div>
+        <p class="coin-example">📝 <b>Beispiel:</b> Eine Ballon-Runde mit 900 richtigen Anschlägen und 96 % Genauigkeit bringt 900 ÷ 300 × 1 = <b>3 Münzen</b>. Mit 98 % wären es 3,6.</p>
+        <p class="muted">⚡ Bei der Blitz-Reaktion zählt jeder Treffer 4-fach (dort tippt man weniger Buchstaben pro Minute). So sind alle Spiele gleich viel wert – der einzige Trick ist gutes, regelmäßiges Üben. Designs, Sounds und Hintergründe aus den Erfolgen gibt es weiterhin durch Leistung.</p>
+      </details>
+      <div id="shop-tabs" class="shop-cats" role="tablist" aria-label="Bereiche im Shop"></div>
+      <div class="panel shop-panel">
+        <div id="shop-items"></div>
+      </div>
+    </section>
+
+    <!-- ===================== EINSTELLUNGEN ===================== -->
+    <section id="screen-settings" class="screen">
+      <h2 class="page-title">⚙️ Einstellungen</h2>
+      <div class="set-layout">
+        <nav class="set-toc" id="set-toc" aria-label="Bereiche der Einstellungen">
+          <a href="#set-design">🎨 Design</a>
+          <a href="#set-bg">🌌 Hintergrund</a>
+          <a href="#set-layout">🧱 Layout</a>
+          <a href="#set-sound">🔊 Ton &amp; Musik</a>
+          <a href="#set-keys">⌨️ Tastatur-Farben</a>
+          <a href="#set-songs">🎵 Eigene Lieder</a>
+          <a href="#set-texts">📝 Eigene Texte</a>
+          <a href="#set-calib">🎧 Ton-Abgleich</a>
+          <a href="#set-data">🗑️ Daten</a>
+        </nav>
+        <div class="set-main">
+          <section class="panel set-sec" id="set-design">
+            <h3>🎨 Design <button type="button" class="info-i" data-info="i-design" aria-expanded="false" title="Mehr Infos">i</button></h3>
+            <div class="info-txt" id="i-design">Weitere Designs und Soundeffekte gibt es durch Erfolge 🏅 oder im <a href="#" data-go="shop">🛍️ Shop</a> – dort kannst du jedes Design vorher ansehen.</div>
+            <button class="btn picker-toggle" id="set-theme-btn" aria-expanded="false"></button>
+            <div class="pack-grid hidden" id="set-theme"></div>
+            <div class="set-row">
+              <div class="opt-row"><b>✨ Animationen im Menü <button type="button" class="info-i" data-info="i-motion" aria-expanded="false" title="Mehr Infos">i</button></b>
+                <div class="seg" id="set-motion"><label><input type="radio" name="motion" value="on"> an</label><label><input type="radio" name="motion" value="off"> aus</label><label><input type="radio" name="motion" value="system"> wie am Computer eingestellt</label></div>
+                <div class="info-txt" id="i-motion">Blätter, Schnee, Regen, Funkeln … gibt es nur im Menü. In den Spielen steht der Hintergrund still.</div></div>
+              <div class="opt-row"><b>👋 Hilfe</b><div class="btn-row"><button class="btn small secondary" id="set-welcome">Einführung noch einmal ansehen</button><button class="btn small secondary" id="set-tour">🧭 Tour durch das Menü</button></div></div>
+            </div>
+          </section>
+
+          <section class="panel set-sec" id="set-bg">
+            <h3>🌌 Hintergrund &amp; Leistung <button type="button" class="info-i" data-info="i-bg" aria-expanded="false" title="Mehr Infos">i</button></h3>
+            <div class="info-txt" id="i-bg">Viele Designs haben bewegte, teils anklickbare Hintergründe (Boot versenken, Äste schütteln, Schnee schaufeln …). Hier stellst du ein, wie aufwendig sie sein dürfen.</div>
+            <div class="set-row bg-row">
+              <div class="opt-row"><b>🐢 Sparmodus <button type="button" class="info-i" data-info="i-perf" aria-expanded="false" title="Mehr Infos">i</button></b>
+                <div class="seg" id="set-perf"><label><input type="radio" name="perf" value="off"> aus</label><label><input type="radio" name="perf" value="on"> an</label></div>
+                <div class="info-txt" id="i-perf">Für ältere oder langsame Rechner: weniger Sterne, Teilchen und Bilder pro Sekunde. Die Designs sehen fast gleich aus, brauchen aber viel weniger Leistung.</div>
+                <div class="perf-box" id="perf-box">
+                  <div class="slider-row"><label for="set-perf-detail">Detailstufe</label><input type="range" id="set-perf-detail" min="15" max="100" step="5"><span id="set-perf-detail-v"></span></div>
+                  <div class="opt-title">Bilder pro Sekunde</div>
+                  <div class="seg" id="set-perf-fps"><label><input type="radio" name="perffps" value="15"> 15</label><label><input type="radio" name="perffps" value="24"> 24</label><label><input type="radio" name="perffps" value="30"> 30</label><label><input type="radio" name="perffps" value="60"> 60</label></div>
+                </div>
+              </div>
+              <div class="opt-row"><b>🎮 Hintergrund in Spielen <button type="button" class="info-i" data-info="i-bgrun" aria-expanded="false" title="Mehr Infos">i</button></b>
+                <div class="seg" id="set-bgrun"><label><input type="radio" name="bgrun" value="off"> anhalten (empfohlen)</label><label><input type="radio" name="bgrun" value="on"> weiterlaufen lassen</label></div>
+                <div class="info-txt" id="i-bgrun">Normalerweise steht der Hintergrund still, sobald ein Spiel läuft – damit die Augen beim Text bleiben. Lässt du ihn weiterlaufen, kann das ablenken.</div>
+                <div class="warn-note hidden" id="bgrun-warn">⚠️ Der Hintergrund läuft auch in den Spielen weiter. Das kann vom Tippen ablenken.</div>
+              </div>
+              <div class="opt-row"><b>☀️ Lebendiger Himmel <button type="button" class="info-i" data-info="i-livesky" aria-expanded="false" title="Mehr Infos">i</button></b>
+                <div class="seg" id="set-livesky"><label><input type="radio" name="livesky" value="off"> aus</label><label><input type="radio" name="livesky" value="on"> an</label></div>
+                <div class="info-txt" id="i-livesky">Nur für die Designs „Hell“ und „Dunkel“: Bei „Hell“ ziehen Wolken und Vögel über einen immer hellen Tageshimmel. Im Dunkeln: der Mond in seiner echten Phase und Glühwürmchen. Ist es aus, bleiben die bisherigen Hintergründe.</div>
+              </div>
+            </div>
+            <div id="bg-extras"></div>
+          </section>
+
+          <section class="panel set-sec" id="set-layout">
+            <h3>🧱 Layout der Startseite <button type="button" class="info-i" data-info="i-layout" aria-expanded="false" title="Mehr Infos">i</button></h3>
+            <div class="info-txt" id="i-layout">Wähle eine Vorlage oder bau dir dein eigenes Layout: Im <b>Baukasten</b> siehst du die Startseite als Skelett. Blöcke ziehst du an <b>⠿</b> an eine andere Stelle, an der Ecke <b>◢</b> machst du sie breiter, schmaler, höher oder niedriger. Mit <b>S M L</b> wird der Inhalt kleiner oder größer, mit 👁 blendest du einen Block aus. Die Seitenbreite gilt für alle Seiten.</div>
+            <div id="layout-settings"></div>
+          </section>
+
+          <section class="panel set-sec" id="set-sound">
+            <h3>🔊 Ton &amp; Musik</h3>
+            <div class="set-cols">
+              <div>
+                <div class="slider-row"><label for="set-music">🎵 Musik</label><input type="range" id="set-music" min="0" max="100"><span id="set-music-v"></span></div>
+                <div class="slider-row"><label for="set-sfx">💥 Effekte</label><input type="range" id="set-sfx" min="0" max="100"><span id="set-sfx-v"></span></div>
+                <button class="btn small secondary" id="set-test">▶ Ton testen</button>
+              </div>
+              <div class="opt-group bgm-row"><span class="opt-title">🎼 Hintergrundmusik <button type="button" class="info-i" data-info="i-bgm" aria-expanded="false" title="Mehr Infos">i</button></span>
+                <div class="seg" id="set-bgm"><label><input type="radio" name="bgm" value="off"> aus</label><label><input type="radio" name="bgm" value="menu"> im Menü</label><label><input type="radio" name="bgm" value="all"> überall</label></div>
+                <div class="info-txt" id="i-bgm">Das Musik-Thema des Soundpakets. „Überall“: auch in den Spielen (nicht bei Takt-Tasten und nicht bei der Abschrift-Prüfung). Lautstärke über den Musik-Regler.</div></div>
+            </div>
+            <button class="btn picker-toggle" id="set-packs-btn" aria-expanded="false"></button>
+            <div class="pack-grid hidden" id="set-packs"></div>
+          </section>
+
+          <section class="panel set-sec" id="set-keys">
+            <h3>⌨️ Farben der Tastatur <button type="button" class="info-i" data-info="i-kc" aria-expanded="false" title="Mehr Infos">i</button></h3>
+            <div class="info-txt" id="i-kc">Jeder Finger hat seine Farbe – auf der Bildschirm-Tastatur, in den Takt-Spuren und im PDF.</div>
+            <div class="set-cols kc-cols" id="kc-box">
+              <div>
+          <label class="opt-title" for="kc-preset">Vorlage</label>
+          <select id="kc-preset" class="field"></select>
+          <div class="slider-row" id="kc-shift-row"><label for="kc-shift">Rechte Hand</label><input type="range" id="kc-shift" min="-40" max="40" step="4"><b id="kc-shift-v"></b></div>
+          <div id="kc-fingers" class="kc-fingers"></div>
+                          <button class="btn small secondary" id="kc-reset">↺ Standard-Farben</button>
+              </div>
+              <div id="kc-kb" class="kc-kb"></div>
+            </div>
+          </section>
+
+          <section class="panel set-sec" id="set-songs">
+            <h3>🎵 Eigene Lieder für Takt-Tasten <button type="button" class="info-i" data-info="i-songs" aria-expanded="false" title="Mehr Infos">i</button></h3>
+            <div class="info-txt" id="i-songs">Füge eigene Musikdateien (MP3, OGG, WAV) hinzu, z. B. Lieder, für die du eine Erlaubnis hast. Takt und Schwierigkeit werden automatisch erkannt. Die Quellenangabe wird vor jedem Start angezeigt. Die Datei bleibt nur in diesem Browser. <b>⚠️ Beim Konto-Umzug („Fortschritt sichern“) werden eigene Lieder nicht mitgenommen</b> – die Musikdateien bitte selbst mitnehmen und auf dem neuen Rechner hier wieder hinzufügen.</div>
+            <ul class="song-list" id="song-list"></ul>
+            <details class="add-box"><summary>➕ Lied hinzufügen</summary>
+          <div class="field-col">
+            <input type="file" id="song-file" accept="audio/*">
+            <input type="text" id="song-title" placeholder="Titel des Liedes">
+            <input type="text" id="song-artist" placeholder="Künstler:in">
+            <input type="url" id="song-link" placeholder="Link (z. B. zum Video oder zur Lizenz)">
+            <textarea id="song-credit" rows="2" placeholder="Quellenangabe, z. B.: Music: [Titel] by [Künstler] provided by NoCopyrightSounds. Watch: [Link]"></textarea>
+            <div><button class="btn small primary" id="song-add">➕ Lied hinzufügen</button> <span id="song-msg" class="picker-info"></span></div>
+          </div>
+
+            </details>
+          </section>
+
+          <section class="panel set-sec" id="set-texts">
+            <h3>📝 Eigene Texte für den Tempo-Test <button type="button" class="info-i" data-info="i-texts" aria-expanded="false" title="Mehr Infos">i</button></h3>
+            <div class="info-txt" id="i-texts">Eigene Texte, z. B. passend zum Unterricht, sind sofort freigeschaltet und erscheinen beim Tempo-Test unter „Eigene Texte“. Die Überschrift ist Pflicht, der Text braucht mindestens 80 Zeichen.</div>
+            <ul class="song-list" id="text-list"></ul>
+            <details class="add-box"><summary>➕ Text hinzufügen</summary>
+          <div class="text-form">
+            <label for="text-title">Überschrift <span class="req">(Pflicht)</span></label>
+            <input class="field" id="text-title" maxlength="60" placeholder="z. B. Unser Ausflug zur Burg">
+            <label for="text-body">Text <span class="opt">(mindestens 80 Zeichen)</span> <span class="picker-info" id="text-count"></span></label>
+            <div class="txt-load"><button type="button" class="btn small secondary" id="text-file-btn">📄 Text aus .txt-Datei laden</button>
+              <input type="file" id="text-file" accept=".txt,text/plain" class="hidden"><span class="picker-info" id="text-file-msg">In der Datei steht nur der Text. Überschrift und Quelle trägst du hier extra ein.</span></div>
+            <textarea class="field text-big" id="text-body" rows="12" placeholder="Hier den Text eintippen, einfügen oder oben eine .txt-Datei laden …"></textarea>
+            <label for="text-source">Quelle <span class="opt">(freiwillig – z. B. bei Texten aus Büchern, Zeitungen oder Webseiten)</span></label>
+            <input class="field" id="text-source" maxlength="200" placeholder="z. B. Autor:in, „Titel“, Verlag, Jahr, Seite – oder Link">
+            <label for="text-tier">Schwierigkeit <span class="opt">(wird automatisch berechnet – du kannst sie auch selbst festlegen)</span></label>
+            <select class="field" id="text-tier"><option value="0">automatisch (wird berechnet)</option><option value="1">🟢 leicht</option><option value="2">🟡 mittel</option><option value="3">🟠 schwer</option><option value="4">🔴 extrem schwer</option></select>
+          </div>
+          <div class="song-actions"><button class="btn primary" id="text-add">➕ Text speichern</button> <span id="text-msg" class="picker-info"></span></div>
+            </details>
+          </section>
+
+          <section class="panel set-sec" id="set-calib">
+            <h3>🎧 Ton-Abgleich (für Takt-Tasten) <button type="button" class="info-i" data-info="i-calib" aria-expanded="false" title="Mehr Infos">i</button></h3>
+            <div class="info-txt" id="i-calib">Manche Lautsprecher oder Bluetooth-Kopfhörer spielen den Ton etwas verzögert. Dann wirkt es, als kämen die Steine zu früh. So stellst du es ein: <b>Abgleich starten</b> und bei jedem Klick die <b>Leertaste</b> drücken. Mit <b>Prüfen</b> siehst und hörst du, ob Blinken und Klick zusammenpassen.</div>
+          <div class="calib">
+            <div class="calib-dot" id="calib-dot"></div>
+            <div class="calib-controls">
+              <div class="slider-row"><span>⏱️ Verzögerung</span><input type="range" id="set-latency" min="-150" max="400" step="1"><b id="set-latency-v">0 ms</b></div>
+              <div class="btn-row">
+                <button class="btn primary" id="calib-start">▶ Abgleich starten</button>
+                <button class="btn secondary" id="calib-check">🔁 Prüfen</button>
+                <button class="btn secondary" id="calib-reset">↺ 0 ms</button>
+              </div>
+              <div id="calib-msg" class="picker-info"></div>
+              <button class="btn small secondary" id="cpro-open">🎯 Profi-Abgleich öffnen</button>
+            </div>
+          </div>
+          <div class="cpro hidden" id="cpro">
+            <p>Für maximale Genauigkeit: Ein Metronom tickt ohne Pause. Jeder Druck auf die <b>Leertaste</b> erscheint als Strich auf der Leiste –
+              links = zu früh, rechts = zu spät. Der <b>Vorschlag</b> ist der Durchschnitt deiner letzten 40 Drücke (Ausreißer werden weggelassen).
+              Danach im <b>Sicht-Test</b> prüfen, ob die Steine genau auf dem Klick landen, und mit ← / → auf die Millisekunde nachstellen.</p>
+            <div class="cpro-row">
+              <span>Tempo:</span>
+              <div class="seg"><label><input type="radio" name="cpro-bpm" value="90"><span>90 BPM</span></label><label><input type="radio" name="cpro-bpm" value="120" checked><span>120 BPM</span></label><label><input type="radio" name="cpro-bpm" value="150"><span>150 BPM</span></label></div>
+            </div>
+            <canvas id="cpro-cv" class="cpro-cv"></canvas>
+            <div id="cpro-stats" class="cpro-stats"></div>
+            <div id="cpro-hint" class="picker-info"></div>
+            <div class="btn-row">
+              <button class="btn primary" id="cpro-tap">🥁 Klopf-Test</button>
+              <button class="btn secondary" id="cpro-visual">👀 Sicht-Test</button>
+              <button class="btn secondary" id="cpro-apply" disabled>✅ Vorschlag übernehmen</button>
+            </div>
+          </div>
+
+          </section>
+
+          <section class="panel set-sec" id="set-data">
+            <h3>🗑️ Daten</h3>
+            <div class="set-cols"><p class="muted" style="margin:0">Löscht alles in diesem Browser – Profil, Fortschritt, Käufe, Einstellungen, eigene Texte und Lieder. Danach startet TippFit wie beim ersten Öffnen.</p>
+            <div><button class="btn danger" id="set-reset">🗑️ Alles löschen …</button></div></div>
+          </section>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Bibliotheken (liegen im Ordner lib/, funktionieren offline) -->
+  <script src="lib/jspdf.umd.min.js"></script>
+  <script src="lib/pdf-fonts.js"></script>
+  <!-- Grundlagen -->
+  <script src="js/storage.js"></script>
+  <script src="js/sound.js"></script>
+  <script src="js/soundpacks.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/keycolors.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/songs.js"></script>
+  <script src="js/keyboard.js"></script>
+  <script src="js/chart.js"></script>
+  <script src="js/achievements.js"></script>
+  <script src="js/cosmetics.js"></script>
+  <script src="js/skinart.js"></script>
+  <script src="js/songlib.js"></script>
+  <script src="js/setup.js"></script>
+  <script src="js/results.js"></script>
+  <script src="js/pdf.js"></script>
+  <script src="js/progress.js"></script>
+  <script src="js/profile.js"></script>
+  <script src="js/games/orbit-planets.js"></script>
+  <script src="js/shop.js"></script>
+  <script src="js/garage.js"></script>
+  <script src="js/keystats.js"></script>
+  <script src="js/weak.js"></script>
+  <script src="js/account.js"></script>
+  <script src="js/backup.js"></script>
+  <script src="js/calendar.js"></script>
+  <!-- Spielmodi -->
+  <script src="js/games/balloon.js"></script>
+  <script src="js/games/reaction.js"></script>
+  <script src="js/games/rhythm.js"></script>
+  <script src="js/games/lessons.js"></script>
+  <script src="js/exam.js"></script>
+  <script src="js/games/speedtest.js"></script>
+  <script src="js/racetexts.js"></script>
+  <script src="js/games/race.js"></script>
+  <script src="js/games/words.js"></script>
+  <script src="js/games/orbit-music.js"></script>
+  <script src="js/games/orbit.js"></script>
+  <script src="js/games/orbit-builder.js"></script>
+  <!-- Hauptprogramm zuletzt -->
+  <script src="js/themefx.js"></script>
+  <script src="js/bg/engine.js"></script>
+  <script src="js/bg/extras.js"></script>
+  <script src="js/bg/scenes-a.js"></script>
+  <script src="js/bg/scenes-b.js"></script>
+  <script src="js/bg/scenes-c.js"></script>
+  <script src="js/bg/scenes-d.js"></script>
+  <script src="js/bg/solar.js"></script>
+  <script src="js/bg/library-texts.js"></script>
+  <script src="js/bg/library-texts2.js"></script>
+  <script src="js/bg/library.js"></script>
+  <script src="js/bg/ghost.js"></script>
+  <script src="js/bg/lab-sandbox.js"></script>
+  <script src="js/home-layout.js"></script>
+  <script src="js/galaxyfx.js"></script>
+  <script src="js/scenes.js"></script>
+  <script src="js/calibration.js"></script>
+  <script src="js/stats.js"></script>
+  <script src="js/finale.js"></script>
+  <script src="js/welcome.js"></script>
+  <script src="js/intro.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/layout.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

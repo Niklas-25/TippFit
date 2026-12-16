@@ -1,0 +1,192 @@
+// =====================================================================
+// PROFIL: Name (Pflicht), Klasse (freiwillig), Bild – und die letzten Runden
+// Ohne Namen kann keine Runde gestartet werden. Name und Klasse werden
+// nur hier geändert (oben rechts auf den Namen klicken).
+// =====================================================================
+
+const Profile = (() => {
+  const $ = id => document.getElementById(id);
+  const PAGE = 20;
+  let shown = PAGE, filter = 'all', pendingStart = null;
+
+
+  function name() { return (Store.get('name', '') || '').trim(); }
+  function klasse() { return (Store.get('klasse', '') || '').trim(); }
+  function avatar() { return Store.get('avatar', '🦊'); }
+  function has() { return name().length >= 2; }
+
+  // Vor jeder Runde aufrufen: ohne Namen geht es erst ins Profil
+  function require(startFn) {
+    if (has()) return true;
+    pendingStart = startFn || null;
+    App.show('profile');
+    const m = $('prof-msg');
+    m.className = 'prof-msg warn';
+    m.textContent = '✋ Bevor es losgeht: Trag bitte deinen Namen ein. Er steht später auf deinen Lernnachweisen.';
+    $('prof-name').focus();
+    return false;
+  }
+
+  function refreshChip() {
+    $('player-name-display').textContent = has() ? name() + (klasse() ? ' · ' + klasse() : '') : 'Profil anlegen';
+    $('player-avatar').textContent = has() ? avatar() : '👤';
+  }
+
+  function save() {
+    const n = $('prof-name').value.trim().replace(/\s+/g, ' ');
+    const k = $('prof-class').value.trim();
+    const m = $('prof-msg');
+    if (n.length < 2) {
+      m.className = 'prof-msg warn';
+      m.textContent = 'Bitte gib deinen Namen ein (mindestens 2 Buchstaben).';
+      Sound.error();
+      return;
+    }
+    Store.set('name', n);
+    Store.set('klasse', k);
+    refreshChip();
+    m.className = 'prof-msg ok';
+    m.textContent = '✅ Gespeichert!';
+    Sound.pop();
+    if (pendingStart) { const f = pendingStart; pendingStart = null; setTimeout(f, 400); }
+  }
+
+  // Profilbilder: nur gekaufte (und die drei Start-Bilder) – weitere gibt es im Münz-Shop
+  function renderAvatars() {
+    const own = Shop.ITEMS.filter(i => i.type === 'avatar' && Shop.owns(i));
+    const total = Shop.ITEMS.filter(i => i.type === 'avatar').length;
+    $('prof-avatars').innerHTML = own.map(i => `<button class="avatar-btn ${i.ref === avatar() ? 'sel' : ''}" data-av="${i.ref}"><span>${i.ref}</span></button>`).join('') +
+      `<button class="avatar-btn shop-link" data-go-shop title="Weitere Profilbilder kaufen"><span>🛒</span><small>${own.length}/${total}</small></button>`;
+    $('prof-avatars').querySelectorAll('[data-av]').forEach(b => b.onclick = () => {
+      Store.set('avatar', b.dataset.av);
+      $('prof-avatar-big').textContent = b.dataset.av;
+      refreshChip();
+      renderAvatars();
+      Sound.click();
+    });
+    $('prof-avatars').querySelector('[data-go-shop]').onclick = () => App.show('shop');
+  }
+
+  // ---------- Letzte Runden ----------
+  function mainValue(r) {
+    const info = MODES[r.mode];
+    if (!info) return '';
+    const v = r.metrics[info.main];
+    if (info.main === 'level') return r.metrics.apm !== undefined ? `${escapeHTML(r.metrics.apm)} <small>Anschläge/Min</small>` : '';
+    return v === undefined ? '' : `${escapeHTML(v)}${info.metrics[info.main].unit || ''} <small>${info.metrics[info.main].label}</small>`;
+  }
+
+  // kleine Level-Info für jede Runde (Spiele: Level, Lektionen: Nummer, Tempo-Test: Dauer)
+  function levelPill(r) {
+    const ex = r.extra || {};
+    if (ex.level) return `<span class="pill lvl">📶 Level ${escapeHTML(ex.level)}</span>`;
+    if (r.mode === 'lesson' && ex.lessonId) {
+      const i = LEVELS.findIndex(l => l.id === ex.lessonId);
+      if (i >= 0) return `<span class="pill lvl">📘 Lektion ${i + 1}</span>`;
+    }
+    if (r.mode === 'speed' || r.mode === 'words') return `<span class="pill lvl">⏱️ ${Results.formatDuration(r.seconds || 0)}</span>`;
+    return '';
+  }
+
+  function renderRounds() {
+    const all = History.all().slice().reverse();
+    const list = filter === 'all' ? all : all.filter(r => r.mode === filter);
+    const modes = ['all'].concat(Object.keys(MODES).filter(m => all.some(r => r.mode === m)));
+    $('prof-filter').innerHTML = modes.map(m => `<button class="chip ${m === filter ? 'sel' : ''}" data-f="${m}">${m === 'all' ? '🗂️ Alle' : MODES[m].icon + ' ' + MODES[m].label}</button>`).join('');
+    $('prof-filter').querySelectorAll('[data-f]').forEach(b => b.onclick = () => { filter = b.dataset.f; shown = PAGE; renderRounds(); });
+    $('prof-count').textContent = `${all.length} Runde${all.length === 1 ? '' : 'n'} gespeichert · ${formatMinutes(History.practiceSeconds())} geübt · ${Achievements.count()} Erfolge`;
+    if (!list.length) {
+      $('prof-rounds').innerHTML = '<p class="empty">Noch keine Runden – leg los! 🚀</p>';
+      $('prof-more').classList.add('hidden');
+      return;
+    }
+    $('prof-rounds').innerHTML = list.slice(0, shown).map(r => {
+      const info = MODES[r.mode] || { icon: '❓', label: r.mode };
+      const d = new Date(r.date);
+      const acc = r.metrics.acc !== undefined ? `<span class="pill">🎯 ${escapeHTML(r.metrics.acc)} %</span>` : '';
+      const stars = Number.isInteger(r.stars) && r.stars >= 0 && r.stars <= 3 ? `<span class="pill">${'⭐'.repeat(r.stars)}</span>` : '';
+      const flags = (r.unverified ? '<span class="pill warn" title="Aus einer älteren Sicherungsdatei ohne Prüfsumme übernommen">⚠️ nicht geprüft</span>' : '') +
+        (r.archived ? '<span class="pill" title="Ältere Runde: nur die Ergebnisse sind gespeichert – das PDF zeigt keine Einstellungen und Problem-Tasten">🗄️ Archiv</span>' : '');
+      const rec = r.newRecords && r.newRecords.length ? '<span class="pill gold">🏆 Rekord</span>' : '';
+      const lvl = levelPill(r);
+      const detail = r.detail && !/^Level \d+$/.test(r.detail) ? r.detail : '';
+      return `<div class="round-card m-${r.mode}">
+        <div class="round-icon">${info.icon}</div>
+        <div class="round-body">
+          <b>${escapeHTML(info.label)}${detail ? ' – ' + escapeHTML(detail) : ''}</b>
+          <small>${d.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })}, ${d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr · ${Results.formatDuration(r.seconds || 0)}</small>
+          <div class="round-pills">${lvl}<span class="pill main">${mainValue(r)}</span>${acc}${stars}${rec}${flags}</div>
+        </div>
+        <button class="btn small ok" data-pdf="${escapeHTML(r.id)}">📄 PDF</button>
+      </div>`;
+    }).join('');
+    $('prof-rounds').querySelectorAll('[data-pdf]').forEach(b => b.onclick = () => {
+      const r = History.all().find(x => x.id === b.dataset.pdf);
+      if (r) PDF.session(Object.assign({}, r, { typedLog: typedLogFor(r.id) }));
+    });
+    $('prof-more').classList.toggle('hidden', list.length <= shown);
+  }
+
+  // ---------- Getippter Text der letzten Tempo-Tests (für das PDF) ----------
+  function storeTypedLog(id, log) {
+    if (!id || !log || !log.length) return;
+    const all = Store.get('typedLogs', {});
+    all[id] = { c: log.map(x => x[0]).join(''), s: log.map(x => x[1][0]).join(''), e: log.map(x => x[2]).join('') };
+    const ids = Object.keys(all);
+    while (ids.length > 25) delete all[ids.shift()];   // nur die letzten 25 aufheben
+    Store.set('typedLogs', all);
+  }
+  function typedLogFor(id) {
+    const x = Store.get('typedLogs', {})[id];
+    if (!x) return null;
+    const st = { o: 'ok', f: 'fixed', w: 'wrong' };
+    return [...x.c].map((c, i) => [c, st[x.s[i]], x.e[i]]);
+  }
+
+  // ---------- Tagesziel ----------
+  function renderGoal() {
+    const g = Settings.get().dailyGoal || 20;
+    $('prof-goal').value = g;
+    $('prof-goal').style.setProperty('--fill', ((g - 10) / 110 * 100) + '%');
+    $('prof-goal-chips').innerHTML = [10, 15, 20, 30, 45, 60, 90, 120].map(m => `<button class="goal-chip${m === g ? ' on' : ''}" data-m="${m}">${m < 60 ? m + ' Min.' : String(m / 60).replace('.', ',') + ' Std.'}</button>`).join('');
+    $('prof-goal-minus').disabled = g <= 10; $('prof-goal-plus').disabled = g >= 120;
+    $('prof-goal-v').textContent = g < 60 ? `${g} Min.` : `${Math.floor(g / 60)} Std.${g % 60 ? ' ' + (g % 60) + ' Min.' : ''}`;
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const done = Math.floor(History.practiceSeconds(today) / 60);
+    $('prof-goal-info').textContent = done >= g ? `✅ Heute schon geschafft (${done} Min.)!` : `Heute: ${done} von ${g} Minuten. Im Kalender wird ein Tag kräftig gefärbt, sobald du dein Ziel erreichst.`;
+  }
+
+  function render() {
+    $('prof-name').value = name();
+    $('prof-class').value = klasse();
+    $('prof-avatar-big').textContent = avatar();
+    $('prof-hello').textContent = has() ? `Hallo, ${name().split(' ')[0]}!` : 'Willkommen bei TippFit!';
+    if (!pendingStart) { $('prof-msg').className = 'prof-msg'; $('prof-msg').textContent = ''; }
+    renderAvatars();
+    renderGoal();
+    if (typeof Garage !== 'undefined') Garage.render();
+    shown = PAGE;
+    renderRounds();
+    if (typeof Stats !== 'undefined') Stats.renderProfile();
+  }
+
+  function init() {
+    $('prof-save').addEventListener('click', save);
+    ['prof-name', 'prof-class'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') save(); }));
+    $('prof-more').addEventListener('click', () => { shown += PAGE; renderRounds(); });
+    const setGoal = m => { Settings.set({ dailyGoal: Math.max(10, Math.min(120, m)) }); renderGoal(); };
+    $('prof-goal').addEventListener('input', () => setGoal(+$('prof-goal').value));
+    $('prof-goal-minus').addEventListener('click', () => setGoal((Settings.get().dailyGoal || 20) - 5));
+    $('prof-goal-plus').addEventListener('click', () => setGoal((Settings.get().dailyGoal || 20) + 5));
+    $('prof-goal-chips').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (b) setGoal(+b.dataset.m); });
+    $('prof-cal').addEventListener('click', () => Calendar.open());
+    $('prof-export').addEventListener('click', () => Account.download());
+    $('prof-import').addEventListener('click', () => Account.pick());
+    $('prof-report').addEventListener('click', () => PDF.report30());
+    App.onEnter('profile', render);
+    App.onLeave('profile', () => { pendingStart = null; });
+    refreshChip();
+  }
+
+  return { init, name, klasse, avatar, has, require, refreshChip, storeTypedLog, typedLogFor };
+})();

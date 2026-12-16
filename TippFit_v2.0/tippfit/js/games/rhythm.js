@@ -1,0 +1,1014 @@
+// =====================================================================
+// SPIEL: TAKT-TASTEN (fortlaufend)
+// Steine fallen im Takt der Musik in Spuren. Jede Spur = eine Taste.
+// Drück die Taste, wenn der Stein die Linie erreicht; lange Steine halten.
+// Nach jedem Lied kommt das nächste Level: schneller und dichter.
+// Verpasste Steine kosten ein Herz. 30 Treffer in Folge geben eins zurück.
+// =====================================================================
+
+(() => {
+  const START_TEMPO = { veryslow: 0.45, slow: 0.6, medium: 0.75, fast: 0.9 };
+  const WINDOW = { perfect: 0.075, good: 0.15, ok: 0.21 };
+  const FONT = '"Atkinson Hyperlegible", "Segoe UI", sans-serif';
+  let canvas, ctx, keyboard, W = 0, H = 0;
+  let cfg = null, s = null, rafId = null;
+  const $ = id => document.getElementById(id);
+
+  // Alle Lieder (eingebaut + eigene) mit Schwierigkeit, sortiert von leicht nach extrem schwer
+  function allSongs() {
+    const built = SONGS.map(x => ({ value: x.id, title: x.title, tier: songTier(x), nps: songNps(x), custom: false }));
+    const own = SongLib.list().map(m => ({ value: 'custom:' + m.id, title: (m.title || 'Eigenes Lied') + (m.artist ? ' – ' + m.artist : ''),
+      tier: SongLib.tier(m), nps: typeof m.nps === 'number' ? m.nps : 99, bpm: SongLib.tier(m) ? m.bpm : 0, custom: true }));
+    return built.concat(own).sort((a, b) => a.nps - b.nps);
+  }
+
+  function songChoices() {
+    const list = allSongs();
+    const out = [['all', '📈 Alle Lieder – von leicht nach schwer']];
+    for (const t of DIFF_TIERS) {
+      const inTier = list.filter(x => x.tier && x.tier.tier === t.tier);
+      if (!inTier.length) continue;
+      out.push(['group', `${t.icon} ${t.label}`]);
+      const adj = { 1: 'leichten', 2: 'mittleren', 3: 'schweren', 4: 'extrem schweren' }[t.tier];
+      out.push(['tier:' + t.tier, `${t.icon} Alle ${adj} Lieder (${inTier.length})`]);
+      inTier.forEach(x => out.push([x.value, `${t.icon} ${x.custom ? '🎧 ' : ''}${x.title}${x.bpm ? ` (${x.bpm} BPM)` : ''}`]));
+    }
+    const unrated = list.filter(x => !x.tier);
+    if (unrated.length) {
+      out.push(['group', '⚪ wird noch bewertet']);
+      unrated.forEach(x => out.push([x.value, `🎧 ${x.title}`]));
+    }
+    return out;
+  }
+
+  Games.register('rhythm', {
+    title: 'Takt-Tasten', icon: '🎵', usesKeys: true, maxKeys: 10, minKeys: 2,
+    lead: 'Steine fallen im Takt der Musik in deine Spuren. Drück die passende Taste genau dann, wenn ein Stein die Linie berührt – ' +
+          'bei langen Steinen gedrückt halten. Nach jedem Lied geht es ins nächste Level: schneller und schwerer. Verpasste Steine kosten ein Herz.',
+    defaultKeys: 'asdfjklö',
+    presets: [
+      { value: 'r-home', label: 'Grundreihe: a s d f j k l ö', keys: 'asdfjklö' },
+      { value: 'r-home10', label: 'Grundreihe + g h (10 Tasten)', keys: 'asdfghjklö' },
+      { value: 'r-index', label: 'Zeigefinger: r t f g – z u h j', keys: 'rtfgzuhj' },
+      { value: 'r-top', label: 'Obere Reihe: q w e r t z u i o p', keys: 'qwertzuiop' },
+      { value: 'r-bottom', label: 'Untere Reihe: y x c v b n m , . -', keys: 'yxcvbnm,.-' },
+      { value: 'r-left', label: 'Linke Hand: q w e r t a s d f g', keys: 'qwertasdfg' },
+      { value: 'r-right', label: 'Rechte Hand: z u i o p h j k l ö', keys: 'zuiophjklö' },
+      { value: 'r-ei', label: 'Grundreihe + e i (Lektion 2)', keys: 'asdfeijklö' },
+      { value: 'r-ru', label: 'f j + r u t z g h (Zeigefinger oben)', keys: 'frtgjuzh' }
+    ],
+    options: [
+      { id: 'song', type: 'select', label: 'Lieder', def: 'all', choices: songChoices,
+        note: 'Die Melodien sind gemeinfrei oder selbst komponiert und werden im Browser gespielt. Eigene Lieder fügst du unter ⚙️ Einstellungen hinzu.' },
+      { id: 'speed', type: 'seg', label: 'Start-Tempo', short: 'Start-Tempo', def: 'slow',
+        choices: [['veryslow', '🐌 45 %'], ['slow', '🐢 60 %'], ['medium', '🐇 75 %'], ['fast', '🚀 90 %']] },
+      { id: 'lives', type: 'seg', label: 'Herzen', def: '5', choices: [['3', '❤️ 3'], ['4', '❤️ 4'], ['5', '❤️ 5']] },
+      { id: 'regain', type: 'check', label: '💖 Herz zurückgewinnen (alle 30 Treffer in Folge)', short: 'Herz zurückgewinnen', def: true },
+      { id: 'holds', type: 'check', label: 'Lange Töne gedrückt halten', short: 'Halten', def: true },
+      { id: 'chords', type: 'seg', label: 'Zwei Tasten gleichzeitig', short: 'Zwei Tasten', def: 'off',
+        choices: [['off', '1️⃣ aus'], ['hands', '🙌 ja – linke + rechte Hand'], ['any', '✌️ ja – auch gleiche Hand']],
+        note: 'Bei kräftigen Schlägen kommen zwei Steine auf einmal. Es sind immer zwei verschiedene Finger (z. B. f + j), nie derselbe Finger (z. B. d + e). „Linke + rechte Hand“ ist leichter. Beide Steine getroffen = ✌️ Extrapunkte.' },
+      { id: 'skin', type: 'select', label: 'Hintergrund', def: 'standard', choices: () => Cosmetics.choices('rhythm'),
+        note: 'Weitere Hintergründe schaltest du mit guten Ergebnissen in diesem Spiel frei – oder kaufst sie im 🪙 Münz-Shop.' },
+      'capitals', 'kb', 'finger'
+    ],
+    start
+  });
+
+  function setupCanvas() {
+    if (canvas) return;
+    canvas = $('rhythm-canvas');
+    ctx = canvas.getContext('2d');
+    keyboard = new ScreenKeyboard($('rhythm-kb'));
+    window.addEventListener('resize', resize);
+    window.addEventListener('blur', () => { if (s && s.running && !s.over && App.current() === 'rhythm') pause(true); });
+    document.querySelector('[data-pause=rhythm]').addEventListener('click', () => pause(true));
+  }
+
+  function resize() {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width === 0) return;
+    W = rect.width; H = rect.height;
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  // ---------- Liederliste ----------
+  function songEntry(id) {
+    if (id.startsWith('custom:')) {
+      const m = SongLib.get(id.slice(7));
+      return m ? { custom: true, id: m.id, title: m.title || 'Eigenes Lied', credit: SongLib.creditOf(m), meta: m, tier: SongLib.tier(m) } : null;
+    }
+    const x = SONGS.find(y => y.id === id);
+    return x ? { custom: false, id: x.id, title: x.title, credit: `Melodie: ${x.title} – ${x.source}`, song: x, tier: songTier(x) } : null;
+  }
+
+  function playlist() {
+    if (cfg.song === 'all') return allSongs().map(x => songEntry(x.value)).filter(Boolean);
+    if (cfg.song.startsWith('tier:')) {
+      const t = parseInt(cfg.song.slice(5), 10);
+      const l = allSongs().filter(x => x.tier && x.tier.tier === t).map(x => songEntry(x.value)).filter(Boolean);
+      if (l.length) return l;
+    }
+    const e = songEntry(cfg.song) || songEntry(SONGS[0].id);
+    return [e];
+  }
+
+  // ---------- Steine erzeugen ----------
+  function laneMapper(values, lanes) {
+    const sorted = [...new Set(values)].sort((a, b) => a - b);
+    return v => sorted.length === 1 ? Math.floor(lanes / 2) : Math.round((sorted.indexOf(v) * (lanes - 1)) / (sorted.length - 1));
+  }
+
+  function makeTile(time, end, lane) {
+    let upper = false;
+    const key = s.lanes[lane];
+    if (cfg.capitals && key.toUpperCase() !== key && key !== 'ß' && Math.random() < 0.25) upper = true;
+    // Ton-Abgleich: Lautsprecher/Kopfhörer verzögern den Ton – die Steine kommen dann genauso viel später
+    const lat = (Settings.get().latency || 0) / 1000;
+    return { time: time + lat, end: end + lat, hold: end > time, lane, upper, state: 'open' };
+  }
+
+  function tilesForSynth(song, spb, t0) {
+    const { notes } = parseSong(song);
+    const laneOf = laneMapper(notes.map(n => n.freq), s.lanes.length);
+    const out = [];
+    notes.forEach(n => {
+      const time = t0 + n.beat * spb;
+      const hold = cfg.holds && n.dur >= 2;
+      const lane = laneOf(n.freq);
+      out.push(makeTile(time, hold ? time + n.dur * spb * 0.8 : time, lane));
+      // Doppel-Stein auf dem ersten Schlag im Takt
+      if (cfg.chords !== 'off' && !hold && Math.abs(((n.beat - (song.pickup || 0)) % song.beatsPerBar)) < 0.01) {
+        const l2 = chordPartner(lane);
+        if (l2 >= 0) out.push(Object.assign(makeTile(time, time, l2), { chord: true }));
+      }
+    });
+    return out;
+  }
+
+  // Steine für eigene Lieder: liegen genau auf dem erkannten Beat-Raster (siehe js/songlib.js)
+  function tilesForAudio(analysis, t0, level, duration, tempo = 1) {
+    const picked = SongLib.events(analysis, level, duration, { holds: cfg.holds, tempo });
+    const zs = picked.map(o => o.z).sort((a, b) => a - b);
+    const n = s.lanes.length;
+    let prevLane = -1, same = 0, prevT = -9;
+    const out = [];
+    const hand = l => (fingerOf(s.lanes[l]) || 'L')[0];
+    const twoHands = new Set(s.lanes.map((k, i) => hand(i))).size > 1;
+    picked.forEach((o, idx) => {
+      // Tonhöhe (hell/dunkel) bestimmt die Spur: tiefe Töne (Bass) links, helle rechts
+      let lane = Math.min(n - 1, Math.floor((zs.indexOf(o.z) / zs.length) * n));
+      if (lane === prevLane && ++same >= 2) { lane = (lane + 1 + Math.floor(Math.random() * (n - 1))) % n; same = 0; }
+      else if (lane !== prevLane) same = 0;
+      // schnelle Folge (unter 0,32 s): Handwechsel – so bleibt es spielbar
+      if (twoHands && prevLane >= 0 && (o.t - prevT) / tempo < 0.32 && hand(lane) === hand(prevLane)) {
+        const other = s.lanes.map((k, i) => i).filter(i => hand(i) !== hand(prevLane));
+        lane = other.reduce((a, b) => Math.abs(b - lane) < Math.abs(a - lane) ? b : a, other[0]);
+      } else if (!twoHands && prevLane >= 0 && (o.t - prevT) / tempo < 0.32 && fingerOf(s.lanes[lane]) === fingerOf(s.lanes[prevLane])) {
+        lane = (lane + 1) % n;   // nie zweimal schnell derselbe Finger
+      }
+      prevLane = lane; prevT = o.t;
+      const time = t0 + o.t / tempo, end = t0 + (o.end || o.t) / tempo;
+      out.push(makeTile(time, end, lane));
+      // Doppel-Steine auf kräftigen Schlägen (nicht bei halben Schlägen, nicht bei Halte-Steinen)
+      if (cfg.chords !== 'off' && !o.end && Number.isInteger(o.beat) && o.s >= analysis.median * (level >= 4 ? 1.1 : 1.4) && idx % 2 === 0) {
+        const l2 = chordPartner(lane);
+        if (l2 >= 0) out.push(Object.assign(makeTile(time, time, l2), { chord: true }));
+      }
+    });
+    return out;
+  }
+
+  // ---------- v16: Tempo ohne Obergrenze ----------
+  // Bis Level 11 wie bisher +6 % je Level. Danach wird der Zuwachs immer kleiner, hört aber nie auf
+  // (Level 20 ≈ +87 %, Level 30 ≈ +134 %, Level 50 ≈ +175 %, Level 100 ≈ +235 % gegenüber dem Start).
+  function tempoFor(level) {
+    const k = Math.max(0, level - 1), base = START_TEMPO[cfg.speed] || 0.6;
+    return k <= 10 ? base + 0.06 * k : base + 0.6 + 0.9 * Math.log(1 + (k - 10) / 15);
+  }
+  // Fallzeit der Steine: wird mit jedem Level kürzer (Level 1: 1,8 s), nähert sich 0,7 s
+  function travelFor(level) { return 0.7 + 1.1 / (1 + 0.1 * (level - 1)); }
+  // Zu dicht liegende Steine (unter 0,11 s Abstand zum vorigen) werden ausgedünnt: Es bleibt nur ein Stein.
+  // Liegt der weggelassene Ton auf derselben Taste, wird der vorige Stein stattdessen ein Halte-Stein
+  // (falls „Lange Töne gedrückt halten“ an ist). Halte-Steine enden rechtzeitig vor dem nächsten Stein.
+  const MIN_GAP = 0.11;
+  function mergeClose(tiles) {
+    const main = tiles.filter(t => !t.chord).sort((a, b) => a.time - b.time);
+    const out = [];
+    let last = null;
+    for (const t of main) {
+      if (last) {
+        const free = (last.hold ? last.end : last.time) + MIN_GAP;
+        if (t.time < free) {
+          if (last.merged || (cfg.holds && !last.hold && t.lane === last.lane)) {
+            // gleiche Taste schnell hintereinander: gedrückt halten
+            const end = Math.max(t.end, t.time);
+            if (end - last.time >= 0.3 && end - last.time <= 1.2) { last.end = end; last.hold = true; last.merged = true; }
+          }
+          continue;
+        }
+        if (last.hold && !last.merged && t.time < last.end + MIN_GAP) {
+          last.end = t.time - MIN_GAP;
+          if (last.end - last.time < 0.15) { last.end = last.time; last.hold = false; }
+        }
+      }
+      out.push(t); last = t;
+    }
+    // normaler Halte-Stein, der in den nächsten hineinreicht: kürzen
+    for (let i = 0; i + 1 < out.length; i++) {
+      const a = out[i], nx = out[i + 1];
+      if (a.hold && a.end > nx.time - MIN_GAP) { a.end = nx.time - MIN_GAP; if (a.end - a.time < 0.15) { a.end = a.time; a.hold = false; } }
+    }
+    const keep = new Set(out.filter(t => !t.hold).map(t => t.time));
+    return out.concat(tiles.filter(t => t.chord && keep.has(t.time)));
+  }
+
+  // für automatische Tests (ändert nichts am Spiel)
+  window.TF_RHYTHM_TEST = { tempoFor, travelFor, mergeClose, tilesForSynth, set(c, st) { cfg = c; s = st; } };
+
+  // Zweite Spur für einen Doppel-Stein: nie derselbe Finger, je nach Einstellung andere Hand
+  function chordPartner(lane) {
+    const f1 = fingerOf(s.lanes[lane]);
+    const ok = s.lanes.map((k, i) => i).filter(i => {
+      if (i === lane) return false;
+      const f2 = fingerOf(s.lanes[i]);
+      if (!f1 || !f2 || f1 === f2 || f2 === 'TH') return false;
+      if (cfg.chords === 'hands' && f1[0] === f2[0]) return false;
+      return true;
+    });
+    return ok.length ? ok[Math.floor(Math.random() * ok.length)] : -1;
+  }
+
+  // ---------- Musik ----------
+  function scheduleSynth(song, spb, t0, countIn, dest) {
+    const { notes, totalBeats } = parseSong(song);
+    for (let i = 0; i < countIn; i++) {
+      Sound.tone({ freq: i % song.beatsPerBar === 0 ? 1320 : 990, dur: 0.06, type: 'square', vol: 0.06, at: t0 - (countIn - i) * spb, dest });
+    }
+    for (const n of notes) {
+      Sound.tone({ freq: n.freq, dur: Math.min(n.dur * spb * 0.95, 1.6), type: 'triangle', vol: 0.2, at: t0 + n.beat * spb, attack: 0.01, dest });
+      Sound.tone({ freq: n.freq * 2, dur: Math.min(n.dur * spb * 0.6, 0.6), type: 'sine', vol: 0.04, at: t0 + n.beat * spb, dest });
+    }
+    const pickup = song.pickup || 0;
+    song.chords.split(/\s+/).forEach((bar, b) => {
+      const parts = bar.split('_');
+      const barStart = t0 + (pickup + b * song.beatsPerBar) * spb;
+      const partBeats = song.beatsPerBar / parts.length;
+      parts.forEach((name, p) => {
+        const chord = CHORDS[name];
+        if (!chord) return;
+        const at = barStart + p * partBeats * spb;
+        Sound.tone({ freq: noteToFreq(chord[0]) / 2, dur: partBeats * spb * 0.9, type: 'triangle', vol: 0.22, at, attack: 0.01, dest });
+        for (const c of chord) Sound.tone({ freq: noteToFreq(c), dur: partBeats * spb * 0.95, type: 'sine', vol: 0.045, at, attack: 0.05, dest });
+        if (partBeats >= 4) Sound.tone({ freq: noteToFreq(chord[2]) / 2, dur: 2 * spb * 0.9, type: 'triangle', vol: 0.15, at: at + 2 * spb, dest });
+      });
+    });
+    for (let beat = 0; beat < totalBeats; beat++) {
+      Sound.noise({ dur: 0.04, vol: (beat - pickup) % song.beatsPerBar === 0 ? 0.08 : 0.04, at: t0 + beat * spb, dest });
+    }
+  }
+
+  // ---------- Start ----------
+  function start(config) {
+    cfg = config || cfg;
+    setupCanvas();
+    const ac = Sound.audio();
+    if (!ac) { alert('Dein Browser unterstützt keine Musik (Web Audio).'); return; }
+    const maxLives = parseInt(cfg.lives, 10) || 5;
+    s = {
+      lanes: [...cfg.keys], list: playlist(), listPos: 0, level: 0,
+      tiles: [], channel: null, pressed: {}, laneFlash: {}, judgements: [],
+      score: 0, combo: 0, maxCombo: 0, lives: maxLives, maxLives,
+      counts: { perfect: 0, good: 0, ok: 0, miss: 0, stray: 0, holdOk: 0, holdBroken: 0, chordOk: 0 },
+      problems: {}, paused: false, over: false, running: false, playStart: ac.currentTime, banner: null,
+      skin: Cosmetics.get('rhythm', cfg.skin)
+    };
+    App.show('rhythm');
+    $('rhythm-kb').classList.toggle('hidden', !cfg.kb);
+    $('rhythm-finger').classList.toggle('hidden', !cfg.finger);
+    resize();
+    updateHud();
+    App.setLevel('rhythm', 1, 0, '');
+    // Quellenangaben VOR dem Start zeigen
+    const credits = s.list.map(e => `<div class="attribution">🎵 <b>${escapeHTML(e.title)}</b> <small>${tierBadge(e.tier)}</small><br>${linkify(e.credit)}</div>`).join('');
+    App.showOverlay('rhythm', '🎵 Musik in dieser Runde',
+      `<div style="max-height:40vh;overflow:auto">${credits}</div>`,
+      () => { App.hideOverlay('rhythm'); s.running = true; App.setKeyHandler(onKey); App.setKeyUpHandler(onKeyUp); nextLevel(); },
+      () => App.show('home'), "Los geht's! ▶", 'Zurück');
+    cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(loop);
+  }
+
+  function linkify(text) {
+    return escapeHTML(text).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+  }
+
+  async function nextLevel() {
+    const ac = Sound.audio();
+    s.level++;
+    const entry = s.list[s.listPos % s.list.length];
+    s.listPos++;
+    if (s.channel) { try { s.channel.disconnect(); } catch (e) {} }
+    s.channel = Sound.songChannel();
+    s.travel = travelFor(s.level);
+    s.entry = entry;
+    s.tiles = s.tiles.filter(t => t.state === 'holding');
+    const pause = s.level === 1 ? 0.5 : 2.2;
+    if (entry.custom) {
+      s.banner = { text: `Level ${s.level}`, sub: 'Lied wird vorbereitet …', until: ac.currentTime + 60 };
+      try {
+        if (!entry.buffer) entry.buffer = await SongLib.loadBuffer(entry.id);
+      } catch (e) {
+        s.banner = { text: 'Lied konnte nicht geladen werden', sub: entry.title, until: ac.currentTime + 2 };
+        s.list = s.list.filter(x => x !== entry);
+        if (!s.list.length) { gameOver(true); return; }
+        s.level--; setTimeout(nextLevel, 1500); return;
+      }
+      s.banner = { text: `Level ${s.level}`, sub: 'Takt wird erkannt …', until: ac.currentTime + 60 };
+      const onsets = await SongLib.analyze(entry.id, entry.buffer);
+      // Tempo wie bei den eingebauten Liedern (45 % … 100 %, danach bis 120 %).
+      // v12: Die Aufnahme wird einfach langsamer abgespielt (wie eine langsamere Platte) – ohne Bearbeitung, also ohne Störgeräusche.
+      // v16: ohne Obergrenze; über 120 % steigt die Abspielgeschwindigkeit nur noch halb so stark (sonst klingt es zu hoch)
+      { const tp = tempoFor(s.level); s.tempo = Math.round((tp <= 1.2 ? tp : 1.2 + (tp - 1.2) * 0.5) * 100) / 100; }
+      if (s.over) return;
+      const t0 = Sound.now() + pause + 1.5;
+      const src = ac.createBufferSource();
+      src.buffer = entry.buffer;
+      src.playbackRate.value = s.tempo;
+      src.connect(s.channel);
+      src.start(t0);
+      s.levelStart = t0;
+      const newTiles = mergeClose(tilesForAudio(onsets, t0, s.level, entry.buffer.duration, s.tempo));
+      s.tiles.push(...newTiles);
+      s.levelEnd = t0 + entry.buffer.duration / s.tempo + 0.5;
+      s.spb = onsets.beatLen / s.tempo;
+    } else {
+      const song = entry.song;
+      s.tempo = tempoFor(s.level);
+      s.spb = 60 / (song.bpm * s.tempo);
+      const countIn = song.beatsPerBar * (s.level === 1 ? 2 : 1);
+      const t0 = ac.currentTime + pause + countIn * s.spb;
+      scheduleSynth(song, s.spb, t0, countIn, s.channel);
+      const newTiles = mergeClose(tilesForSynth(song, s.spb, t0));
+      s.tiles.push(...newTiles);
+      s.levelStart = t0;
+      s.levelEnd = Math.max(...newTiles.map(t => t.end)) + 1.0;
+    }
+    s.levelNotes = s.tiles.filter(t => t.time >= s.levelStart).length;
+    s.banner = { text: `Level ${s.level}`, sub: `${entry.title} (${entry.tier ? entry.tier.label : '?'}) · Tempo ${Math.round(s.tempo * 100)} %`, until: s.levelStart };
+    updateHud();
+  }
+
+  function now() { return Sound.now(); }
+  function judge(text, color, lane) { s.judgements.push({ text, color, lane, life: 0.7 }); }
+
+  function onKey(key) {
+    if (key === 'Escape') { if (s.countdown) return; pause(!s.paused); return; }
+    if (s.paused || s.over) return;
+    if (cfg.kb && keyboard) keyboard.hold(key);   // v24: Taste auf der Bildschirmtastatur sichtbar eindrücken
+    const lane = s.lanes.indexOf(key.toLowerCase());
+    if (lane < 0) return;
+    s.pressed[lane] = true;
+    s.laneFlash[lane] = 0.15;
+    const t = now();
+    let best = null;
+    for (const tile of s.tiles) {
+      if (tile.lane !== lane || tile.state !== 'open') continue;
+      const d = Math.abs(tile.time - t);
+      if (d <= WINDOW.ok && (!best || d < Math.abs(best.time - t))) best = tile;
+    }
+    if (!best) {
+      s.counts.stray++; s.combo = 0;
+      judge('Daneben', '#9aa7ba', lane);
+      if (cfg.kb) keyboard.flash(s.lanes[lane], false);
+      updateHud();
+      return;
+    }
+    const wantUpper = best.upper;
+    const isUpper = key !== key.toLowerCase();
+    if (wantUpper !== isUpper) {
+      s.counts.stray++; s.combo = 0;
+      judge(wantUpper ? 'Groß! ⇧' : 'Klein!', '#f5a524', lane);
+      Sound.error();
+      updateHud();
+      return;
+    }
+    const d = Math.abs(best.time - t);
+    let pts;
+    if (d <= WINDOW.perfect) { s.counts.perfect++; pts = 300; judge('Perfekt!', '#22a06b', lane); }
+    else if (d <= WINDOW.good) { s.counts.good++; pts = 150; judge('Gut', '#3a6ff7', lane); }
+    else { s.counts.ok++; pts = 50; judge('Knapp', '#f5a524', lane); }
+    s.combo++;
+    s.maxCombo = Math.max(s.maxCombo, s.combo);
+    if (cfg.regain !== false && s.combo % 30 === 0 && s.lives < s.maxLives) { s.lives++; judge('+1 ❤️', '#e5484d', lane); }
+    s.score += Math.round(pts * keyFactor() * (1 + Math.min(4, Math.floor(s.combo / 10)) * 0.5) * (1 + 0.1 * (s.level - 1)));
+    best.state = best.hold ? 'holding' : 'hit';
+    // Doppel-Ton: beide Steine getroffen → Extrapunkte (doppelt so viel wie ein perfekter Treffer)
+    const mate = s.tiles.find(o => o !== best && Math.abs(o.time - best.time) < 0.001 && (o.chord || best.chord));
+    if (mate && (mate.state === 'hit' || mate.state === 'holding') && !mate.chordPaid) {
+      best.chordPaid = mate.chordPaid = true;
+      s.counts.chordOk++;
+      const bonus = Math.round(600 * keyFactor() * (1 + 0.1 * (s.level - 1)));
+      s.score += bonus;
+      judge('✌️ Doppelt! +' + bonus, '#a855f7', Math.max(lane, mate.lane));
+    }
+    // Kein Treffer-Ton: Bei Takt-Tasten soll nur die Musik zu hören sein (Soundpakete würden ablenken).
+    if (cfg.kb) keyboard.flash(s.lanes[lane], true);
+    updateHud();
+  }
+
+  function onKeyUp(key) {
+    if (cfg.kb && keyboard) keyboard.release(key);
+    if (!s || s.over || s.paused) return;
+    const lane = s.lanes.indexOf(key.toLowerCase());
+    if (lane < 0) return;
+    s.pressed[lane] = false;
+    const t = now();
+    for (const tile of s.tiles) {
+      if (tile.lane === lane && tile.state === 'holding') {
+        if (t >= tile.end - 0.15) holdDone(tile);
+        else { tile.state = 'broken'; s.counts.holdBroken++; judge('Zu früh losgelassen', '#f5a524', lane); }
+      }
+    }
+  }
+
+  // Faire Punkte: Mit mehr Tasten (Spuren) ist es schwerer, darum zählt jeder Treffer mehr.
+  // v17: je Taste 10 % – 2 Tasten = 20 %, 10 Tasten = 100 % der Punkte.
+  function keyFactor() { return Math.round(Math.min(10, s.lanes.length) * 10) / 100; }
+
+  function holdDone(tile) {
+    tile.state = 'hit';
+    s.counts.holdOk++;
+    const bonus = Math.round(200 * keyFactor());
+    s.score += bonus;
+    judge('Gehalten! +' + bonus, '#22a06b', tile.lane);
+    updateHud();
+  }
+
+  // ---------- Schleife ----------
+  function loop() {
+    if (s.over) return;
+    const t = now();
+    if (s.running && !s.paused && s.levelStart) {
+      for (const tile of s.tiles) {
+        if (tile.state === 'open' && t - tile.time > WINDOW.ok) {
+          tile.state = 'missed';
+          s.counts.miss++; s.combo = 0; s.lives--;
+          const k = s.lanes[tile.lane];
+          const kk = tile.upper ? k.toUpperCase() : k;
+          s.problems[kk] = (s.problems[kk] || 0) + 1;
+          judge('Verpasst', '#e5484d', tile.lane);
+          Sound.lose();
+          updateHud();
+          if (s.lives <= 0) { gameOver(false); return; }
+        }
+        if (tile.state === 'holding' && t >= tile.end) holdDone(tile);
+      }
+      const next = s.tiles.find(x => x.state === 'open');
+      const nk = next && next.time - t < 1.2 ? (next.upper ? s.lanes[next.lane].toUpperCase() : s.lanes[next.lane]) : null;
+      if (cfg.kb) keyboard.setTarget(nk);
+      if (cfg.finger) $('rhythm-finger').innerHTML = nk ? fingerHintHTML(nk) : '';
+      const frac = (t - s.levelStart) / Math.max(1, s.levelEnd - s.levelStart);
+      App.setLevel('rhythm', s.level, frac, `${s.entry ? s.entry.title : ''} · noch ${Math.max(0, Math.ceil(s.levelEnd - t))} s bis Level ${s.level + 1}`);
+      if (t > s.levelEnd && !s.loadingNext) {
+        s.loadingNext = true;
+        Sound.level();
+        Promise.resolve(nextLevel()).then(() => { s.loadingNext = false; });
+      }
+    }
+    draw(t);
+    drawCountdown();
+    rafId = requestAnimationFrame(loop);
+  }
+
+  function draw(t) {
+    const dark = DARK_THEMES.includes(document.documentElement.dataset.theme) || s.skin !== 'standard';
+    const n = s.lanes.length;
+    const laneW = Math.min(84, (W - 40) / n);
+    const x0 = (W - laneW * n) / 2;
+    const hitY = H - 78;
+    const pxPerSec = hitY / (s.travel || 1.8);
+    const yOf = time => hitY - (time - t) * pxPerSec;
+
+    if (s.skin !== 'standard') drawSkin(s.skin, t);
+    else {
+      const bg = ctx.createLinearGradient(0, 0, 0, H);
+      bg.addColorStop(0, dark ? '#120f2b' : '#eef1ff');
+      bg.addColorStop(1, dark ? '#272055' : '#d9defc');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    if (s.levelStart && s.spb) {
+      ctx.strokeStyle = dark ? 'rgba(255,255,255,0.07)' : 'rgba(58,111,247,0.12)';
+      const first = Math.floor((t - s.levelStart) / s.spb) - 1;
+      for (let b = first; b < first + (s.travel || 1.8) / s.spb + 3; b++) {
+        const y = yOf(s.levelStart + b * s.spb);
+        if (y < 0 || y > hitY) continue;
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + laneW * n, y); ctx.stroke();
+      }
+    }
+
+    for (let i = 0; i < n; i++) {
+      const x = x0 + i * laneW;
+      const color = FINGER_COLORS[fingerOf(s.lanes[i])] || '#ccc';
+      const flash = s.laneFlash[i] || 0;
+      ctx.fillStyle = dark ? `rgba(255,255,255,${0.03 + flash})` : `rgba(255,255,255,${0.45 + flash})`;
+      ctx.fillRect(x + 2, 0, laneW - 4, hitY + 40);
+      const lg = ctx.createLinearGradient(0, hitY - 160, 0, hitY);
+      lg.addColorStop(0, 'rgba(0,0,0,0)');
+      lg.addColorStop(1, hexAlpha(color, s.pressed[i] ? 0.55 : 0.18));
+      ctx.fillStyle = lg;
+      ctx.fillRect(x + 2, hitY - 160, laneW - 4, 160);
+      if (flash > 0) s.laneFlash[i] = Math.max(0, flash - 1 / 60);
+    }
+    ctx.fillStyle = dark ? '#ffffff' : '#3a6ff7';
+    ctx.fillRect(x0, hitY - 2, laneW * n, 4);
+
+    // Doppel-Steine: Verbindungsbalken, damit man sieht „beide zusammen drücken“
+    for (const tile of s.tiles) {
+      if (!tile.chord || tile.state !== 'open') continue;
+      const mate = s.tiles.find(o => o !== tile && Math.abs(o.time - tile.time) < 0.001 && o.state === 'open');
+      if (!mate) continue;
+      const y = yOf(tile.time) - 0;
+      if (y < -20 || y > H) continue;
+      const xa = x0 + Math.min(tile.lane, mate.lane) * laneW + laneW / 2, xb = x0 + Math.max(tile.lane, mate.lane) * laneW + laneW / 2;
+      ctx.strokeStyle = dark ? 'rgba(255,255,255,0.7)' : 'rgba(27,36,51,0.55)'; ctx.lineWidth = 4; ctx.setLineDash([6, 5]);
+      ctx.beginPath(); ctx.moveTo(xa, y); ctx.lineTo(xb, y); ctx.stroke(); ctx.setLineDash([]);
+    }
+    for (const tile of s.tiles) {
+      if (tile.state === 'hit' || (tile.state === 'missed' && t - tile.time > 0.4)) continue;
+      const yTop = yOf(tile.end) - 14, yBot = yOf(tile.time) + 14;
+      if (yBot < -20 || yTop > H) continue;
+      const x = x0 + tile.lane * laneW + 6, w = laneW - 12;
+      const color = FINGER_COLORS[fingerOf(s.lanes[tile.lane])] || '#ccc';
+      ctx.globalAlpha = tile.state === 'missed' || tile.state === 'broken' ? 0.3 : 1;
+      if (tile.hold) {
+        ctx.fillStyle = hexAlpha(color, tile.state === 'holding' ? 0.9 : 0.55);
+        const top = Math.max(yTop, -10);
+        roundRect(x + w * 0.2, top, w * 0.6, (tile.state === 'holding' ? hitY : yBot) - top, 8);
+        ctx.fill();
+      }
+      const headY = tile.state === 'holding' ? hitY - 14 : yBot - 28;
+      ctx.fillStyle = color;
+      roundRect(x, headY, w, 28, 8);
+      ctx.fill();
+      if (tile.upper) { ctx.lineWidth = 3; ctx.strokeStyle = dark ? '#ffffff' : '#1b2433'; ctx.stroke(); }
+      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      roundRect(x + 3, headY + 3, w - 6, 8, 4);
+      ctx.fill();
+      ctx.fillStyle = '#1b2433';
+      ctx.font = `bold 19px ${FONT}`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const k = s.lanes[tile.lane];
+      ctx.fillText(tile.upper ? '⇧' + k.toUpperCase() : k, x + w / 2, headY + 15);
+      ctx.globalAlpha = 1;
+    }
+
+    if (PIANO[s.skin]) drawPianoKeys(PIANO[s.skin], n, laneW, x0, hitY);
+    else for (let i = 0; i < n; i++) {
+      const x = x0 + i * laneW + 4, w = laneW - 8;
+      const color = FINGER_COLORS[fingerOf(s.lanes[i])] || '#ccc';
+      ctx.fillStyle = s.pressed[i] ? color : (dark ? '#2b3442' : '#ffffff');
+      roundRect(x, hitY + 14, w, 44, 9);
+      ctx.fill();
+      ctx.lineWidth = 3; ctx.strokeStyle = color; ctx.stroke();
+      ctx.fillStyle = s.pressed[i] ? '#1b2433' : (dark ? '#e8edf5' : '#1b2433');
+      ctx.font = `bold 22px ${FONT}`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(s.lanes[i], x + w / 2, hitY + 37);
+    }
+
+    for (const j of s.judgements) {
+      j.life -= 1 / 60;
+      ctx.globalAlpha = Math.max(0, Math.min(1, j.life * 2.5));
+      ctx.font = `bold 17px ${FONT}`;
+      ctx.fillStyle = j.color;
+      ctx.textAlign = 'center';
+      ctx.fillText(j.text, x0 + (j.lane + 0.5) * laneW, hitY - 40 - (0.7 - j.life) * 40);
+    }
+    ctx.globalAlpha = 1;
+    s.judgements = s.judgements.filter(j => j.life > 0);
+
+    if (s.entry) {
+      ctx.textAlign = 'left';
+      ctx.font = `bold 14px ${FONT}`;
+      ctx.fillStyle = dark ? '#e8edf5' : '#1b2433';
+      ctx.fillText('♪ ' + s.entry.title, 12, 22);
+      if (s.entry.custom) {
+        ctx.font = `12px ${FONT}`;
+        ctx.fillStyle = dark ? '#9aa7ba' : '#5d6b80';
+        ctx.fillText(s.entry.credit.slice(0, 110), 12, 40);
+      }
+    }
+    if (s.banner && t < s.banner.until && !s.countdown) {
+      ctx.textAlign = 'center';
+      ctx.font = `bold 56px ${FONT}`;
+      ctx.fillStyle = '#7a5af8';
+      ctx.fillText(s.banner.text, W / 2, H / 2 - 60);
+      ctx.font = `bold 20px ${FONT}`;
+      ctx.fillStyle = dark ? '#e8edf5' : '#1b2433';
+      ctx.fillText(s.banner.sub, W / 2, H / 2 - 22);
+      if (s.levelStart && t < s.levelStart && s.spb) {
+        const left = Math.ceil((s.levelStart - t) / s.spb);
+        if (left <= 4) { ctx.font = `bold 40px ${FONT}`; ctx.fillStyle = '#7a5af8'; ctx.fillText(String(left), W / 2, H / 2 + 26); }
+      }
+    }
+  }
+
+  // Klavier-Skins: die Trefferzeile wird zur Klaviatur (weiße Tasten = Spuren, schwarze Tasten dazwischen)
+  const PIANO = {
+    holz:      { white: ['#f3dfbd', '#d9b98a'], whiteDown: ['#c99b62', '#a87b45'], black: ['#5a3518', '#2e1a0b'], edge: '#6b4423', text: '#3b220e', felt: '#7a1f1f', frame: ['#8a5a2b', '#5e3b1a'] },
+    fluegel:   { white: ['#fffdf6', '#e9e4d6'], whiteDown: ['#d8d2c0', '#bdb6a2'], black: ['#2a2a2e', '#050507'], edge: '#1a1a1d', text: '#1b1b1f', felt: '#8c1d2a', frame: ['#1c1c20', '#050506'], gold: true },
+    neonpiano: { white: ['#1c1238', '#130b29'], whiteDown: null, black: ['#05030d', '#000000'], edge: '#ff5ec4', text: '#ffffff', felt: '#00e5ff', frame: ['#0b0620', '#05030d'], neon: true },
+    // v24: weitere Klaviere
+    konzert:   { white: ['#fffdf4', '#ebe3cf'], whiteDown: ['#d6ccb2', '#b9ad90'], black: ['#1a1a1e', '#000000'], edge: '#2a1a10', text: '#1b1b1f', felt: '#9a1424', frame: ['#2a0a10', '#120306'], gold: true },
+    jazz:      { white: ['#f6e7c4', '#dcc79a'], whiteDown: ['#c9a96a', '#a88a50'], black: ['#2a1a12', '#0c0705'], edge: '#3a2414', text: '#2a1608', felt: '#1f5a3a', frame: ['#3a2216', '#1c0f08'], gold: true },
+    spielzeug: { white: ['#ffffff', '#f3eefc'], whiteDown: ['#ffd6ec', '#ffb3d9'], black: ['#ff6fae', '#d9468a'], edge: '#b06ad9', text: '#5a3a8a', felt: '#ffd34e', frame: ['#8fd3ff', '#5fb0ea'] },
+    kristall:  { white: ['#e8f8ff', '#b9e4f7'], whiteDown: ['#9fd8f2', '#6fc0e6'], black: ['#1d4a6e', '#0b2236'], edge: '#5ab4e0', text: '#0b3050', felt: '#bff4ff', frame: ['#0e3a5a', '#061c30'] }
+  };
+  // v24: Klavier-Zeichnungen für die Hintergründe (Seitenansicht Flügel, Klavier, Spielzeugklavier)
+  function grandPiano(x, y, sc, body, lid, keys, flip) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(sc * (flip ? -1 : 1), sc);
+    ctx.fillStyle = body;
+    for (const lx of [-100, 64, 104]) { ctx.fillRect(lx, -72, 9, 72); ctx.fillRect(lx - 3, -4, 15, 4); }
+    ctx.fillRect(-34, -44, 5, 44); ctx.fillRect(-42, -4, 21, 4);
+    ctx.beginPath(); ctx.moveTo(-112, -70); ctx.lineTo(-112, -102); ctx.lineTo(40, -102); ctx.quadraticCurveTo(92, -102, 108, -90); ctx.quadraticCurveTo(124, -72, 134, -70); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = lid; ctx.beginPath(); ctx.moveTo(-78, -103); ctx.lineTo(132, -103); ctx.lineTo(112, -186); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = body; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(56, -103); ctx.lineTo(96, -160); ctx.stroke();
+    ctx.fillStyle = body; ctx.beginPath(); ctx.moveTo(-104, -102); ctx.lineTo(-96, -132); ctx.lineTo(-76, -130); ctx.lineTo(-82, -102); ctx.fill();
+    ctx.fillStyle = keys; ctx.fillRect(-126, -94, 16, 9); ctx.fillStyle = body; for (let k = 0; k < 3; k++) ctx.fillRect(-124 + k * 5, -94, 2, 4);
+    // Bank
+    ctx.fillRect(-176, -52, 44, 8); ctx.fillRect(-172, -44, 5, 44); ctx.fillRect(-141, -44, 5, 44);
+    ctx.restore();
+  }
+  function uprightPiano(x, y, sc, body, keys, trim, toy) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(sc, sc);
+    ctx.fillStyle = body;
+    if (toy) { ctx.beginPath(); ctx.moveTo(-60, -60); ctx.lineTo(-60, -120); ctx.quadraticCurveTo(-60, -150, -30, -150); ctx.lineTo(30, -150); ctx.quadraticCurveTo(60, -150, 60, -120); ctx.lineTo(60, -60); ctx.closePath(); ctx.fill(); }
+    else ctx.fillRect(-70, -160, 140, 100);
+    const kw = toy ? 136 : 156; ctx.fillRect(-kw / 2, -64, kw, 12);
+    ctx.fillRect(toy ? -54 : -66, -52, toy ? 108 : 132, 40);
+    if (toy) { ctx.fillStyle = trim; for (const lx of [-46, 46]) { ctx.beginPath(); ctx.arc(lx, -8, 9, 0, Math.PI * 2); ctx.fill(); } }
+    else { ctx.fillRect(-74, -12, 12, 12); ctx.fillRect(62, -12, 12, 12); }
+    ctx.fillStyle = keys; ctx.fillRect(-kw / 2 + 4, -62, kw - 8, 8);
+    ctx.fillStyle = toy ? trim : body; for (let k = 0; k < (toy ? 6 : 9); k++) ctx.fillRect(-kw / 2 + 12 + k * (kw - 24) / (toy ? 6 : 9), -62, toy ? 6 : 4, 5);
+    ctx.strokeStyle = trim; ctx.lineWidth = 3;
+    if (toy) { ctx.strokeRect(-44, -136, 88, 60); ctx.fillStyle = trim; ctx.font = 'bold 26px serif'; ctx.textAlign = 'center'; ctx.fillText('♪', 0, -96); }
+    else { ctx.strokeRect(-58, -150, 116, 76); ctx.strokeRect(-56, -46, 112, 28); ctx.fillStyle = 'rgba(255,250,235,0.55)'; ctx.fillRect(-26, -130, 52, 34); ctx.strokeStyle = 'rgba(40,20,10,0.5)'; ctx.lineWidth = 1; for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.moveTo(-22, -124 + k * 7); ctx.lineTo(22, -124 + k * 7); ctx.stroke(); } }
+    ctx.restore();
+  }
+  const BLACK_AFTER = [1, 1, 0, 1, 1, 1, 0];   // wie auf dem Klavier: c# d# – f# g# a# –
+  function drawPianoKeys(pk, n, laneW, x0, hitY) {
+    const top = hitY + 6, bot = H - 2, kw = laneW;
+    // Rahmen (Gehäuse) mit rotem Filzstreifen
+    const fg = ctx.createLinearGradient(0, top - 12, 0, top);
+    fg.addColorStop(0, pk.frame[0]); fg.addColorStop(1, pk.frame[1]);
+    ctx.fillStyle = fg; ctx.fillRect(x0 - 10, top - 12, kw * n + 20, bot - top + 14);
+    ctx.fillStyle = pk.felt; ctx.fillRect(x0 - 2, top - 3, kw * n + 4, 3);
+    for (let i = 0; i < n; i++) {
+      const x = x0 + i * kw + 1, w = kw - 2, down = s.pressed[i];
+      const color = FINGER_COLORS[fingerOf(s.lanes[i])] || '#ccc';
+      const g = ctx.createLinearGradient(0, top, 0, bot);
+      if (pk.neon) { g.addColorStop(0, down ? hexAlpha(color, 0.9) : pk.white[0]); g.addColorStop(1, down ? hexAlpha(color, 0.6) : pk.white[1]); }
+      else { const c = down ? pk.whiteDown : pk.white; g.addColorStop(0, c[0]); g.addColorStop(1, c[1]); }
+      ctx.fillStyle = g;
+      roundRect(x, top + (down ? 2 : 0), w, bot - top, [0, 0, 6, 6]); ctx.fill();
+      ctx.lineWidth = pk.neon ? 2 : 1.5; ctx.strokeStyle = pk.neon ? color : pk.edge; ctx.stroke();
+      if (pk.neon) { ctx.shadowColor = color; ctx.shadowBlur = down ? 18 : 6; ctx.stroke(); ctx.shadowBlur = 0; }
+      // Fingerfarbe als schmaler Streifen unten, damit die Zuordnung bleibt
+      ctx.fillStyle = hexAlpha(color, down ? 1 : 0.75);
+      ctx.fillRect(x + 4, bot - 7, w - 8, 4);
+      ctx.fillStyle = pk.text;
+      ctx.font = `bold 21px ${FONT}`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(s.lanes[i], x + w / 2, top + (bot - top) * 0.66 + (down ? 2 : 0));
+    }
+    // schwarze Tasten auf den Grenzen (nicht über den Buchstaben)
+    for (let i = 0; i < n - 1; i++) {
+      if (!BLACK_AFTER[i % 7]) continue;
+      const bw = kw * 0.42, bx = x0 + (i + 1) * kw - bw / 2, bh = (bot - top) * 0.42;
+      const g = ctx.createLinearGradient(0, top, 0, top + bh);
+      g.addColorStop(0, pk.black[0]); g.addColorStop(1, pk.black[1]);
+      ctx.fillStyle = g;
+      roundRect(bx, top, bw, bh, [0, 0, 4, 4]); ctx.fill();
+      if (pk.neon) { ctx.strokeStyle = 'rgba(0,229,255,0.7)'; ctx.lineWidth = 1.5; ctx.stroke(); }
+      ctx.fillStyle = 'rgba(255,255,255,0.18)';
+      ctx.fillRect(bx + 3, top + 2, bw - 6, 3);
+    }
+    if (pk.gold) { ctx.fillStyle = '#c9a227'; ctx.fillRect(x0 - 10, top - 14, kw * n + 20, 2); }
+  }
+
+  // Hintergründe aus dem Münz-Shop (dunkel, damit die Steine gut sichtbar bleiben)
+  let bgStars = null;
+  function drawSkin(skin, t) {
+    if (typeof SkinArt !== 'undefined' && SkinArt.has(skin)) { SkinArt.draw(ctx, W, H, skin, t); return; }
+    if (!bgStars) bgStars = Array.from({ length: 80 }, () => ({ x: Math.random(), y: Math.random(), r: Math.random() * 1.6 + 0.4 }));
+    const g = (stops) => { const bg = ctx.createLinearGradient(0, 0, 0, H); stops.forEach((c, i) => bg.addColorStop(i / (stops.length - 1), c)); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H); };
+    const starsAt = a => bgStars.forEach(st => { ctx.fillStyle = `rgba(255,255,255,${a * (0.5 + 0.5 * Math.sin(t * 2 + st.x * 50))})`; ctx.beginPath(); ctx.arc(st.x * W, st.y * H, st.r, 0, Math.PI * 2); ctx.fill(); });
+    if (skin === 'abend') {
+      g(['#2b1a4f', '#7a2f68', '#c4547a', '#ff8c5a']);
+      ctx.fillStyle = 'rgba(255,220,140,0.6)'; ctx.beginPath(); ctx.arc(W * 0.5, H * 0.8, 90, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#1e1230';
+      let x = 0, i = 0;
+      while (x < W) { const w = 30 + (i * 37) % 40, h = 40 + (i * 53) % 90; ctx.fillRect(x, H - h, w, h); x += w + 4; i++; }
+    } else if (skin === 'arcade') {
+      g(['#0a0418', '#2a1050']);
+      ctx.strokeStyle = 'rgba(255,60,200,0.35)'; ctx.lineWidth = 1.5;
+      const hz = H * 0.45;
+      for (let i = -12; i <= 12; i++) { ctx.beginPath(); ctx.moveTo(W / 2 + i * 18, hz); ctx.lineTo(W / 2 + i * 160, H); ctx.stroke(); }
+      for (let k = 0; k < 10; k++) { const y = hz + Math.pow(((k + (t * 1.2) % 1) / 10), 2) * (H - hz); ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+      starsAt(0.6);
+    } else if (skin === 'polar') {
+      g(['#04121f', '#0b2a3c', '#123a4a']);
+      starsAt(0.7);
+      [['rgba(60,255,170,', 0.25], ['rgba(140,120,255,', 0.42]].forEach(([c, base], k) => {
+        ctx.fillStyle = c + '0.16)';
+        ctx.beginPath(); ctx.moveTo(0, H * (base + 0.2));
+        for (let x = 0; x <= W; x += 20) ctx.lineTo(x, H * base + Math.sin(x / 100 + t * 0.6 + k * 2) * 36);
+        ctx.lineTo(W, H * (base + 0.2)); ctx.fill();
+      });
+    } else if (skin === 'tafel') {
+      g(['#1f3a2e', '#24412f']);
+      ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.lineWidth = 2;
+      for (let k = 0; k < 14; k++) { const y = (k * 71) % H, x = (k * 131) % W; ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + 60, y - 20, x + 140, y + 6); ctx.stroke(); }
+      ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.font = '28px "Segoe Print", "Comic Sans MS", cursive';
+      ['♪', 'a s d f', '♫', 'j k l ö', '♩'].forEach((w, k) => ctx.fillText(w, (k * 0.21 + 0.04) * W, H * (0.18 + (k % 3) * 0.28)));
+      ctx.fillStyle = '#6b4a30'; ctx.fillRect(0, H - 14, W, 14);
+    } else if (skin === 'herbst') {
+      g(['#3b2414', '#6b3a1a', '#a0521f']);
+      if (!drawSkin.leaves) drawSkin.leaves = Array.from({ length: 26 }, () => ({ x: Math.random(), y: Math.random(), s: 0.5 + Math.random(), r: Math.random() * 6 }));
+      ctx.font = '22px serif';
+      drawSkin.leaves.forEach((l, k) => { const y = ((l.y + t * 0.04 * l.s) % 1) * H, x = (l.x * W + Math.sin(t + k) * 30); ctx.save(); ctx.translate(x, y); ctx.rotate(l.r + t * l.s); ctx.globalAlpha = 0.55; ctx.fillText(k % 3 ? '🍂' : '🍁', 0, 0); ctx.restore(); });
+    } else if (skin === 'gameboy') {
+      ctx.fillStyle = '#0f380f'; ctx.fillRect(0, 0, W, H);
+      const px = 8;
+      for (let y = 0; y < H; y += px) for (let x = 0; x < W; x += px) {
+        const v = (Math.sin(x * 0.013 + t * 0.6) + Math.cos(y * 0.017 - t * 0.4)) * 0.5;
+        if (v > 0.55) { ctx.fillStyle = '#306230'; ctx.fillRect(x, y, px - 1, px - 1); } else if (v > 0.3 && ((x + y) / px) % 2 === 0) { ctx.fillStyle = '#1d4a1d'; ctx.fillRect(x, y, px - 1, px - 1); }
+      }
+      ctx.fillStyle = '#8bac0f';
+      for (let k = 0; k < 6; k++) { const bx = ((k * 0.17 + t * 0.03) % 1) * W, by = H * (0.15 + (k % 3) * 0.25); [[1,0],[2,0],[4,0],[5,0],[0,1],[1,1],[2,1],[3,1],[4,1],[5,1],[6,1],[1,2],[2,2],[3,2],[4,2],[5,2],[2,3],[3,3],[4,3],[3,4]].forEach(([a, b]) => ctx.fillRect(bx + a * 4, by + b * 4, 4, 4)); }
+    } else if (skin === 'synth') {
+      g(['#1a0b2e', '#6a1b6f', '#ff6a3d']);
+      const hz = H * 0.62;
+      const sg = ctx.createLinearGradient(0, hz - 140, 0, hz); sg.addColorStop(0, '#ffd34e'); sg.addColorStop(1, '#ff5ec4');
+      ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(W / 2, hz, 120, Math.PI, 0); ctx.fill();
+      ctx.fillStyle = '#6a1b6f'; for (let k = 0; k < 5; k++) ctx.fillRect(W / 2 - 130, hz - 20 - k * 22, 260, 4 + k);
+      ctx.fillStyle = '#1a0b2e'; ctx.fillRect(0, hz, W, H - hz);
+      ctx.strokeStyle = 'rgba(255,94,196,0.6)'; ctx.lineWidth = 1.5;
+      for (let i = -14; i <= 14; i++) { ctx.beginPath(); ctx.moveTo(W / 2 + i * 14, hz); ctx.lineTo(W / 2 + i * 140, H); ctx.stroke(); }
+      for (let k = 0; k < 10; k++) { const y = hz + Math.pow(((k + (t * 1.0) % 1) / 10), 2) * (H - hz); ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+      ctx.fillStyle = 'rgba(0,0,0,0.12)'; for (let y = 0; y < H; y += 3) ctx.fillRect(0, y, W, 1);
+    } else if (skin === 'holz') {
+      // warmes Holz mit Maserung, oben Notenpult mit Noten
+      g(['#4a2c14', '#6b4020', '#4e2e15']);
+      ctx.strokeStyle = 'rgba(30,15,5,0.25)'; ctx.lineWidth = 2;
+      for (let k = 0; k < 22; k++) { const y0 = k * H / 22; ctx.beginPath(); ctx.moveTo(0, y0); for (let x = 0; x <= W; x += 30) ctx.lineTo(x, y0 + Math.sin(x / 90 + k * 1.7) * 6 + Math.sin(x / 23 + k) * 1.5); ctx.stroke(); }
+      ctx.fillStyle = 'rgba(255,240,210,0.08)';
+      ctx.fillRect(W * 0.18, 18, W * 0.64, 70);
+      ctx.strokeStyle = 'rgba(255,240,210,0.16)'; ctx.lineWidth = 1;
+      for (let k = 0; k < 5; k++) { ctx.beginPath(); ctx.moveTo(W * 0.2, 32 + k * 10); ctx.lineTo(W * 0.8, 32 + k * 10); ctx.stroke(); }
+      ctx.fillStyle = 'rgba(255,240,210,0.2)'; ctx.font = '26px serif';
+      ['♩', '♪', '♫', '♬', '♪', '♩'].forEach((c, k) => ctx.fillText(c, W * (0.24 + k * 0.1), 62 - (k % 3) * 8));
+      { const sc = Math.max(0.5, Math.min(1, H / 720)); ctx.globalAlpha = 0.6; uprightPiano(W * 0.09, H * 0.97, sc, '#2e1808', '#f3dfbd', '#8a5a2b'); uprightPiano(W * 0.91, H * 0.97, sc, '#2e1808', '#f3dfbd', '#8a5a2b'); ctx.globalAlpha = 1; }   // v24
+    } else if (skin === 'fluegel') {
+      // schwarzer Flügel-Lack mit goldenem Spiegelstreifen und Bühnenlicht
+      g(['#050507', '#141418', '#08080a']);
+      const sp = ctx.createRadialGradient(W / 2, -40, 10, W / 2, -40, H * 0.9);
+      sp.addColorStop(0, 'rgba(255,236,180,0.22)'); sp.addColorStop(1, 'rgba(255,236,180,0)');
+      ctx.fillStyle = sp; ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = 'rgba(201,162,39,0.35)'; ctx.lineWidth = 1;
+      for (let k = 0; k < 18; k++) { ctx.beginPath(); ctx.moveTo(W * 0.1 + k * W * 0.045, 0); ctx.lineTo(W * 0.3 + k * W * 0.025, H * 0.75); ctx.stroke(); }   // Saiten
+      ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.fillRect(0, H * 0.12, W, 2);
+      { const sc = Math.max(0.5, Math.min(1, H / 720)); ctx.globalAlpha = 0.85; grandPiano(W * 0.11, H * 0.97, sc, '#1e1e24', '#2c2c34', '#f4efe0', 0); grandPiano(W * 0.89, H * 0.97, sc, '#1e1e24', '#2c2c34', '#f4efe0', 1); ctx.globalAlpha = 1; }   // v24
+    } else if (skin === 'konzert') {
+      // Klavierkonzert: Bühne mit Vorhang, mehrere Flügel, wandernde Scheinwerfer
+      g(['#14040a', '#2a0812', '#1a0508']);
+      const st = H * 0.8;
+      const fl = ctx.createLinearGradient(0, st, 0, H); fl.addColorStop(0, '#5a3418'); fl.addColorStop(1, '#2a160a'); ctx.fillStyle = fl; ctx.fillRect(0, st, W, H - st);
+      ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 1; for (let x = 0; x < W; x += 46) { ctx.beginPath(); ctx.moveTo(x, st); ctx.lineTo(x + (x - W / 2) * 0.3, H); ctx.stroke(); }
+      for (let k = 0; k < 3; k++) {
+        const a = Math.sin(t * 0.4 + k * 2.1) * 0.35, sx = W * (0.2 + k * 0.3);
+        ctx.save(); ctx.translate(sx, 0); ctx.rotate(a);
+        const lg = ctx.createLinearGradient(0, 0, 0, H); lg.addColorStop(0, 'rgba(255,240,200,0.20)'); lg.addColorStop(1, 'rgba(255,240,200,0)');
+        ctx.fillStyle = lg; ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(14, 0); ctx.lineTo(150, H); ctx.lineTo(-150, H); ctx.fill(); ctx.restore();
+      }
+      const sc = Math.max(0.55, Math.min(1.1, H / 700));
+      [[0.12, 1, 0], [0.88, 1, 1], [0.27, 0.72, 0], [0.73, 0.72, 1], [0.04, 0.6, 1], [0.96, 0.6, 0]].forEach(([fx, f, flip], k) => {
+        const yy = st + (f < 0.8 ? -6 : 18) * sc;
+        ctx.globalAlpha = f < 0.8 ? 0.6 : 0.95;
+        grandPiano(W * fx, yy, sc * f, '#0a0a0c', `rgba(${40 + k * 4},${36},${40},1)`, '#f4efe0', flip);
+        ctx.globalAlpha = 0.5 * f; ctx.fillStyle = '#c9a227'; ctx.save(); ctx.translate(W * fx, yy); ctx.scale(sc * f * (flip ? -1 : 1), sc * f); ctx.fillRect(-112, -103, 246, 2); ctx.restore();
+      });
+      ctx.globalAlpha = 1;
+      // Vorhang
+      const cur = (x0, w0, dir) => { for (let k = 0; k < 6; k++) { const x = x0 + dir * k * w0 / 6, cg = ctx.createLinearGradient(x, 0, x + dir * w0 / 6, 0); cg.addColorStop(0, '#7a0c1c'); cg.addColorStop(0.5, '#b81a30'); cg.addColorStop(1, '#5a0814'); ctx.fillStyle = cg; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + dir * w0 / 6, 0); ctx.quadraticCurveTo(x + dir * w0 / 6 + Math.sin(t + k) * 3, H * 0.5, x + dir * (w0 / 6 - 10 + k * 3), st); ctx.lineTo(x + dir * (k * 2), st); ctx.fill(); } };
+      cur(0, W * 0.07, 1); cur(W, W * 0.07, -1);
+      ctx.fillStyle = '#8a0f22'; ctx.fillRect(0, 0, W, 26); ctx.fillStyle = '#c9a227'; ctx.fillRect(0, 26, W, 3);
+      for (let x = 0; x < W; x += 40) { ctx.fillStyle = '#a3142a'; ctx.beginPath(); ctx.arc(x + 20, 26, 20, 0, Math.PI); ctx.fill(); }
+    } else if (skin === 'jazz') {
+      // Jazzbar: Backsteinwand, Klavier und Flügel, Neonschild, Lampen, Rauch und Noten
+      g(['#1c0f0a', '#2a1610', '#140a06']);
+      ctx.fillStyle = 'rgba(120,50,30,0.18)';
+      for (let y = 0, r = 0; y < H * 0.82; y += 22, r++) for (let x = (r % 2) * -24; x < W; x += 48) ctx.fillRect(x + 2, y + 2, 44, 18);
+      const fy = H * 0.82; ctx.fillStyle = '#1a0d07'; ctx.fillRect(0, fy, W, H - fy); ctx.fillStyle = 'rgba(255,200,120,0.08)'; ctx.fillRect(0, fy, W, 3);
+      const fl = 0.75 + 0.25 * Math.sin(t * 7) * Math.sin(t * 2.3);
+      ctx.save(); ctx.font = `bold ${Math.round(Math.min(64, W * 0.06))}px "Segoe Script", cursive`; ctx.textAlign = 'center'; ctx.shadowColor = '#ff4fa3'; ctx.shadowBlur = 24 * fl; ctx.fillStyle = `rgba(255,120,190,${0.55 * fl})`; ctx.fillText('Jazz', W * 0.5, H * 0.16); ctx.restore();
+      for (let k = 0; k < 3; k++) {
+        const lx = W * (0.18 + k * 0.32), sw = Math.sin(t * 0.9 + k) * 0.05, ly = H * 0.22;
+        ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(lx, 0); ctx.lineTo(lx + Math.sin(sw) * ly, ly); ctx.stroke();
+        const px = lx + Math.sin(sw) * ly;
+        const lg = ctx.createRadialGradient(px, ly, 4, px, ly + 60, H * 0.6); lg.addColorStop(0, 'rgba(255,190,90,0.35)'); lg.addColorStop(1, 'rgba(255,190,90,0)');
+        ctx.fillStyle = lg; ctx.fillRect(px - W * 0.3, ly, W * 0.6, H - ly);
+        ctx.fillStyle = '#6a3a18'; ctx.beginPath(); ctx.moveTo(px - 18, ly + 14); ctx.lineTo(px + 18, ly + 14); ctx.lineTo(px + 8, ly); ctx.lineTo(px - 8, ly); ctx.fill();
+        ctx.fillStyle = '#ffd890'; ctx.beginPath(); ctx.arc(px, ly + 15, 5, 0, Math.PI); ctx.fill();
+      }
+      const sc = Math.max(0.5, Math.min(1, H / 720));
+      uprightPiano(W * 0.1, fy + 4, sc * 1.1, '#3a1d0e', '#f3e5c0', '#a8783a');
+      grandPiano(W * 0.86, fy + 4, sc * 0.95, '#120806', '#241410', '#f3e5c0', true);
+      uprightPiano(W * 0.3, fy + 4, sc * 0.7, '#2a1408', '#e8d8b0', '#8a6030'); uprightPiano(W * 0.66, fy + 4, sc * 0.7, '#2a1408', '#e8d8b0', '#8a6030');
+      ctx.fillStyle = 'rgba(255,230,180,0.22)'; ctx.font = '30px serif';
+      for (let k = 0; k < 9; k++) { const u = (t * 0.06 + k / 9) % 1; ctx.fillText(['♪', '♫', '♩', '♬'][k % 4], W * (0.05 + (k * 0.113) % 0.9) + Math.sin(t + k) * 20, fy - u * fy * 0.8); }
+      ctx.strokeStyle = 'rgba(220,210,200,0.06)'; ctx.lineWidth = 18;
+      for (let k = 0; k < 4; k++) { ctx.beginPath(); for (let y = fy; y > 0; y -= 20) ctx.lineTo(W * (0.15 + k * 0.25) + Math.sin(y / 70 + t * 0.6 + k) * 40, y); ctx.stroke(); }
+    } else if (skin === 'spielzeug') {
+      // Kinderzimmer voller Spielzeugklaviere, die im Takt hüpfen
+      g(['#fff1f8', '#e8f4ff', '#fff6d8']);
+      for (let y = 0, r = 0; y < H; y += 46, r++) for (let x = (r % 2) * 23; x < W; x += 46) { ctx.fillStyle = ['rgba(255,150,200,0.18)', 'rgba(130,200,255,0.18)', 'rgba(255,210,90,0.2)'][(r + x / 46 | 0) % 3]; ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.fill(); }
+      const fy = H * 0.86; ctx.fillStyle = '#ffd9a8'; ctx.fillRect(0, fy, W, H - fy); ctx.fillStyle = '#f5c088'; for (let x = 0; x < W; x += 60) ctx.fillRect(x, fy, 2, H - fy);
+      const cols = [['#ff6fae', '#ffffff', '#ffd34e'], ['#5fb0ea', '#ffffff', '#ff6fae'], ['#7ad67a', '#ffffff', '#b06ad9'], ['#ffb02e', '#ffffff', '#5fb0ea'], ['#b06ad9', '#ffffff', '#7ad67a'], ['#ff8a5c', '#fff', '#5fb0ea']];
+      const sc = Math.max(0.45, Math.min(0.9, H / 800));
+      [0.07, 0.2, 0.8, 0.93, 0.33, 0.67].forEach((fx, k) => {
+        const hop = Math.max(0, Math.sin(t * 4 + k * 1.3)) * 10 * sc, small = k > 3 ? 0.7 : 1;
+        ctx.globalAlpha = k > 3 ? 0.55 : 0.95;
+        ctx.save(); ctx.translate(W * fx, fy - hop); ctx.rotate(Math.sin(t * 4 + k * 1.3) * 0.04); uprightPiano(0, 0, sc * small, cols[k][0], cols[k][1], cols[k][2], true); ctx.restore();
+      });
+      ctx.globalAlpha = 1;
+      ctx.font = '26px serif'; ctx.textAlign = 'center';
+      for (let k = 0; k < 10; k++) { const u = (t * 0.08 + k / 10) % 1; ctx.globalAlpha = 0.5 * (1 - u); ctx.fillStyle = cols[k % 6][0]; ctx.fillText(k % 2 ? '★' : '♪', W * ((k * 0.097 + 0.05) % 1), fy - 40 - u * H * 0.6); }
+      ctx.globalAlpha = 1; ctx.textAlign = 'start';
+    } else if (skin === 'kristall') {
+      // Eispalast mit gläsernen Flügeln und Funkeln
+      g(['#04162a', '#0a2c4e', '#0e3a62']);
+      const fy = H * 0.82;
+      const ig = ctx.createLinearGradient(0, fy, 0, H); ig.addColorStop(0, 'rgba(180,230,255,0.25)'); ig.addColorStop(1, 'rgba(180,230,255,0.05)'); ctx.fillStyle = ig; ctx.fillRect(0, fy, W, H - fy);
+      ctx.strokeStyle = 'rgba(190,240,255,0.12)'; ctx.lineWidth = 1;
+      for (let k = 0; k < 9; k++) { const x = W * k / 8; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x - 30, H * 0.3); ctx.lineTo(x + 20, H * 0.55); ctx.lineTo(x - 10, fy); ctx.stroke(); }
+      const sc = Math.max(0.5, Math.min(1.05, H / 720));
+      [[0.13, 1, 0], [0.87, 1, 1], [0.3, 0.65, 0], [0.7, 0.65, 1]].forEach(([fx, f, flip]) => {
+        ctx.globalAlpha = f < 1 ? 0.45 : 0.8;
+        grandPiano(W * fx, fy + 4, sc * f, 'rgba(170,225,250,0.55)', 'rgba(210,245,255,0.35)', '#ffffff', flip);
+        // Spiegelung
+        ctx.save(); ctx.globalAlpha *= 0.3; ctx.translate(0, 2 * (fy + 4)); ctx.scale(1, -1); grandPiano(W * fx, fy + 4, sc * f, 'rgba(170,225,250,0.5)', 'rgba(210,245,255,0.3)', '#ffffff', flip); ctx.restore();
+      });
+      ctx.globalAlpha = 1;
+      if (!drawSkin.glints) drawSkin.glints = Array.from({ length: 40 }, () => ({ x: Math.random(), y: Math.random() * 0.8, p: Math.random() * 6 }));
+      drawSkin.glints.forEach(q => { const a = Math.max(0, Math.sin(t * 2 + q.p)); if (a < 0.2) return; const x = q.x * W, y = q.y * H, r = 2 + a * 5; ctx.strokeStyle = `rgba(230,250,255,${a * 0.8})`; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(x - r, y); ctx.lineTo(x + r, y); ctx.moveTo(x, y - r); ctx.lineTo(x, y + r); ctx.stroke(); });
+    } else if (skin === 'neonpiano') {
+      g(['#07031a', '#140a35', '#22104a']);
+      starsAt(0.4);
+      ['#ff5ec4', '#00e5ff', '#ffd34e', '#7cff6b'].forEach((c, k) => {
+        ctx.strokeStyle = c; ctx.globalAlpha = 0.18; ctx.lineWidth = 3;
+        ctx.beginPath();
+        for (let x = 0; x <= W; x += 12) ctx.lineTo(x, H * (0.2 + k * 0.12) + Math.sin(x / 60 + t * 1.5 + k) * 18 * Math.sin(t * 0.7 + k));
+        ctx.stroke();
+      });
+      ctx.globalAlpha = 1;
+    } else {   // galaxie
+      g(['#05030f', '#160b33', '#2a0f4d']);
+      const gx = W * 0.5, gy = H * 0.35;
+      for (let k = 0; k < 240; k++) {
+        const a = k * 0.22 + t * 0.05, r = k * 1.2;
+        ctx.fillStyle = k % 3 ? 'rgba(180,140,255,0.4)' : 'rgba(255,170,220,0.45)';
+        [0, Math.PI].forEach(off => { ctx.beginPath(); ctx.arc(gx + Math.cos(a + off) * r * 1.6, gy + Math.sin(a + off) * r * 0.5, 1.4, 0, Math.PI * 2); ctx.fill(); });
+      }
+      starsAt(0.9);
+    }
+  }
+
+  Cosmetics.preview.rhythm = (c, w, h, skin, t = 3) => {
+    const o = [ctx, W, H];
+    ctx = c; W = w; H = h;
+    try {
+      if (skin === 'standard') { const g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#eef1ff'); g.addColorStop(1, '#d9defc'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h); }
+      else drawSkin(skin, t);
+      // angedeutete Spuren und Steine
+      const n = 4, lw = w * 0.14, x0 = (w - lw * n) / 2;
+      for (let i = 0; i < n; i++) { ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(x0 + i * lw + 2, 0, lw - 4, h); }
+      ['#ff6b6b', '#ffb02e', '#3ec4a6', '#6d93ff'].forEach((col, i) => { ctx.fillStyle = col; ctx.fillRect(x0 + i * lw + 5, h * (0.2 + 0.17 * i), lw - 10, 10); });
+    } finally { [ctx, W, H] = o; }
+  };
+
+  function drawCountdown() {
+    if (!s.paused || !s.countdown) return;
+    ctx.fillStyle = 'rgba(15,20,35,0.45)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `bold 120px ${FONT}`;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(String(s.countdown), W / 2, H / 2 - 20);
+    ctx.font = `bold 22px ${FONT}`;
+    ctx.fillText('Finger auf die Tasten …', W / 2, H / 2 + 60);
+    ctx.textBaseline = 'alphabetic';
+  }
+
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x, y, w, Math.max(h, 1), r);
+    else ctx.rect(x, y, w, Math.max(h, 1));
+  }
+
+  function hexAlpha(hex, a) {
+    const n = parseInt(hex.slice(1), 16);
+    return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
+  }
+
+  function updateHud() {
+    $('th-score').textContent = s.score;
+    $('th-combo').textContent = s.combo;
+    $('th-tempo').textContent = Math.round((s.tempo || START_TEMPO[cfg.speed]) * 100) + ' %';
+    $('th-lives').textContent = App.livesText(s.lives, s.maxLives);
+  }
+
+  // Pause: Audio-Uhr anhalten (Musik, Steine und Zeit stehen still).
+  // Weiter: 3-Sekunden-Countdown, dann läuft alles genau dort weiter.
+  function pause(on) {
+    if (!s || s.over || !s.running) return;
+    if (on && !s.paused) {
+      s.paused = true;
+      s.countdown = null;
+      clearInterval(s.cdTimer);
+      Sound.hold();
+      s.pressed = {};
+      App.showOverlay('rhythm', '⏸️ Pause', 'Musik und Spiel sind angehalten. Weiter mit Esc oder dem Knopf – es gibt einen Countdown von 3 Sekunden.',
+        () => pause(false), () => gameOver(true));
+    } else if (!on && s.paused && !s.countdown) {
+      App.hideOverlay('rhythm');
+      s.countdown = 3;
+      s.cdTimer = setInterval(() => {
+        if (!s || s.over) { clearInterval(s && s.cdTimer); return; }
+        s.countdown--;
+        if (s.countdown <= 0) {
+          clearInterval(s.cdTimer);
+          s.countdown = null;
+          s.paused = false;
+          Sound.release();
+        }
+      }, 1000);
+    }
+  }
+
+  function stopMusic() {
+    if (s && s.channel) { try { s.channel.disconnect(); } catch (e) {} s.channel = null; }
+    if (s) clearInterval(s.cdTimer);
+    Sound.release();
+  }
+
+  function pct(a, b) { return b ? Math.round((a / b) * 100) + ' %' : '0 %'; }
+
+  function gameOver(quit) {
+    if (s.over) return;
+    s.over = true; if (keyboard) keyboard.releaseAll();
+    if (!quit) setTimeout(() => Sound.gameover(), 250);
+    cancelAnimationFrame(rafId);
+    stopMusic();
+    App.setKeyHandler(null);
+    App.setKeyUpHandler(null);
+    App.hideOverlay('rhythm');
+    const c = s.counts;
+    const hits = c.perfect + c.good + c.ok;
+    const total = hits + c.miss;
+    const hitRate = total ? Math.round((hits / total) * 100) : 0;
+    const played = Math.max(1, Sound.now() - s.playStart);
+    const songs = [...new Set(s.list.slice(0, Math.max(1, s.listPos)).map(e => e.title))];
+    Results.show({
+      aborted: quit,
+      mode: 'rhythm',
+      title: quit ? 'Spiel beendet' : `Alle Herzen weg – Level ${s.level} erreicht! 🎵`,
+      detail: `Level ${s.level}`,
+      stats: [
+        ['Punkte', s.score, 'score'], ['Level erreicht', s.level], ['Treffer', hitRate + ' %', 'hitRate'],
+        ['Perfekt', `${c.perfect} (${pct(c.perfect, total)})`], ['Gut', `${c.good} (${pct(c.good, total)})`], ['Knapp', `${c.ok} (${pct(c.ok, total)})`],
+        ['Verpasst', `${c.miss} (${pct(c.miss, total)})`], ['Daneben gedrückt', c.stray], ['Beste Kombo', s.maxCombo],
+        ['Steine insgesamt', total], ['Tasten-Faktor', `${s.lanes.length} Tasten · ×${String(keyFactor()).replace('.', ',')}`]
+      ].concat(cfg.holds ? [['Lange Töne gehalten', c.holdOk], ['Zu früh losgelassen', c.holdBroken]] : []).concat(cfg.chords && cfg.chords !== 'off' ? [['Doppel-Töne getroffen', c.chordOk]] : []),
+      metrics: { score: s.score, hitRate },
+      extra: { level: s.level, perfect: c.perfect, keys: hits },
+      problems: Results.problemList(s.problems, n => n + '× verpasst'),
+      settings: cfg.summary.concat([['Gespielte Lieder', songs.join(', ')], ['Musik', s.list.filter(e => songs.includes(e.title)).map(e => e.credit).join(' | ')]]),
+      seconds: played,
+      again: () => start()
+    });
+  }
+
+  // nur für automatische Tests: aktueller Spielstand
+  window.__rhythmState = () => s;
+
+  App.onLeave('rhythm', () => {
+    if (s && !s.over) { s.over = true; cancelAnimationFrame(rafId); stopMusic(); if (keyboard) keyboard.releaseAll(); }
+  });
+})();
