@@ -1,0 +1,53 @@
+/* =====================================================================
+   Test-Layout „Studio“ (nur im Branch layout-test)
+   - breite Bildschirme: Menü als Seitenleiste links
+   - ruhigere, modernere Karten und Flächen
+   ===================================================================== */
+:root { --lt-side: 236px; --lt-r: 22px; }
+
+@media (min-width: 1180px) {
+  body:not(.bg-stage):is([data-screen=home], [data-screen=progress], [data-screen=achievements], [data-screen=shop], [data-screen=settings], [data-screen=profile], [data-screen=lesson-select], [data-screen=setup]) {
+    & .topbar {
+      position: fixed; left: 0; top: 0; bottom: 0; width: var(--lt-side); z-index: 20;
+      flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 22px;
+      padding: 22px 14px 18px; border-radius: 0 28px 28px 0;
+      background: linear-gradient(180deg, var(--primary), var(--primary-2));
+      box-shadow: 6px 0 30px rgba(20, 20, 60, .18);
+    }
+    & .logo { padding: 0 6px; font-size: 1.45rem; }
+    & .nav-main { flex: 0 0 auto; flex-direction: column; align-items: stretch; gap: 6px; }
+    & .nav-main button { width: 100%; padding: 10px 12px; border-radius: 16px; }
+    & .nav-main button.active::after { left: auto; right: -21px; top: 50%; bottom: auto; transform: translateY(-50%) rotate(45deg); width: 14px; height: 14px; }
+    & .nav-side { margin-top: auto; flex-direction: column; align-items: stretch; gap: 8px; }
+    & .nav-side .nav-icon { justify-content: flex-start; width: 100%; }
+    & .nav-side .nav-icon .lbl { display: inline; font-size: .95rem; font-weight: 600; }
+    & .player-chip { width: 100%; justify-content: flex-start; }
+    & main { margin-left: max(calc(var(--lt-side) + 24px), calc((100vw - var(--page-w)) / 2 + var(--lt-side) / 2)); margin-right: auto; padding-top: 28px; }
+  }
+}
+
+/* Flächen und Karten */
+.hb > .panel, .quick-stats .qs, .path-panel { border-radius: var(--lt-r); }
+.menu-card {
+  border-radius: var(--lt-r); border: 1px solid color-mix(in srgb, var(--text, #222) 8%, transparent);
+  box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 10px 26px rgba(30,40,90,.08);
+  transition: transform .18s ease, box-shadow .18s ease;
+}
+.menu-card:hover, .menu-card:focus-visible { transform: translateY(-4px); box-shadow: 0 18px 38px rgba(30,40,90,.16); }
+.menu-card:focus-visible { outline: 3px solid var(--accent, var(--primary)); outline-offset: 3px; }
+.menu-card .art { border-radius: calc(var(--lt-r) - 2px) calc(var(--lt-r) - 2px) 0 0; }
+.menu-card b { letter-spacing: -.01em; }
+
+/* Begrüßung */
+.hero-main h1 {
+  font-size: clamp(2rem, 3.4vw, 2.9rem); letter-spacing: -.02em;
+  background: linear-gradient(90deg, #fff, color-mix(in srgb, #fff 70%, var(--primary-2)));
+  -webkit-background-clip: text; background-clip: text;
+}
+.hb-head h3 { font-size: 1.3rem; letter-spacing: -.01em; }
+
+/* Schnellwerte als ruhige Kacheln */
+.quick-stats { gap: 12px; }
+.quick-stats .qs { box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 8px 20px rgba(30,40,90,.07); }
+
+@media (prefers-reduced-motion: reduce) { .menu-card { transition: none; } .menu-card:hover { transform: none; } }
