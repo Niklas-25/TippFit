@@ -205,8 +205,8 @@ const Shop = (() => {
       : it.type === 'planet' ? `<canvas class="shop-planet" width="120" height="120" data-planet="${it.ref}" aria-label="${escapeHTML(it.label)}" role="img"></canvas>`
       : `<button class="prev-btn" data-prev="${it.id}" title="Vorschau ansehen"><canvas class="shop-prev" width="240" height="135" data-prev-game="${it.game}" data-prev-skin="${it.ref}" aria-label="Vorschau ${escapeHTML(it.label)}"></canvas><span class="prev-eye">👁 Vorschau</span></button>`;
     const btn = !own
-      ? `<button class="btn small ${afford ? 'primary' : 'secondary'}" data-buy="${it.id}" ${afford ? '' : 'disabled'}>🪙 ${it.price} – kaufen</button>`
-      : active ? '<span class="pill gold">✓ in Benutzung</span>' : `<button class="btn small ok" data-use="${it.id}">✓ gekauft – benutzen</button>`;
+      ? `<button class="btn small ${afford ? 'primary' : 'secondary'}" data-buy="${it.id}" ${afford ? '' : 'disabled'}><span class="bw">🪙 ${it.price}</span> <span class="bw">kaufen</span></button>`
+      : active ? '<span class="pill gold">✓ in Benutzung</span>' : `<button class="btn small ok" data-use="${it.id}"><span class="bw">✓ gekauft</span> <span class="bw">benutzen</span></button>`;
     return `<div class="shop-card ${own ? 'owned' : ''} ${canPrev ? 'has-prev' : ''}">${preview}<b>${it.type === 'avatar' ? '' : escapeHTML(it.label)}</b>${btn}</div>`;
   }
 
