@@ -12,6 +12,10 @@
       if (pq.has('preview')) { document.documentElement.classList.add('is-preview'); if (pq.get('theme')) t = pq.get('theme'); }
       if (t === 'system') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
       document.documentElement.dataset.theme = t;
+      var nb = JSON.parse(localStorage.getItem('tippfit_navbar') || '{}') || {};
+      document.documentElement.dataset.nav = /^(left|right)$/.test(nb.pos) && innerWidth < 980 ? 'top' : (nb.pos || 'top');
+      document.documentElement.dataset.navfix = nb.fixed === false && !/^(left|right)$/.test(nb.pos) ? '0' : '1';
+      document.documentElement.dataset.cards = nb.cards || 'classic';
     } catch (e) {}
   </script>
   <link rel="stylesheet" href="css/style.css">
@@ -19,6 +23,7 @@
   <link rel="stylesheet" href="css/v21.css">
   <link rel="stylesheet" href="css/v22.css">
   <link rel="stylesheet" href="css/v23.css">
+  <link rel="stylesheet" href="css/app-2-2.css">
 </head>
 <body data-screen="home">
   <div id="theme-fx" aria-hidden="true"></div>
@@ -541,6 +546,7 @@
           <a href="#set-design">🎨 Design</a>
           <a href="#set-bg">🌌 Hintergrund</a>
           <a href="#set-layout">🧱 Layout</a>
+          <a href="#set-nav">🧭 Menüleiste &amp; Karten</a>
           <a href="#set-sound">🔊 Ton &amp; Musik</a>
           <a href="#set-keys">⌨️ Tastatur-Farben</a>
           <a href="#set-songs">🎵 Eigene Lieder</a>
@@ -592,6 +598,12 @@
             <h3>🧱 Layout der Startseite <button type="button" class="info-i" data-info="i-layout" aria-expanded="false" title="Mehr Infos">i</button></h3>
             <div class="info-txt" id="i-layout">Wähle eine Vorlage oder bau dir dein eigenes Layout: Im <b>Baukasten</b> siehst du die Startseite als Skelett. Blöcke ziehst du an <b>⠿</b> an eine andere Stelle, an der Ecke <b>◢</b> machst du sie breiter, schmaler, höher oder niedriger. Mit <b>S M L</b> wird der Inhalt kleiner oder größer, mit 👁 blendest du einen Block aus. Die Seitenbreite gilt für alle Seiten.</div>
             <div id="layout-settings"></div>
+          </section>
+
+          <section class="panel set-sec" id="set-nav">
+            <h3>🧭 Menüleiste &amp; Karten <button type="button" class="info-i" data-info="i-nav" aria-expanded="false" title="Mehr Infos">i</button></h3>
+            <div class="info-txt" id="i-nav">Stell ein, wo die Menüleiste steht (oben, unten, links oder rechts), wie groß sie ist und ob sie beim Scrollen sichtbar bleibt. Darunter wählst du, wie die Karten und Kästen aussehen.</div>
+            <div id="nav-settings"></div>
           </section>
 
           <section class="panel set-sec" id="set-sound">
@@ -777,6 +789,7 @@
   <script src="js/intro.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/layout.js"></script>
+  <script src="js/ux22.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>

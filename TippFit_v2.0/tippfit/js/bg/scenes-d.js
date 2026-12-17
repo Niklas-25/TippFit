@@ -162,11 +162,11 @@ void main(){
           }
         }
       }
-      if (D.idle < 0.3) D.eat.forEach(e => { if (!e.grab && !e.back) e.back = true; });   // Aktivität rettet Kacheln im Sog
+      // v2.2: Bewegung allein rettet nichts – die Kachel muss mit der Maus gefangen und gegen den Sog zurückgezogen werden
       D.eat = D.eat.filter(e => {
         if (!e.el.isConnected) return false;
         if (e.back) { e.k -= dt * 0.9; if (e.k <= 0) { this.clearEat(e.el); return false; } }
-        else if (e.grab) { if (!S.mouse.down) e.grab = false; }
+        else if (e.grab) { if (!S.mouse.down) e.grab = false; else e.k = Math.min(0.97, e.k + dt * e.v * 0.3 * (0.4 + e.k * 1.6)); }   // schwer: der Sog zieht weiter
         else { e.k += dt * e.v * (0.4 + e.k * 1.6); }
         if (e.k >= 1) { // verschlungen ist verschlungen – nur der Knopf holt es zurück
           e.el.style.visibility = 'hidden'; e.el.setAttribute('aria-hidden', 'true'); e.el.setAttribute('inert', ''); if (document.activeElement && e.el.contains(document.activeElement)) document.activeElement.blur();
@@ -185,7 +185,7 @@ void main(){
       const D = S.data;
       if (type === 'move') { D.idle = 0; const g = D.eat.find(e => e.grab); if (g) { // zurückziehen: Bewegung weg vom Loch rettet die Kachel
           const d0 = Math.hypot(p.x - S.mouse.vx - S.w / 2, p.y - S.mouse.vy - S.h / 2), d1 = Math.hypot(p.x - S.w / 2, p.y - S.h / 2);
-          g.k = Math.max(0, g.k - Math.max(0, d1 - d0) / 260 - Math.hypot(S.mouse.vx, S.mouse.vy) / 2500);
+          g.k = Math.max(0, g.k - Math.max(0, d1 - d0) / 700 - Math.hypot(S.mouse.vx, S.mouse.vy) / 8000);
           if (g.k <= 0) { this.clearEat(g.el); D.eat.splice(D.eat.indexOf(g), 1); const s = BG.U.sound(); if (s && s.tone) s.tone({ freq: 520, dur: 0.2, type: 'triangle', vol: 0.05 }); }
         } return; }
       if (type !== 'down') return;

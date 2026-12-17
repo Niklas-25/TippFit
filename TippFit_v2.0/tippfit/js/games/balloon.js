@@ -6,7 +6,8 @@
 (() => {
   const COLORS = ['#ff5a5f', '#ffb400', '#3ec46d', '#2d9cdb', '#9b51e0', '#ff7ab6', '#f2994a', '#1abc9c'];
   const SPEEDS = { veryslow: 18, slow: 30, medium: 48, fast: 70 };   // Pixel pro Sekunde in Level 1
-  const POPS_PER_LEVEL = 10;
+  // v2.2: wie Erfahrungspunkte – jedes Level braucht etwas mehr Ballons als das vorige (ohne Sprünge)
+  const popsFor = lv => Math.round(10 + 1.5 * (lv - 1) + 0.02 * (lv - 1) * (lv - 1));
   const FONT = '"Atkinson Hyperlegible", "Segoe UI", sans-serif';
 
   let canvas, ctx, keyboard, W = 0, H = 0;
@@ -16,7 +17,7 @@
   Games.register('balloon', {
     title: 'Ballon-Spiel', icon: '🎈', usesKeys: true,
     lead: 'Auf jedem Ballon steht ein Buchstabe oder ein Wort. Tippe ihn, damit der Ballon platzt. ' +
-          'Fliegt ein Ballon oben aus dem Bild, verlierst du ein Herz. Alle 10 Ballons wird es schneller.',
+          'Fliegt ein Ballon oben aus dem Bild, verlierst du ein Herz. Mit jedem Level wird es schneller, es kommen mehr Ballons, manche sind besonders flink (mit Tempo-Strichen) – und jedes Level dauert etwas länger als das vorige.',
     options: [
       { id: 'content', type: 'seg', label: 'Auf den Ballons stehen …', short: 'Inhalt', def: 'letters',
         choices: [['letters', 'Buchstaben'], ['words', 'Wörter']] },
@@ -109,9 +110,11 @@
       if (!s.balloons.some(b => b.y > H - 150 && Math.abs(b.x - x) < b.rx + rx + 10)) break;
     }
     const base = SPEEDS[cfg.speed] * growth(s.level);
+    // v2.2: ab Level 2 gibt es immer öfter flinke Ballons (bis etwa jeder dritte)
+    const fast = Math.random() < Math.min(0.33, 0.025 * (s.level - 1));
     s.balloons.push({
-      text, typed: 0, x, y: H + ry + 30, rx, ry,
-      speed: base * (s.useWords ? 0.8 : 1) * (0.85 + Math.random() * 0.3),
+      text, typed: 0, x, y: H + ry + 30, rx, ry, fast,
+      speed: base * (s.useWords ? 0.8 : 1) * (0.85 + Math.random() * 0.3) * (fast ? 1.35 + Math.random() * 0.3 : 1),
       color: randomItem(COLORS), phase: Math.random() * 6.28, t: 0
     });
   }
@@ -173,7 +176,9 @@
       s.particles.push({ x: b.x, y: b.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.6, color: b.color });
     }
     s.floaters.push({ x: b.x, y: b.y, text: '+' + points, life: 0.9 });
-    if (s.popped % POPS_PER_LEVEL === 0) {
+    s.lvPops = (s.lvPops || 0) + 1;
+    if (s.lvPops >= popsFor(s.level)) {
+      s.lvPops = 0;
       s.level++;
       s.banner = { text: `Level ${s.level}!`, t: 1.4 };
       Sound.level();
@@ -198,7 +203,7 @@
   function update(dt) {
     s.playTime += dt;
     const g = growth(s.level);
-    const L = Math.min(s.level, 11), more = Math.floor((g - growth(11)) * 4);   // ab Level 11 langsam weiter mehr Ballons
+    const L = Math.min(s.level, 11), more = Math.floor((g - growth(11)) * 6);   // ab Level 11 langsam weiter mehr Ballons
     const maxBalloons = (s.useWords ? 4 + Math.floor(L / 3) : 5 + Math.floor(L / 2)) + Math.max(0, more);
     const interval = (s.useWords ? 3.2 : 1.7) / g;
     s.spawnTimer -= dt;
@@ -240,7 +245,14 @@
     const dark = DARK_THEMES.includes(document.documentElement.dataset.theme);
     drawBackground(s.skin, dark, s.playTime);
     const lightText = dark || ['wasser', 'abend', 'weltall', 'vulkan', 'gewitter', 'mars', 'polar', 'galaxie'].includes(s.skin) || (typeof SkinArt !== 'undefined' && SkinArt.dark(s.skin));
-    for (const b of s.balloons) (SPACE[s.skin] ? drawSpaceRock : BUBBLE[s.skin] ? drawBubble : drawBalloon)(b, lightText);
+    for (const b of s.balloons) {
+      if (b.fast) {   // v2.2: flinke Ballons ziehen Tempo-Striche hinter sich her
+        ctx.save(); ctx.strokeStyle = lightText ? 'rgba(255,255,255,.55)' : 'rgba(40,60,110,.35)'; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
+        for (let k = -1; k <= 1; k++) { const x = b.x + k * b.rx * 0.45, y0 = b.y + b.ry * 0.95 + Math.abs(k) * 6; ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y0 + 16 + (1 - Math.abs(k)) * 10); ctx.stroke(); }
+        ctx.restore();
+      }
+      (SPACE[s.skin] ? drawSpaceRock : BUBBLE[s.skin] ? drawBubble : drawBalloon)(b, lightText);
+    }
 
     for (const p of s.particles) {
       ctx.globalAlpha = Math.max(0, p.life / 0.6);
@@ -705,8 +717,8 @@
     $('bh-score').textContent = s.score;
     $('bh-level').textContent = s.level;
     $('bh-lives').textContent = App.livesText(s.lives, s.maxLives);
-    const inLevel = s.popped % POPS_PER_LEVEL;
-    App.setLevel('balloon', s.level, inLevel / POPS_PER_LEVEL, `${inLevel} / ${POPS_PER_LEVEL} Ballons bis Level ${s.level + 1}`);
+    const inLevel = s.lvPops || 0, need = popsFor(s.level);
+    App.setLevel('balloon', s.level, inLevel / need, `${inLevel} / ${need} Ballons bis Level ${s.level + 1}`);
   }
 
   function pause(on) {

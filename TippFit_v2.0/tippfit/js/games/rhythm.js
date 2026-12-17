@@ -89,6 +89,9 @@
 
   function resize() {
     const dpr = window.devicePixelRatio || 1;
+    // v2.2: bei „ganze Breite“ ist das Spielfeld nur so breit wie die Spuren plus etwas Rand
+    const wrap = canvas.parentElement, nl = s && s.lanes ? s.lanes.length : 8;
+    if (wrap) wrap.style.maxWidth = document.documentElement.dataset.pagew === 'full' ? Math.max(640, nl * 84 + 260) + 'px' : '';
     const rect = canvas.getBoundingClientRect();
     if (rect.width === 0) return;
     W = rect.width; H = rect.height;

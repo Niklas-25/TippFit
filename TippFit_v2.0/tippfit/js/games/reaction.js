@@ -8,7 +8,9 @@
 // =====================================================================
 
 (() => {
-  const PER_LEVEL = 8;                       // Buchstaben pro Level
+  const PER_LEVEL = 8;                       // Buchstaben im ersten Level
+  // v2.2: wie Erfahrungspunkte – jedes Level dauert ein kleines Stück länger als das vorige
+  const perLevel = lv => Math.round(PER_LEVEL + 1.2 * (lv - 1) + 0.015 * (lv - 1) * (lv - 1));
   const START_LIMIT = { veryslow: 5000, slow: 3500, medium: 2800, fast: 2200 };
   const MIN_LIMIT = 450;
   const FONT = '"Atkinson Hyperlegible", "Segoe UI", sans-serif';
@@ -19,7 +21,7 @@
   Games.register('reaction', {
     title: 'Blitz-Reaktion', icon: '⚡', usesKeys: true,
     lead: 'Ein Buchstabe oder ein Wort taucht auf – tippe es, bevor der Ring abgelaufen ist! ' +
-          `Alle ${PER_LEVEL} Treffer beginnt ein neues Level, und die Zeit wird kürzer. Verpasst du einen, verlierst du ein Herz. ` +
+          `Nach ${PER_LEVEL} Treffern beginnt ein neues Level (danach dauert jedes Level ein bisschen länger), und die Zeit wird kürzer. Verpasst du einen, verlierst du ein Herz. ` +
           'Bei Wörtern gibt es für jeden weiteren Buchstaben etwas mehr Zeit. Wer sich vertippt, darf es noch richtig tippen – das gibt aber 0 Punkte und zählt nicht fürs Level.',
     options: [
       { id: 'content', type: 'seg', label: 'Es erscheinen …', short: 'Inhalt', def: 'letters',
@@ -72,7 +74,7 @@
   // (nähert sich MIN_LIMIT an, erreicht es aber nie: Level 5 ≈ −15 %, Level 20 ≈ −45 %, Level 50 ≈ −68 %)
   function limitFor(level) {
     const start = START_LIMIT[cfg.speed];
-    return Math.round((MIN_LIMIT + (start - MIN_LIMIT) * Math.exp(-0.045 * (level - 1))) * 10) / 10;
+    return Math.round((MIN_LIMIT + (start - MIN_LIMIT) * Math.exp(-0.05 * (level - 1))) * 10) / 10;
   }
   // Wörter: Grundzeit + je weiterem Buchstaben 30 % davon (höchstens 0,7 s) – mehr Zeit, aber nicht zu viel
   function extraPerLetter() { return Math.min(700, s.limit * 0.3); }
@@ -216,7 +218,7 @@
   function advance() {
     s.count++;
     s.inLevel++;
-    if (s.inLevel >= PER_LEVEL) {
+    if (s.inLevel >= perLevel(s.level)) {
       s.level++;
       s.inLevel = 0;
       s.limit = limitFor(s.level);
@@ -524,7 +526,7 @@
     $('rh-last').textContent = s.words ? s.score + ' Pkt.' : s.last ? s.last + ' ms' : '–';
     $('rh-avg').textContent = s.times.length ? avg(s.times) + ' ms' : '–';
     $('rh-lives').textContent = App.livesText(s.lives, s.maxLives);
-    App.setLevel('reaction', s.level, s.inLevel / PER_LEVEL, `${s.inLevel} / ${PER_LEVEL} ${s.words ? 'Wörter' : 'Buchstaben'} bis Level ${s.level + 1}`);
+    App.setLevel('reaction', s.level, s.inLevel / perLevel(s.level), `${s.inLevel} / ${perLevel(s.level)} ${s.words ? 'Wörter' : 'Buchstaben'} bis Level ${s.level + 1}`);
     const lab = $('rh-limit').previousSibling;
     if (lab && lab.nodeType === 3) lab.textContent = s.words ? 'Grundzeit pro Wort: ' : 'Zeit pro Buchstabe: ';
     const lab2 = $('rh-last').previousSibling;

@@ -19,6 +19,7 @@ const App = (() => {
     currentScreen = name;
     document.body.dataset.screen = name;
     if (enterHandlers[name]) enterHandlers[name]();
+    (extraEnter[name] || []).forEach(f => { try { f(); } catch (e) { console.warn(e); } });   // v2.2: zusätzliche Beobachter
     if (document.activeElement && document.activeElement.blur && document.activeElement.tagName !== 'BODY') document.activeElement.blur();
     window.scrollTo(0, 0);
   }
@@ -28,6 +29,8 @@ const App = (() => {
   const pauseHooks = {};
   function registerPause(name, hook) { pauseHooks[name] = hook; }
   function onEnter(name, fn) { enterHandlers[name] = fn; }
+  const extraEnter = {};
+  function alsoOnEnter(name, fn) { (extraEnter[name] = extraEnter[name] || []).push(fn); }
   function setKeyHandler(fn) { keyHandler = fn; }
   function setKeyUpHandler(fn) { keyUpHandler = fn; }
 
@@ -130,7 +133,7 @@ const App = (() => {
 
   return {
     setLevel, livesText,
-    show, onLeave, onEnter, registerPause, onModalClose, pauseHook: name => pauseHooks[name], modal, closeModal, isModalOpen: () => modalOpen, setKeyHandler, setKeyUpHandler, playerName, playerClass, showOverlay, hideOverlay,
+    show, onLeave, onEnter, alsoOnEnter, registerPause, onModalClose, pauseHook: name => pauseHooks[name], modal, closeModal, isModalOpen: () => modalOpen, setKeyHandler, setKeyUpHandler, playerName, playerClass, showOverlay, hideOverlay,
     current: () => currentScreen,
     refreshName: () => {}
   };

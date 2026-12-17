@@ -1,4 +1,4 @@
-# TippFit – 10-Finger-Training für die Schule (Version 2.1)
+# TippFit – 10-Finger-Training für die Schule (Version 2.2)
 
 Ein Tippspiel im Browser. **Starten: Doppelklick auf `index.html`.** Es braucht kein Internet, keine Installation und keine Adminrechte (Chrome, Edge oder Firefox).
 
@@ -109,6 +109,36 @@ Filmmusik wie *Interstellar* (Hans Zimmer) ist urheberrechtlich geschützt und d
   - Extras einzelner Designs: 🌌 Galaxie (Größe, Neigung von „von oben“ bis „von der Seite“, Drehung), Magic Fluid (Maus-Stärke, Zufall, **Größe der Farbwolken**, Lebensdauer der Farbe), Pixel-Weltraum (eigene Pixel-Figuren malen), Tageszeit (Ort, Wetter, Uhrzeit vorspulen).
 - **Tageszeit (live):** Himmel, Sonne, Mond und sogar Kacheln und Menüband folgen dem echten Sonnenstand (ohne Internet, nur über die Uhrzeit). Wer möchte, schaltet **echtes Wetter** dazu: Dann wird nur der ungefähre Ort (Koordinaten, gerundet) an open-meteo.com geschickt.
 - Bei „Animationen aus“ steht jeder Hintergrund still.
+
+## Neu in Version 2.2
+
+- **🧭 Menüleiste frei einstellbar** (⚙️ Einstellungen → Menüleiste & Karten):
+  - Lage: oben (Standard), unten, links oder rechts. Als Seitenleiste steht der Inhalt mittig in der freien Fläche.
+  - Oben und unten wählbar: bleibt beim Scrollen sichtbar oder scrollt mit. Seitenleisten sind immer sichtbar.
+  - Größe in drei Stufen (Klein, Mittel, Groß) oder stufenlos, als Seitenleiste höchstens ein Drittel der Fensterbreite.
+  - Ist das Fenster zu schmal, rückt eine Seitenleiste automatisch nach oben (mit kurzem Hinweis) und kommt bei breitem Fenster zurück.
+  - Gold, Silber und Bronze verrutschen als Seitenleiste nicht mehr.
+- **🃏 Aussehen der Karten:** Klassisch, Modern, Schlicht, Ohne Schatten, Starker Schatten oder 3D.
+- **👤 Profil aufgeräumt:**
+  - Name, Klasse und Profilbild sind offen. Tagesziel, Konto mitnehmen und Lernstand sind deutlich kleiner.
+  - Statistik (auch „Meine Rekorde“, „Wie ich übe“, „Meine Buchstaben“), Garage und letzte Runden lassen sich auf- und zuklappen. Der Zustand wird gemerkt.
+  - Neue kleine Box rechts oben: Standard ist „ASDF JKLÖ“. Mit kleinen Knöpfen darunter kommen Muster, Profilbild, Bestwert, Serie, Übungszeit oder Erfolge dazu.
+- **🪐 Sonnensystem:** Geozentrisch im echten Maßstab bleibt der gewählte Planet jetzt in der Bildmitte. Neuer Schalter „🔄 Mitdrehen“ (aus als Standard): Die Kamera kreist nur noch, wenn man es möchte.
+- **🕳️ Schwarzes Loch:** Eine Kachel im Sog springt nicht mehr zurück, nur weil man die Maus bewegt. Man muss sie mit der Maus packen und gegen den (schweren) Sog zurückziehen. Wer zu früh loslässt, verliert sie. Verschlungene Kacheln holt der Knopf „zurückholen“ wieder.
+- **🪐 Planeten-Tanz:** Jeder Tastendruck außerhalb eines Zeitfensters kostet ein Herz (zu früh und dann zu spät = 2 Herzen). Bei „locker“ gibt es weiterhin nur den Hinweis.
+- **🎈 Ballon-Spiel und ⚡ Blitz-Reaktion:** Jedes Level dauert ein kleines Stück länger als das vorige (gleichmäßig, ohne Sprünge). Im Ballon-Spiel kommen mit der Zeit mehr Ballons, und manche sind besonders flink (zu erkennen an Tempo-Strichen). Erreichte Level bleiben erhalten.
+- **🎵 Takt-Tasten:** Bei der Seitenbreite „Ganze Breite“ ist das Spielfeld nur so breit wie die Spuren plus etwas Rand.
+- **📚 Bücherei:**
+  - Die Bibliothekarin trägt höchstens 10 Bücher auf einmal, gut sichtbar als Stapel im Arm (auch von hinten), räumt sie weg und holt dann den Rest.
+  - Bücher auf dem Boden kann man selbst aufheben (immer nur eins) und mit einem Klick aufs Regal zurückstellen oder wieder ablegen.
+  - Auch aus dem hinteren Regal am Fenster lassen sich Bücher herausnehmen.
+- **🛠️ Kleine Fehler behoben:**
+  - Die „Los geht's“-Leiste zeigte bei Tipp-Rennen und Tempo-Test den Namen des zuletzt gewählten Spiels.
+  - Shop-Knöpfe brechen nur noch zwischen ganzen Wörtern um („✓ gekauft / benutzen“, „🪙 5 / kaufen“).
+  - Texte bleiben in ihren Kästen: erst Umbruch zwischen Wörtern, dann etwas kleinere Schrift, zuletzt „…“ mit dem ganzen Text beim Darüberfahren (z. B. lange Namen in der Menüleiste).
+- **📱 Tablet und Handy:**
+  - Kein blauer Rahmen mehr beim Antippen (die Tastatur-Markierung bleibt für Tastatur-Nutzer erhalten).
+  - Auf Touch-Geräten erscheint ein gelber Hinweis, bis eine echte Taste gedrückt wird. Bildschirm-Tastaturen werden nicht empfohlen. Der Hinweis lässt sich schließen und kommt nach dem Neuladen wieder.
 
 ## Neu in Version 2.1
 

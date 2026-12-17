@@ -223,7 +223,7 @@
     init(S) {
       const D = S.data, w = S.w, h = S.h;
       const st = S.load('solar2', {}) || {};
-      D.day = D.day ?? today(); D.spd = st.spd ?? 42; D.geo = !!st.geo; D.real = !!st.real; D.orbits = st.orbits ?? true; D.labels = st.labels ?? true;
+      D.day = D.day ?? today(); D.spd = st.spd ?? 42; D.geo = !!st.geo; D.real = !!st.real; D.orbits = st.orbits ?? true; D.labels = st.labels ?? true; D.spin = !!st.spin;
       D.cam = D.cam || { yaw: -0.9, pitch: 0.55, dist: 15, T: [0, 0, 0], tYaw: null };
       D.focus = D.focus || null; D.rot = D.rot || {}; D.mang = D.mang || {};
       const qq = clamp(S.q, 0.15, 1);
@@ -255,7 +255,7 @@
       const D = S.data; if (D.kh) { removeEventListener('keydown', D.kh); D.kh = null; }
       ['bg-tools', 'solar-info'].forEach(id => { const b = document.getElementById(id); if (b && (id !== 'bg-tools' || b.classList.contains('solar-tools'))) b.remove(); });
     },
-    persist(S) { const D = S.data; S.save('solar2', { spd: D.spd, geo: D.geo, real: D.real, orbits: D.orbits, labels: D.labels }); },
+    persist(S) { const D = S.data; S.save('solar2', { spd: D.spd, geo: D.geo, real: D.real, orbits: D.orbits, labels: D.labels, spin: D.spin }); },
 
     // ---- Positionen ----
     helio(D, b, d) { return kepler(b.el, d); },
@@ -325,7 +325,7 @@
       const sp = speedOf(D.spd); D.day += sp * dt;
       // ohne Bühne: Kamera dreht sich langsam von selbst
       D.autoT = (D.autoT || 0) + dt;
-      if (!S.stage && !D.drag) D.cam.yaw += dt * 0.025;
+      if (D.spin && !D.drag && D.cam.tYaw == null) D.cam.yaw += dt * 0.025;   // „Mitdrehen“ (Schalter, Standard aus)
       // Sternhimmel (fest gemalt, bewegt sich leicht mit der Kamera)
       const sky = S.cache('sky', w, h, (g) => {
         g.fillStyle = '#02030a'; g.fillRect(0, 0, w, h);
@@ -343,7 +343,12 @@
       const sunPos = this.worldPos(S, 'sun');
       if (D.focus) {
         const f = D.focus, P = f.kind === 'sun' ? sunPos : f.kind === 'planet' ? BODIES.find(b => b.id === f.id).pos : f.kind === 'moon' ? this.moonPos(S, BODIES.find(b => b.id === f.id), MOONS[f.id][f.i], f.i) : null;
-        if (P) { const k = 1 - Math.pow(0.02, dt); D.cam.T = add(D.cam.T, mul(sub(P, D.cam.T), f.snap ? 1 : k)); }
+        // Anflug weich; danach fest am Ziel (sonst läuft ein schneller Planet im echten Maßstab aus dem Bild)
+        if (P) {
+          const e = Math.hypot(...sub(P, D.cam.T));
+          if (!f.lock && (f.snap || e < D.cam.dist * 0.35 || (f.t = (f.t || 0) + dt) > 2.5)) f.lock = true;
+          D.cam.T = f.lock ? P : add(D.cam.T, mul(sub(P, D.cam.T), 1 - Math.pow(0.02, dt)));
+        }
         if (f.dist) { D.cam.dist = lerp(D.cam.dist, f.dist, 1 - Math.pow(0.05, dt)); if (Math.abs(D.cam.dist / f.dist - 1) < 0.01) f.dist = null; }
       }
       if (D.cam.tYaw != null) { let d = D.cam.tYaw - D.cam.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); D.cam.yaw += d * (1 - Math.pow(0.04, dt)); if (Math.abs(d) < 0.01 || D.drag) D.cam.tYaw = null; }
@@ -547,6 +552,7 @@
         `<button type="button" data-a="real" aria-pressed="${D.real}" class="${D.real ? 'on' : ''}">📏 Echter Maßstab</button>` +
         `<button type="button" data-a="orbits" aria-pressed="${D.orbits}" class="${D.orbits ? 'on' : ''}">🛰 Bahnen</button>` +
         `<button type="button" data-a="labels" aria-pressed="${D.labels}" class="${D.labels ? 'on' : ''}">🏷 Namen</button>` +
+        `<button type="button" data-a="spin" aria-pressed="${D.spin}" class="${D.spin ? 'on' : ''}" title="Die Ansicht dreht sich langsam von selbst">🔄 Mitdrehen</button>` +
         `<button type="button" data-a="zin" aria-label="Hineinzoomen">🔍＋</button><button type="button" data-a="zout" aria-label="Herauszoomen">🔍－</button>` +
         `<button type="button" data-a="today">📅 Heute</button><button type="button" data-a="view">🎯 Ansicht</button>` +
         `<label class="sol-gol"><span class="sr-only">Fliegen zu</span><select class="sol-go"><option value="">🚀 Fliegen zu …</option>${opt.map(o => `<option value="${o[0]}">${o[1]}</option>`).join('')}</select></label>` +
@@ -565,6 +571,7 @@
         else if (a === 'real') { D2.real = !D2.real; this.resetView(S2); this.hint(S2, D2.real ? '📏 Echter Maßstab: Planeten sind winzig! Ringe zeigen, wo sie sind – zoome hinein.' : '✨ Schöne Ansicht: Abstände gestaucht, Planeten vergrößert.'); live(D2.real ? 'Echter Maßstab an' : 'Echter Maßstab aus'); }
         else if (a === 'orbits') D2.orbits = !D2.orbits;
         else if (a === 'labels') D2.labels = !D2.labels;
+        else if (a === 'spin') { D2.spin = !D2.spin; live(D2.spin ? 'Mitdrehen an' : 'Mitdrehen aus'); }
         else if (a === 'zin' || a === 'zout') { this.wheel(S2, { deltaY: a === 'zin' ? -300 : 300 }); }
         else if (a === 'today') { D2.day = today(); D2.trail = null; live('Datum: heute'); }
         else if (a === 'view') { this.resetView(S2); live('Ansicht zurückgesetzt'); }

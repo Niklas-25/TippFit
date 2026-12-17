@@ -353,7 +353,7 @@
     App.onEnter('home', renderHome);
     App.onEnter('progress', Progress.render);
     App.onEnter('achievements', Achievements.renderPage);
-    App.onEnter('settings', () => { openPicker.packs = openPicker.theme = false; renderChoices(); renderSongs(); renderTexts(); Layout.renderSettings($('layout-settings')); initBgSettings(); });
+    App.onEnter('settings', () => { openPicker.packs = openPicker.theme = false; renderChoices(); renderSongs(); renderTexts(); Layout.renderSettings($('layout-settings')); NavBar.renderSettings($('nav-settings')); initBgSettings(); });
     initToc();
     initTexts();
     $('song-credit').addEventListener('input', () => { $('song-credit').dataset.touched = '1'; });
@@ -372,6 +372,7 @@
     Garage.init();
     Nav.init();
     Layout.init();
+    NavBar.init(); KbdHint.init(); FitText.init(); ProfileUX.init();
     renderHome();
     // v17: Einführung beim ersten Öffnen; Vorschau-Links ohne Code-Änderung:
     // index.html#willkommen (Einführung), #finale (Finale mit eigenen Werten), #finale-demo (Finale mit Beispielwerten)

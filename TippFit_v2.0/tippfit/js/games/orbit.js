@@ -595,7 +595,8 @@ const Orbit = (() => {
     if (dt < -early) { // viel zu früh
       s.counts.stray++;
       float(s.tiles[k], 'zu früh', '#ff9f43', 0.8);
-      if (cfg.diff === 'hard') loseLife();
+      // v2.2: jeder Druck außerhalb eines Zeitfensters kostet ein Herz (locker: nur der Hinweis)
+      if (cfg.diff !== 'easy') { s.combo = 0; s.regain = 0; if (typeof Sound !== 'undefined') Sound.error(); loseLife(); }
       return;
     }
     if (key.toLowerCase() !== want) {

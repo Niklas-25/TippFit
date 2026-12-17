@@ -118,6 +118,7 @@ const Games = (() => {
       box.appendChild(g);
     }
     refreshVisibility();
+    barSummary();   // v2.2: auch Spiele ohne Tastenauswahl zeigen ihren eigenen Namen in der Leiste
 
     // rechte Spalte: Tastenauswahl
     const keysPanel = $('setup-keys-panel');

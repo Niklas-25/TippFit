@@ -922,6 +922,12 @@ const BookThrow = (() => {
     for (const p of D.people) if (p.book && inBox(p.hit, x, y)) return { type: 'person', p };
     for (const p of D.pass || []) if (p.book && inBox(p.hit, x, y)) return { type: 'person', p };
     for (const b of D.L.books) if (!D.taken.has(b.idx) && b.box && x >= b.box.x0 && x <= b.box.x1 && y >= b.box.y0 && y <= b.box.y1) return { type: 'shelf', b };
+    // v2.2: auch das hintere Regal am Fenster – dünne Buchrücken bekommen etwas Spielraum
+    const bb = D.L.backBooks; let best = null, bd = 1e9;
+    for (let i = 0; i < bb.length; i++) { const b = bb[i]; if (D.backTaken.has(i) || y < b.y - 1 || y > b.y + b.h + 1) continue; const d = Math.abs(x - (b.x + b.w / 2)); if (d < b.w / 2 + 2.5 && d < bd) { bd = d; best = { type: 'back', b, i }; } }
+    if (best) return best;
+    // v2.2: Bücher auf dem Boden lassen sich aufheben (immer nur eins)
+    if (!D.held) for (const f of D.floor) if (f.sx !== undefined && Math.hypot(x - f.sx, y - (f.sy - 4)) < Math.max(16, 30 * D.L.sc(f.sy))) return { type: 'floor', f };
     return null;
   }
 
@@ -947,6 +953,7 @@ const BookThrow = (() => {
       ctx.fillStyle = '#f1d2b8'; ctx.fillRect(-3, -48, 6, 5);
       ctx.fillStyle = '#c8c8d0'; ctx.beginPath(); ctx.ellipse(0, -57, 9.5, 11, 0, 0, TAU); ctx.fill(); ctx.beginPath(); ctx.arc(0, -66, 6, 0, TAU); ctx.fill();
       ctx.strokeStyle = 'rgba(120,120,130,.6)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.arc(0, -66, 3.5, 0.5, 4); ctx.stroke();
+      stack(ctx, B, -28);   // v2.2: Stapel bleibt auch von hinten sichtbar (seitlich unter dem Arm)
       ctx.strokeStyle = '#7a4a8a'; ctx.lineWidth = 5;
       if (B.st === 'put') { ctx.beginPath(); ctx.moveTo(6, -38); ctx.lineTo(10, -40 - reach * 36); ctx.moveTo(-6, -38); ctx.lineTo(-9, -24); ctx.stroke(); }
       else { ctx.beginPath(); ctx.moveTo(-9, -38); ctx.lineTo(-11, -16); ctx.moveTo(9, -38); ctx.lineTo(11, -16); ctx.stroke(); }
@@ -965,9 +972,20 @@ const BookThrow = (() => {
     if (shock) { ctx.beginPath(); ctx.moveTo(-8, -38); ctx.lineTo(-10, -62); ctx.moveTo(8, -38); ctx.lineTo(12, -62); ctx.stroke(); }
     else if (B.st === 'put') { ctx.beginPath(); ctx.moveTo(6, -38); ctx.lineTo(16, -40 - reach * 34); ctx.stroke(); ctx.beginPath(); ctx.moveTo(-6, -38); ctx.lineTo(8, -24); ctx.stroke(); }
     else { ctx.beginPath(); ctx.moveTo(-6, -38); ctx.lineTo(10, -24); ctx.moveTo(6, -38); ctx.lineTo(14, -28 + bend * 20); ctx.stroke(); }
-    B.carry.forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(4, -26 - i * 5, 18, 5); ctx.fillStyle = 'rgba(239,227,196,.9)'; ctx.fillRect(5, -23 - i * 5, 16, 1.2); });
+    stack(ctx, B, 4);
     ctx.restore(); ctx.restore();
     bubble(ctx, B, x, y, s);
+  }
+  // Bücherstapel im Arm (höchstens 10 – bei vielen Büchern werden die Bücher dünner gezeichnet)
+  function stack(ctx, B, x0) {
+    const n = B.carry.length; if (!n) return;
+    const th = n > 6 ? 3.6 : 5;
+    B.carry.forEach((c, i) => {
+      const off = ((i * 7) % 5 - 2) * 0.8;
+      ctx.fillStyle = c; ctx.fillRect(x0 + off, -26 - i * th, 18, th);
+      ctx.fillStyle = 'rgba(239,227,196,.9)'; ctx.fillRect(x0 + 1 + off, -26 - i * th + th * 0.55, 16, 1);
+      ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 0.6; ctx.strokeRect(x0 + off, -26 - i * th, 18, th);
+    });
   }
   function bubble(ctx, B, x, y, s) {
     if (B.say && B.sayT > 0) {
@@ -1059,7 +1077,8 @@ const BookThrow = (() => {
       const walk = (x, y, lvl) => { if (!B.path) this.route(S, B, x, y, lvl); if (this.follow(S, B, dt, B.st === 'collect' ? 75 : 46)) { B.path = null; return true; } return false; };
       const ready = D.floor.filter(f => S.t - f.t0 > 4);
       if (B.st === 'patrol') {
-        if (ready.length && B.lvl === 'f') { B.st = 'shock'; B.k = 0; B.path = null; B.view = 'front'; say(pick(['Um Himmels willen! 😱', 'Meine Bücher!! 😱', 'Wer war DAS?! 😱'])); const sn = BG.U.sound(); if (sn && sn.tone) sn.tone({ freq: 880, slideTo: 1320, dur: 0.25, type: 'triangle', vol: 0.05 }); }
+        if (ready.length && B.lvl === 'f' && B.again) { B.st = 'collect'; B.k = 0; B.path = null; }
+        else if (ready.length && B.lvl === 'f') { B.st = 'shock'; B.k = 0; B.path = null; B.view = 'front'; say(pick(['Um Himmels willen! 😱', 'Meine Bücher!! 😱', 'Wer war DAS?! 😱'])); const sn = BG.U.sound(); if (sn && sn.tone) sn.tone({ freq: 880, slideTo: 1320, dur: 0.25, type: 'triangle', vol: 0.05 }); }
         else if (B.k > B.wait) {
           const open = L.gaps.filter(g => !g.filled);
           if (open.length && Math.random() < 0.75) { B.st = 'fill'; B.gap = pick(open); B.path = null; B.carry = [B.gap.col]; }
@@ -1070,9 +1089,11 @@ const BookThrow = (() => {
       else if (B.st === 'shock') { if (B.k > 1.8) { B.st = 'collect'; B.k = 0; } }
       else if (B.st === 'collect') {
         const f = D.floor.slice().sort((a, b) => Math.hypot(a.sx - B.x, a.sy - B.y) - Math.hypot(b.sx - B.x, b.sy - B.y))[0];
-        if (!f) { B.st = 'return'; B.k = 0; B.path = null; if (B.carry.length) say('So. Und jetzt zurück ins Regal.'); }
+        if (!f) { B.again = false; B.st = 'return'; B.k = 0; B.path = null; if (B.carry.length) say('So. Und jetzt zurück ins Regal.'); }
+        else if (B.items.length >= 10) { B.again = true; B.st = 'return'; B.k = 0; B.path = null; say(pick(['Puh, erst mal diese zehn wegräumen …', 'Mehr kann ich nicht tragen!', 'Einen Moment, ich komme gleich wieder.'])); }
         else { if (!B.tgt || B.tgt !== f) { B.tgt = f; B.path = null; } if (walk(f.sx, f.sy + 2, 'f')) { B.st = 'pick'; B.k = 0; } }
       } else if (B.st === 'pick') {
+        if (B.k > 0.35 && B.tgt && D.floor.indexOf(B.tgt) < 0) B.tgt = null;   // jemand war schneller
         if (B.k > 0.35 && B.tgt) { const i = D.floor.indexOf(B.tgt); if (i >= 0) D.floor.splice(i, 1); B.carry.push(B.tgt.col); B.items.push(B.tgt); B.tgt = null; if (Math.random() < 0.5) say(pick(['Tz, tz, tz …', 'Bücher gehören ins Regal!', 'Also wirklich …', 'Hach je.'])); }
         if (B.k > 0.75) { B.st = 'collect'; B.k = 0; }
       } else if (B.st === 'return') {
@@ -1130,7 +1151,7 @@ const BookThrow = (() => {
       D.dust = Array.from({ length: Math.round(110 * S.q) + 20 }, () => ({ u: rnd(0, 1), v: rnd(0, 1), s: rnd(0.6, 2), p: rnd(0, 6) }));
       D.taken = D.taken || new Set(); D.backTaken = D.backTaken || new Set(); D.filledG = D.filledG || new Set();
       L.gaps.forEach((g, i) => { g.filled = D.filledG.has(i); });
-      D.floor = []; D.fly = []; D.puff = []; D.pass = []; D.passNext = rnd(3, 7); D.refill = 0;
+      D.held = null; D.floor = []; D.fly = []; D.puff = []; D.pass = []; D.passNext = rnd(3, 7); D.refill = 0;
       // auf dem Boden liegende Bücher nach dem Größenwechsel zurück ins Regal
       D.taken.clear(); D.backTaken.clear();
       D.keeper = { x: L.back.x0 + 40, y: L.back.y1 + 14, lvl: 'f', dir: 1, st: 'patrol', k: 0, wait: rnd(3, 6), carry: [], items: [], say: '', sayT: 0, view: 'back', path: null };
@@ -1213,7 +1234,17 @@ const BookThrow = (() => {
       ctx.drawImage(S.cache('vig', w, h, g => paintVignette(g, w, h)), 0, 0, w, h);
       // Hervorhebung unter der Maus
       const hv = D.hover;
-      if (hv && hv.type === 'shelf') { const b = hv.b; ctx.strokeStyle = '#ffe3a0'; ctx.lineWidth = 2; poly(b.poly); ctx.stroke(); tip(ctx, bookFor(b.idx).title, (b.box.x0 + b.box.x1) / 2, b.box.y0 - 8); }
+      if (hv && hv.type === 'shelf') { const b = hv.b; ctx.strokeStyle = '#ffe3a0'; ctx.lineWidth = 2; poly(b.poly); ctx.stroke(); if (!D.held) tip(ctx, bookFor(b.idx).title, (b.box.x0 + b.box.x1) / 2, b.box.y0 - 8); }
+      if (hv && hv.type === 'back') { const b = hv.b; ctx.strokeStyle = '#ffe3a0'; ctx.lineWidth = 2; ctx.strokeRect(b.x - 1, b.y - 1, b.w + 2, b.h + 2); if (!D.held) tip(ctx, bookFor(1000 + hv.i).title, b.x + b.w / 2, b.y - 6); }
+      if (hv && hv.type === 'floor') { const f = hv.f, r = Math.max(14, 26 * L.sc(f.sy)); ctx.strokeStyle = '#ffe3a0'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(f.sx, f.sy - 3, r, r * 0.45, 0, 0, TAU); ctx.stroke(); tip(ctx, '✋ Aufheben', f.sx, f.sy - 14); }
+      if (D.held) {
+        const m = S.mouse, hx = m.inside ? m.x : w / 2, hy = m.inside ? m.y : h / 2;
+        ctx.save(); ctx.translate(hx + 14, hy + 10); ctx.rotate(-0.25 + Math.sin(t * 3) * 0.04);
+        ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(-12, -6, 28, 20);
+        ctx.fillStyle = D.held.col; ctx.fillRect(-14, -9, 28, 20); ctx.fillStyle = 'rgba(239,227,196,.95)'; ctx.fillRect(-14, 7, 28, 3); ctx.fillStyle = 'rgba(214,172,92,.8)'; ctx.fillRect(-14, -3, 28, 2);
+        ctx.restore();
+        tip(ctx, '📚 Aufs Regal klicken = zurückstellen · Boden = ablegen', hx, hy - 12);
+      }
       if (hv && hv.type === 'person' && hv.p.hit) { const hb = hv.p.hit; ctx.strokeStyle = '#ffe3a0'; ctx.lineWidth = 2; ctx.strokeRect(hb.x0, hb.y0, hb.x1 - hb.x0, hb.y1 - hb.y0); tip(ctx, '🤫 Buch stibitzen', (hb.x0 + hb.x1) / 2, hb.y0 - 8); }
       // Buch fliegt aus dem Regal nach vorn
       const A = D.anim;
@@ -1226,11 +1257,36 @@ const BookThrow = (() => {
         if (k >= 1 && !A.opened) { A.opened = true; D.anim = null; A.open(); }
       }
     },
-    cursor(S, x, y) { const hv = hitTest(S, x, y); S.data.hover = hv; return hv ? 'pointer' : ''; },
+    cursor(S, x, y) { const hv = hitTest(S, x, y); S.data.hover = hv; return S.data.held ? 'grabbing' : hv ? (hv.type === 'floor' ? 'grab' : 'pointer') : ''; },
+    // v2.2: aufgehobenes Buch zurück an seinen Platz (oder in eine Lücke)
+    reshelve(S, f) {
+      const D = S.data, L = D.L;
+      if (f.shelf !== undefined) D.taken.delete(f.shelf);
+      else if (f.back !== undefined) D.backTaken.delete(f.back);
+      else { const g = L.gaps.find(g => !g.filled); if (g) { g.filled = true; g.col = f.col; D.filledG.add(L.gaps.indexOf(g)); } }
+      const K = D.keeper; if (K && K.sayT <= 0 && Math.random() < 0.6) { K.say = pick(['Oh, danke schön! 😊', 'Wie aufmerksam!', 'Sehr ordentlich! 📚']); K.sayT = 2.4; }
+      const s = BG.U.sound(); if (s && s.tone) s.tone({ freq: 392, slideTo: 523, dur: 0.12, type: 'triangle', vol: 0.05 });
+    },
     pointer(S, type, p) {
       if (type !== 'down' || !p.bg || LibReader.isOpen() || S.data.anim) return false;
       const D = S.data, hv = hitTest(S, p.x, p.y);
+      if (D.held) {   // Buch in der Hand: Regal → zurückstellen, sonst auf den Boden legen
+        const f = D.held; D.held = null;
+        if ((hv && (hv.type === 'shelf' || hv.type === 'back')) || p.y < D.L.back.y1) this.reshelve(S, f);
+        else { const q = D.L.R.floorAt(p.x, p.y); f.X = clamp(q.X, -D.L.R.Wr + 0.1, D.L.R.Wr - 0.1); f.Z = clamp(q.Z, 1, D.L.R.Z1 - 0.05); f.t0 = S.t; f.rest = true; D.floor.push(f); this.sfx(S, 'land'); }
+        return true;
+      }
       if (!hv) return false;
+      if (hv.type === 'floor') { const i = D.floor.indexOf(hv.f); if (i >= 0) { D.floor.splice(i, 1); D.held = hv.f; const s = BG.U.sound(); if (s && s.tone) s.tone({ freq: 300, dur: 0.06, type: 'triangle', vol: 0.04 }); } return true; }
+      if (hv.type === 'back') {
+        const b = hv.b, i = hv.i; D.backTaken.add(i);
+        D.anim = { k: 0, x: b.x + b.w / 2, y: b.y + b.h / 2, w: b.w, h: b.h, col: b.col,
+          open: () => LibReader.open(Object.assign({ color: b.col }, bookFor(1000 + i)), { onClose: info => {
+            if (info && info.thrown) { const ex = info.exit || { x: S.w / 2, y: S.h / 2, vx: 0, vy: -900, rot: 0, vr: 6 }; D.fly.push(BookThrow.launch(D.L.R, ex, { col: b.col, back: i })); }
+            else D.backTaken.delete(i);
+          } }) };
+        return true;
+      }
       const onClose = from => info => {
         if (info && info.thrown) {
           const ex = info.exit || { x: S.w / 2, y: S.h / 2, vx: 0, vy: -900, rot: 0, vr: 6 };
