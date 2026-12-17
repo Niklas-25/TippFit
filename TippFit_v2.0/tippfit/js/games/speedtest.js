@@ -112,10 +112,22 @@
     let pool = allTexts().filter(isUnlocked);
     const same = first ? pool.filter(t => textTier(t) === textTier(first)) : pool;
     if (same.length >= 2) pool = same;
+    // v2.3: lange Texte bei kurzer Testzeit als Auszug aus ganzen Abschnitten (nie mitten im Satz,
+    // nie mit dem Schluss-Abschnitt beginnend). Geschichten beginnen immer am Anfang.
+    const excerpt = t => {
+      const want = duration * 14 - text.length;
+      if (!t.parts || want <= 0 || t.text.length <= want * 1.3) return { body: t.text, cut: false };
+      const n = t.parts.length;
+      let from = t.story ? 0 : Math.floor(Math.random() * Math.max(1, n - 1));
+      let body = '';
+      for (let i = from; i < n && body.length < want; i++) body += (body ? ' ' : '') + t.parts[i];
+      return { body, cut: body.length < t.text.length };
+    };
     const add = t => {
       if (text) text += ' ';
-      topics.push({ at: text.length, title: t.title, id: t.id, source: t.source || '' });
-      text += capitals ? t.text : t.text.toLowerCase().replace(/[?!:;"]/g, '.').replace(/\.\./g, '.');
+      const ex = excerpt(t);
+      topics.push({ at: text.length, title: t.title + (ex.cut ? ' (Auszug)' : ''), id: t.id, source: t.source || '' });
+      text += capitals ? ex.body : ex.body.toLowerCase().replace(/[?!:;"]/g, '.').replace(/\.\./g, '.');
     };
     if (first) add(first);
     while (text.length < duration * 14) {

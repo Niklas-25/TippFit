@@ -235,3 +235,9 @@ Die Konsole kann nachsprechen: »echo« und danach ein beliebiger Satz. Noch lus
 Sie versucht nie, wegzulaufen, auch wenn man »exit« schreibt. Wer »sudo« davor setzt, um besonders mächtig zu wirken, wird nur freundlich ausgelacht. Und wer »geheim« flüstert, bekommt einen Hinweis auf dieses Buch.
 
 Mehr Geheimnisse habe ich nicht gefunden. Vielleicht findest du ja noch eins.` });
+
+// v2.3: Die langen Texte aus Tempo-Test und Abschrift stehen auch in der Bücherei
+// (sie werden nur verknüpft, nicht doppelt gespeichert).
+if (typeof TEXTS !== 'undefined') {
+  TEXTS.filter(t => t.lib).forEach(t => LIBRARY_BOOKS.push({ cat: t.lib.cat, title: t.title, by: t.lib.by, art: t.lib.art, text: t.parts.join('\n\n') }));
+}

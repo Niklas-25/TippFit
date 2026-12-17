@@ -1,4 +1,4 @@
-# TippFit – 10-Finger-Training für die Schule (Version 2.2)
+# TippFit – 10-Finger-Training für die Schule (Version 2.3)
 
 Ein Tippspiel im Browser. **Starten: Doppelklick auf `index.html`.** Es braucht kein Internet, keine Installation und keine Adminrechte (Chrome, Edge oder Firefox).
 
@@ -109,6 +109,20 @@ Filmmusik wie *Interstellar* (Hans Zimmer) ist urheberrechtlich geschützt und d
   - Extras einzelner Designs: 🌌 Galaxie (Größe, Neigung von „von oben“ bis „von der Seite“, Drehung), Magic Fluid (Maus-Stärke, Zufall, **Größe der Farbwolken**, Lebensdauer der Farbe), Pixel-Weltraum (eigene Pixel-Figuren malen), Tageszeit (Ort, Wetter, Uhrzeit vorspulen).
 - **Tageszeit (live):** Himmel, Sonne, Mond und sogar Kacheln und Menüband folgen dem echten Sonnenstand (ohne Internet, nur über die Uhrzeit). Wer möchte, schaltet **echtes Wetter** dazu: Dann wird nur der ungefähre Ort (Koordinaten, gerundet) an open-meteo.com geschickt.
 - Bei „Animationen aus“ steht jeder Hintergrund still.
+
+## Neu in Version 2.3
+
+- **📜 40 neue lange Texte** für den ⏱️ Tempo-Test und die Abschrift vom Blatt (jetzt 75 lange Texte). Themen: Biografien (Ada Lovelace, Marie Curie, Grace Hopper, Leonardo, Brüder Grimm), Sprache und Schrift, Kunst und Musik, Sport und Körper, Rätsel und Krimis, Essen und Alltag, Sagen und Fabeln, Reisen und Entdeckungen, Technik und Geschichte.
+  - Alle Texte sind selbst geschrieben und frei von Urheberrechten Dritter.
+  - Die Texte sind nach Schwierigkeit sortiert und werden nach und nach freigeschaltet: 🟢 14, 🟡 33, 🟠 20, 🔴 8.
+  - Kurze Tempo-Tests nehmen einen **Auszug**. Der beginnt immer an einem Absatzanfang, und es kommen ganze Absätze (Hinweis „(Auszug)“ beim Titel). Geschichten beginnen immer am Anfang.
+- **📚 Bücherei:** Die neuen Texte stehen auch als Bücher in den Regalen (jetzt 63 Bücher). Es gibt neue Regale mit eigener Farbe und neue Titelbilder (Note, Schlüssel, Münze, Tasse, Uhr, Kompass).
+- **🏁 Tipp-Rennen:** **503 Renntexte** statt 115. Unter dem Text steht jetzt seine Kategorie, z. B. „EDV · Sicherheit & Datenschutz“.
+  - 💻 EDV (245): Computer, Hardware & Netze · Software, Internet & KI · Sicherheit & Datenschutz · Tippen & Arbeitsplatz.
+  - 🌍 Grundwissen (217): Natur · Welt · Geschichte · Körper.
+  - 🎵 Kultur (22) und ⚽ Sport (19).
+  - Die Strecken werden mit jedem Level länger, jetzt bis etwa 420 Zeichen (vorher 225). Die langen Texte kommen also erst in hohen Levels.
+- **🔤 Wortliste:** **5.160 Wörter** statt 726, vor allem Wörter aus dem Alltag. Davon profitieren Wort-Sprint, Blitz-Wörter, Ballon-Spiel, Schwächen-Training und alle anderen Spiele mit Wörtern.
 
 ## Neu in Version 2.2
 

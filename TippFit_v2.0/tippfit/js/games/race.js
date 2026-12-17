@@ -63,10 +63,10 @@
   }
 
   // Strecke: v17 – ein in sich abgeschlossener Kurztext je Rennen (js/racetexts.js).
-  // Level 1 kurze Texte (ca. 80–120 Zeichen), mit jedem Level etwas länger (ab Level 16 die langen Texte).
+  // Level 1 kurze Texte (ca. 80–120 Zeichen), mit jedem Level etwas länger. v2.3: bis Level 35 (ca. 420 Zeichen).
   // Schon gefahrene Texte kommen erst wieder, wenn alle passenden einmal dran waren.
   function makeTrack(level) {
-    const target = Math.min(225, 80 + 10 * (level - 1));
+    const target = Math.min(420, 80 + 10 * (level - 1));
     let pool = RACE_TEXTS.filter(r => Math.abs(r[2].length - target) <= 45);
     if (pool.length < 8) pool = RACE_TEXTS.slice().sort((x, y) => Math.abs(x[2].length - target) - Math.abs(y[2].length - target)).slice(0, 12);
     let seen = Store.get('raceSeen', []);
@@ -74,7 +74,7 @@
     if (!fresh.length) { seen = seen.filter(t => !pool.some(r => r[1] === t)); fresh = pool; }
     const pick = fresh[Math.floor(Math.random() * fresh.length)];
     seen.push(pick[1]);
-    Store.set('raceSeen', seen.slice(-120));
+    Store.set('raceSeen', seen.slice(-400));
     s.topic = pick;
     let text = pick[2];
     if (!cfg.capitals) text = text.toLowerCase().replace(/[?!:;"]/g, '.');
@@ -125,7 +125,7 @@
 
   function showTopic() {
     const el = $('race-topic');
-    if (el && s.topic) el.innerHTML = `<span>${s.topic[0]}</span> <b>${escapeHTML(s.topic[1])}</b> <small>${s.topic[0] === '💻' ? 'EDV-Wissen' : 'Allgemeinwissen'}</small>`;
+    if (el && s.topic) el.innerHTML = `<span>${s.topic[0]}</span> <b>${escapeHTML(s.topic[1])}</b> <small>${escapeHTML(typeof raceCatLabel === 'function' ? raceCatLabel(s.topic) : (s.topic[0] === '💻' ? 'EDV-Wissen' : 'Allgemeinwissen'))}</small>`;
   }
 
   function renderText() {
