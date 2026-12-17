@@ -33,7 +33,7 @@ const NavBar = (() => {
     root.dataset.cards = c.cards;
     const k = c.size / 100;
     root.style.setProperty('--nav-k', k.toFixed(3));
-    root.style.setProperty('--nav-z', (0.85 + 0.5 * k).toFixed(3));
+    root.style.setProperty('--nav-z', (0.75 + 0.85 * k).toFixed(3));
     // unten: Leiste hinter den Inhalt stellen (auch für die Tab-Reihenfolge)
     const tb = document.querySelector('.topbar'), main = $('app');
     if (tb && main) {
@@ -155,7 +155,7 @@ const FitText = (() => {
     if (el.scrollWidth <= el.clientWidth + 1) { if (el.dataset.fitTitle) { el.removeAttribute('title'); delete el.dataset.fitTitle; } return; }
     const base = parseFloat(getComputedStyle(el).fontSize) || 16;
     let fs = base;
-    while (el.scrollWidth > el.clientWidth + 1 && fs > base * 0.78) { fs -= base * 0.04; el.style.fontSize = fs.toFixed(1) + 'px'; }
+    while (el.scrollWidth > el.clientWidth + 1 && fs > base * 0.9) { fs -= base * 0.04; el.style.fontSize = fs.toFixed(1) + 'px'; }
     if (el.scrollWidth > el.clientWidth + 1) {
       el.classList.add('fit-cut');
       if (!el.title || el.dataset.fitTitle) { el.title = el.textContent.trim(); el.dataset.fitTitle = '1'; }
@@ -236,37 +236,83 @@ const ProfileUX = (() => {
     box.dataset.pcDone = box.innerHTML.length + '';
   }
 
+  // Profil-Kopf wie die Begrüßung auf der Startseite: „ASDF JKLÖ“ als Schriftzug im Hintergrund.
+  // Dazu kleine Fenster (Profilbild, Bestwert …), frei verschiebbar und in der Größe veränderbar –
+  // nur innerhalb des Kopfes, mit leichtem Einrasten, immer hinter dem Text.
+  const WDEF = { avatar: { x: 64, y: 12, w: 13, h: 40 }, best: { x: 79, y: 12, w: 18, h: 24 }, streak: { x: 79, y: 40, w: 18, h: 24 },
+    time: { x: 60, y: 62, w: 18, h: 26 }, ach: { x: 79, y: 68, w: 18, h: 24 } };
+  const SNAP = 2, clampN = (v, a, b) => Math.max(a, Math.min(b, v)), snap = v => Math.round(v / SNAP) * SNAP;
+  const wState = () => Object.assign({}, Store.get('profile_widgets', {}) || {});
+  function wPos(id) { const st = wState()[id], d = WDEF[id]; return st && isFinite(st.x) ? st : Object.assign({}, d); }
+  function wSave(id, p) { const st = wState(); st[id] = p; Store.set('profile_widgets', st); }
+  function place(el, p) { el.style.left = p.x + '%'; el.style.top = p.y + '%'; el.style.width = p.w + '%'; el.style.height = p.h + '%'; }
+  function fit(p) { p.w = clampN(p.w, 8, 60); p.h = clampN(p.h, 14, 90); p.x = clampN(p.x, 0, 100 - p.w); p.y = clampN(p.y, 0, 100 - p.h); return p; }
+
+  function widgetHTML(id, s, n) {
+    if (id === 'avatar') return `<span class="pw-av">${escapeHTML($('prof-avatar-big') ? $('prof-avatar-big').textContent : '🙂')}</span>`;
+    const F = { best: ['⚡', s && s.best && s.best.apm ? n(s.best.apm) : '–', 'Anschläge/Min'], streak: ['🔥', n(s ? s.bestStreak || 0 : 0), 'Tage Serie'],
+      time: ['⏳', s ? Stats.dur(s.seconds || 0) : '–', 'Übungszeit'], ach: ['🏅', s ? `${n(s.ach || 0)}/${n(s.achTotal || 0)}` : '–', 'Erfolge'] }[id];
+    return `<span class="pw-i" aria-hidden="true">${F[0]}</span><b>${F[1]}</b><small>${F[2]}</small>`;
+  }
+  const NAMES = { avatar: 'Profilbild', best: 'Bestwert', streak: 'Serie', time: 'Übungszeit', ach: 'Erfolge' };
+
+  function drag(el, id, hero, mode, e) {
+    e.preventDefault(); e.stopPropagation();
+    const r = hero.getBoundingClientRect(), p0 = wPos(id), sx = e.clientX, sy = e.clientY;
+    el.setPointerCapture(e.pointerId); el.classList.add('pw-drag'); document.body.classList.add('pw-dragging');
+    const mv = ev => {
+      const dx = (ev.clientX - sx) / r.width * 100, dy = (ev.clientY - sy) / r.height * 100;
+      const p = Object.assign({}, p0);
+      if (mode === 'move') { p.x = snap(p0.x + dx); p.y = snap(p0.y + dy); } else { p.w = snap(p0.w + dx); p.h = snap(p0.h + dy); }
+      place(el, fit(p)); el._p = p;
+    };
+    const up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); el.classList.remove('pw-drag'); document.body.classList.remove('pw-dragging'); if (el._p) wSave(id, el._p); };
+    el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  }
+
   function showcase() {
     const hero = document.querySelector('#screen-profile .profile-hero'); if (!hero) return;
-    let wrap = $('prof-show');
-    if (!wrap) {
-      wrap = document.createElement('div'); wrap.id = 'prof-show'; wrap.className = 'prof-show';
-      wrap.innerHTML = `<div class="ps-box" id="ps-box" aria-live="polite"></div>
-        <div class="ps-tog" role="group" aria-label="Was soll im Kasten stehen?">${BOX.map(([k, l]) => `<button type="button" data-ps="${k}" aria-pressed="false">${l}</button>`).join('')}</div>`;
-      hero.appendChild(wrap);
-      wrap.querySelector('.ps-tog').addEventListener('click', e => {
+    const old = $('prof-show'); if (old) old.remove();
+    hero.classList.add('ph');
+    if (!hero.querySelector('.ph-deco')) hero.insertAdjacentHTML('afterbegin', '<div class="ph-deco" aria-hidden="true">ASDF JKLÖ</div><div class="ph-layer" id="ph-layer"></div>');
+    let tools = $('prof-tools');
+    if (!tools) {
+      tools = document.createElement('div'); tools.id = 'prof-tools'; tools.className = 'prof-tools';
+      tools.innerHTML = `<span class="pt-l" id="pt-l">Im Kopf zeigen:</span><div class="pt-btns" role="group" aria-labelledby="pt-l">${BOX.map(([k, l]) => `<button type="button" data-ps="${k}" aria-pressed="false">${l}</button>`).join('')}</div>
+        <button type="button" class="pt-reset" id="pt-reset" title="Fenster wieder an ihren Standardplatz">↺ Anordnung</button>
+        <small class="pt-hint">Fenster ziehen zum Verschieben, Ecke ◢ für die Größe. Ohne Maus: Fenster anwählen, Pfeiltasten verschieben, Umschalt + Pfeiltasten ändern die Größe.</small>`;
+      hero.after(tools);
+      tools.addEventListener('click', e => {
+        if (e.target.closest('#pt-reset')) { Store.set('profile_widgets', {}); showcase(); return; }
         const b = e.target.closest('[data-ps]'); if (!b) return;
         let v = boxState(); v = v.includes(b.dataset.ps) ? v.filter(k => k !== b.dataset.ps) : v.concat(b.dataset.ps);
         Store.set('profile_box', v); showcase();
       });
     }
     const on = boxState();
-    wrap.querySelectorAll('[data-ps]').forEach(b => b.setAttribute('aria-pressed', on.includes(b.dataset.ps) ? 'true' : 'false'));
+    tools.querySelectorAll('[data-ps]').forEach(b => b.setAttribute('aria-pressed', on.includes(b.dataset.ps) ? 'true' : 'false'));
+    hero.classList.toggle('ph-keys', on.includes('keys'));
+    hero.classList.toggle('ph-pattern', on.includes('pattern'));
     let s = null; try { s = typeof Stats !== 'undefined' ? Stats.compute() : null; } catch (e) { s = null; }
     const n = v => (typeof Stats !== 'undefined' ? Stats.n(v) : String(v));
-    const parts = [];
-    if (on.includes('avatar')) parts.push(`<span class="ps-av">${escapeHTML($('prof-avatar-big') ? $('prof-avatar-big').textContent : '🙂')}</span>`);
-    if (on.includes('keys')) parts.push(`<span class="ps-keys">ASDF&nbsp;JKLÖ</span>`);
-    const facts = [];
-    if (s && on.includes('best')) facts.push(['⚡', s.best && s.best.apm ? n(s.best.apm) : '–', 'Anschläge/Min (Bestwert)']);
-    if (s && on.includes('streak')) facts.push(['🔥', n(s.bestStreak || 0), (s.bestStreak === 1 ? 'Tag' : 'Tage') + ' längste Serie']);
-    if (s && on.includes('time')) facts.push(['⏳', Stats.dur(s.seconds || 0), 'Übungszeit']);
-    if (s && on.includes('ach')) facts.push(['🏅', `${n(s.ach || 0)} / ${n(s.achTotal || 0)}`, 'Erfolge']);
-    if (facts.length) parts.push(`<div class="ps-facts">${facts.map(([i, v, l]) => `<div><span aria-hidden="true">${i}</span><b>${v}</b><small>${l}</small></div>`).join('')}</div>`);
-    const box = $('ps-box');
-    box.classList.toggle('ps-pattern', on.includes('pattern'));
-    box.classList.toggle('ps-empty', !parts.length);
-    box.innerHTML = parts.join('') || (on.includes('pattern') ? '' : '<small>leer – unten etwas auswählen</small>');
+    const layer = $('ph-layer'); layer.innerHTML = '';
+    for (const id of Object.keys(WDEF)) {
+      if (!on.includes(id)) continue;
+      const el = document.createElement('div');
+      el.className = 'pw pw-' + id; el.tabIndex = 0; el.setAttribute('role', 'group');
+      el.setAttribute('aria-label', `${NAMES[id]} – Fenster. Pfeiltasten verschieben, Umschalt und Pfeiltasten ändern die Größe.`);
+      el.innerHTML = `<div class="pw-c">${widgetHTML(id, s, n)}</div><span class="pw-rs" aria-hidden="true">◢</span>`;
+      place(el, fit(wPos(id)));
+      el.addEventListener('pointerdown', e => { if (e.button) return; drag(el, id, hero, e.target.closest('.pw-rs') ? 'size' : 'move', e); });
+      el.addEventListener('keydown', e => {
+        const k = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!k) return;
+        e.preventDefault(); e.stopPropagation();
+        const p = wPos(id);
+        if (e.shiftKey) { p.w += k[0] * SNAP; p.h += k[1] * SNAP; } else { p.x += k[0] * SNAP; p.y += k[1] * SNAP; }
+        place(el, fit(p)); wSave(id, p);
+      });
+      layer.appendChild(el);
+    }
   }
 
   function render() { collapsibles(); statSections(); showcase(); }
@@ -277,4 +323,50 @@ const ProfileUX = (() => {
     if (ps) new MutationObserver(() => statSections()).observe(ps, { childList: true });
   }
   return { init, render };
+})();
+
+// ---------------------------------------------------------------------
+// 3D-Karten: leichte Neigung zur Maus und Glanz (nur bei Kartenstil „3D“
+// und eingeschalteten Animationen).
+// ---------------------------------------------------------------------
+const Tilt = (() => {
+  const SEL = '.panel, .menu-card, .qs, .shop-card, .ach-card, .mode-card, .lay-card, .hero-main, .profile-hero, .shop-hero';
+  const BIG = '.hero-main, .profile-hero, .shop-hero, .panel';
+  let cur = null;
+  const active = () => document.documentElement.dataset.cards === '3d' && document.documentElement.dataset.motion !== 'off';
+  function reset(el) { if (!el) return; el.classList.remove('tilt-on'); ['--rx', '--ry', '--mx', '--my'].forEach(v => el.style.removeProperty(v)); }
+  function init() {
+    if (!matchMedia('(pointer: fine)').matches) return;
+    document.addEventListener('pointermove', e => {
+      let el = active() && e.target.closest ? e.target.closest(SEL) : null;
+      if (el && el.parentElement && el.parentElement.closest('.menu-card, .shop-card, .qs')) el = el.parentElement.closest('.menu-card, .shop-card, .qs');
+      if (el !== cur) { reset(cur); cur = el; }
+      if (!el) return;
+      const r = el.getBoundingClientRect(), u = (e.clientX - r.left) / r.width, v = (e.clientY - r.top) / r.height;
+      const max = el.matches(BIG) ? 1.6 : 7;
+      el.classList.add('tilt-on');
+      el.style.setProperty('--ry', ((u - 0.5) * 2 * max).toFixed(2) + 'deg');
+      el.style.setProperty('--rx', ((0.5 - v) * 2 * max).toFixed(2) + 'deg');
+      el.style.setProperty('--mx', (u * 100).toFixed(1) + '%');
+      el.style.setProperty('--my', (v * 100).toFixed(1) + '%');
+    }, { passive: true });
+    document.addEventListener('pointerleave', () => { reset(cur); cur = null; });
+  }
+  return { init };
+})();
+
+// Feld „Spiel“ in der Menüleiste: führt zurück ins Spielmenü des aktuellen Spiels
+const GameNav = (() => {
+  const PLAY = ['balloon', 'reaction', 'rhythm', 'race', 'speed', 'words', 'orbit', 'lesson'];
+  function init() {
+    const b = document.getElementById('nav-game'); if (!b) return;
+    b.addEventListener('click', () => {
+      const scr = App.current(), g = b.dataset.game;
+      if (PLAY.includes(scr) || scr === 'setup' || scr === 'lesson-select' || scr === 'weak') return;   // man ist schon dort
+      if (g === 'lessons') App.show('lesson-select');
+      else if (g === 'weak') App.show('weak');
+      else if (g && Games.get(g)) Games.open(g);
+    });
+  }
+  return { init };
 })();

@@ -30,6 +30,15 @@
   - Kein blauer Rahmen mehr beim Antippen (die Tastatur-Markierung bleibt für Tastatur-Nutzer erhalten).
   - Auf Touch-Geräten erscheint ein gelber Hinweis, bis eine echte Taste gedrückt wird. Bildschirm-Tastaturen werden nicht empfohlen. Der Hinweis lässt sich schließen und kommt nach dem Neuladen wieder.
 
+- **Nachbesserungen in 2.2:**
+  - Menüleiste oben mit „bleibt sichtbar“ bleibt beim Scrollen wirklich oben (auch bei Gold, Silber, Bronze nicht mehr von Inhalten verdeckt). Der Größenregler wirkt oben und unten deutlicher, auch auf die Höhe.
+  - Spielkarten heben sich beim Darüberfahren wieder als Ganzes an.
+  - Neues Feld in der Menüleiste: Im Spielmenü und im Spiel steht dort der Name des Spiels (statt „Start“ zu markieren). Ein Klick führt aus Ergebnissen zurück ins Spielmenü.
+  - Kartenstil „3D“ neu: echte Tiefe mit Lichtkante, Seitenkante und weichem Schatten. Mit Animationen neigt sich die Karte zur Maus und glänzt. Die Kartenstile gelten jetzt auch für Begrüßung, Profil-Kopf und Shop-Kopf.
+  - Profil-Kopf wie die Begrüßung: „ASDF JKLÖ“ als Schriftzug. Profilbild, Bestwert, Serie, Übungszeit und Erfolge erscheinen als kleine Fenster, die man innerhalb des Kopfes verschieben und in der Größe ändern kann (mit leichtem Einrasten, immer hinter dem Text, auch per Pfeiltasten). Die Auswahlknöpfe stehen in einer schmalen Leiste darunter, „↺ Anordnung“ setzt alles zurück.
+  - Tagesziel, Konto mitnehmen und Lernstand sind gleich hoch. Der Tagesstand und der Kalender-Knopf stehen nur noch auf der Startseite.
+  - Lange Texte werden nur noch wenig verkleinert und früher mit „…“ gekürzt.
+
 ## Neu in Version 2.1
 
 - **🪐 Sonnensystem:**

@@ -372,7 +372,7 @@
     Garage.init();
     Nav.init();
     Layout.init();
-    NavBar.init(); KbdHint.init(); FitText.init(); ProfileUX.init();
+    NavBar.init(); KbdHint.init(); FitText.init(); ProfileUX.init(); Tilt.init(); GameNav.init();
     renderHome();
     // v17: Einführung beim ersten Öffnen; Vorschau-Links ohne Code-Änderung:
     // index.html#willkommen (Einführung), #finale (Finale mit eigenen Werten), #finale-demo (Finale mit Beispielwerten)

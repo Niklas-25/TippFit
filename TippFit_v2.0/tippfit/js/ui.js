@@ -28,10 +28,26 @@ const Info = (() => {
 
 const Nav = (() => {
   // Welcher Reiter gehört zu welchem Bildschirm?
-  const TAB = { home: 'home', 'lesson-select': 'home', setup: 'home', lesson: 'home', weak: 'home', results: 'home',
-    balloon: 'home', reaction: 'home', rhythm: 'home', race: 'home', speed: 'home', words: 'home', orbit: 'home',
+  // v2.2: Spiele, Lektionen und Spielmenü haben ein eigenes Feld mit dem Namen des Spiels
+  const TAB = { home: 'home', 'lesson-select': 'game', setup: 'game', lesson: 'game', weak: 'game', results: 'game',
+    balloon: 'game', reaction: 'game', rhythm: 'game', race: 'game', speed: 'game', words: 'game', orbit: 'game',
     progress: 'progress', achievements: 'achievements', shop: 'shop', garage: 'shop', settings: 'settings', profile: 'profile' };
+  let lastGame = null;
+  function gameTab(screen) {
+    const b = document.getElementById('nav-game'); if (!b) return;
+    let id = null, icon = '🎮', title = '';
+    if (screen === 'setup' && typeof Games !== 'undefined') id = Games.currentId();
+    else if (['balloon', 'reaction', 'rhythm', 'race', 'speed', 'words', 'orbit'].includes(screen)) id = screen;
+    else if (screen === 'results') id = lastGame;
+    if (id && typeof Games !== 'undefined' && Games.get(id)) { const g = Games.get(id); icon = g.icon; title = g.title; lastGame = id; }
+    else if (screen === 'lesson-select' || screen === 'lesson' || (screen === 'results' && lastGame === 'lessons')) { icon = '📘'; title = 'Lektionen'; lastGame = 'lessons'; }
+    else if (screen === 'weak' || (screen === 'results' && lastGame === 'weak')) { icon = '🎯'; title = 'Schwächentraining'; lastGame = 'weak'; }
+    const show = TAB[screen] === 'game' && !!title;
+    b.hidden = !show;
+    if (show) { b.querySelector('.ni').textContent = icon; b.querySelector('.lbl').textContent = title; b.dataset.game = lastGame || ''; b.title = title + ' – zum Spielmenü'; }
+  }
   function mark(screen) {
+    gameTab(screen);
     const t = TAB[screen] || '';
     document.querySelectorAll('.topbar [data-tab]').forEach(b => {
       const on = b.dataset.tab === t;
