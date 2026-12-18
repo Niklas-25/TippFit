@@ -1,24 +1,22 @@
 // =====================================================================
-// TAKT-ERKENNUNG QUASAR (v2.6) – für eigene Lieder
-// Baut auf der Schlag-Erkennung von Nova (js/beat2.js) auf und zerlegt die
-// Musik zusätzlich in einzelne Spuren („Ströme“), in denen jeder Anschlag
-// gesucht wird:
-//   🥁 Bassdrum (kick) · Snare/Klatschen (snare) · Hi-Hat/Becken (hat)
-//   🎸 Bass (bass) · 🎹 Akkorde/Klavier/Synthie (keys) · 🎤 Gesang/Melodie (voc)
+// TAKT-ERKENNUNG QUASAR 5.3 (v2.7) – für eigene Lieder
+// Ziel: Jeder Stein liegt auf einem echten, hörbaren Anschlag („kein Ton = kein Stein“),
+// und die Steine folgen dem Lied statt einem gleichmäßigen Raster.
 //
-// 🌀 Quasar 5.1 (ohne KI): trennt Schlagzeug und Töne mit „HPSS“ – Schlagzeug ist
-//    im Spektrogramm senkrecht (alle Frequenzen kurz), Töne waagerecht (eine
-//    Frequenz lange). Ein Median-Filter quer und längs trennt beides; dann
-//    teilen Frequenzbereiche in die einzelnen Spuren auf. Gesang und Melodie
-//    sind ohne KI nicht sicher von Klavier/Synthie zu trennen: „voc“ ist hier
-//    die hohe Melodie, „keys“ die mittlere Lage.
-// 🤖 Quasar 5.2 KI: Ein künstliches neuronales Netz (Spleeter, Deezer, MIT-Lizenz)
-//    trennt Gesang, Schlagzeug, Bass und den Rest – siehe js/quasar-ki.js. Die
-//    Rechnung läuft komplett auf dem eigenen Gerät, ohne Internet.
-//
-// Beide Versionen liefern dieselbe Form: analysis.streams = { kick: [...], … },
-// jeder Anschlag { t: Zeit, s: Stärke in seiner Umgebung, a: echte Lautstärke
-// im Verhältnis zum ganzen Lied, z: Tonhöhe (log2 Hz), d: Dauer (s) }.
+// 1. Anschläge (SuperFlux): Spektrogramm in 24 Bändern je Oktave (log), Zuwachs gegenüber dem
+//    Maximum der Nachbarbänder zwei Bilder vorher (übersieht Vibrato und Gleiten), Spitzen über
+//    dem gleitenden Mittel. Jeder Kandidat bekommt Merkmale (Stärke gegenüber der Umgebung,
+//    Frequenzbereiche, Lautstärke, Anstieg) und daraus eine Verlässlichkeit p (0…1).
+//    Die Gewichte dafür wurden an 23 Liedern gegen eine unabhängige Anschlag-Erkennung
+//    (madmom) bestimmt und mit „ein Lied auslassen“ geprüft; es ist ein einfaches lineares
+//    Modell (keine KI, keine Downloads).
+// 2. Spuren: Schlagzeug und Töne werden mit „HPSS“ getrennt (Median quer/längs im Spektrogramm),
+//    Frequenzbereiche teilen in Bassdrum, Snare, Hi-Hat, Bass, Akkorde, Melodie. Daraus bekommt
+//    jeder Anschlag sein Instrument und seine Tonhöhe.
+// 3. Raster: Die Schläge kommen von Nova (js/beat2.js). Bei gleichbleibendem Tempo wird zusätzlich
+//    ein durchgehendes Raster an alle sicheren Anschläge angepasst – das bessere gewinnt
+//    (verhindert, dass das Raster mitten im Lied auf die Zwischenschläge kippt).
+// 4. Verlauf: Lautstärke und Bass je 0,1 s – für ruhige Stellen, Aufbau und Drop.
 // =====================================================================
 
 const QUASAR_SRC = function () {
@@ -89,10 +87,92 @@ const QUASAR_SRC = function () {
   }
   const prep = sr => { const down = sr >= 32000 ? 2 : 1; return { down, sr2: sr / down, N: 1024 }; };
 
+  // ---------- 1. Anschläge (SuperFlux) mit Verlässlichkeit ----------
+  // Gewichte des linearen Modells (Merkmale → Wahrscheinlichkeit „echter Anschlag“), siehe Kopf
+  const MODEL = /*MODEL*/{"w":[0.17419,0.36093,-0.03851,0.3839,-0.65119,0.2079,0.265,1.17334,-0.0735,-0.00495,0.25788,1.41513,-0.08847,-0.08331,0.13812,0.10181,0.70258,1.46314],"mu":[0.71558,0.75524,1.18427,0.80251,0.40819,0.45994,0.07716,0.05471,0.72705,0.83812,0.08017,2.81089,1.57075,1.11602,0.64757,0.69217,0.71139],"sd":[1.02893,0.69892,1.18916,0.1449,0.25738,0.2088,0.07835,0.08815,0.25455,0.21898,0.15067,0.8405,8.6887,3.32233,1.0184,1.33313,0.38893]}/*END*/;
+  function onsetsOf(y, sr2) {
+    const N = 1024, hop = sr2 / FPS, nF = Math.max(8, Math.floor((y.length - N) / hop) + 1), T = fftTables(N);
+    // Dreieck-Filterbank, 24 Bänder je Oktave von 30 Hz bis 11 kHz
+    const cents = []; for (let f = 30; f <= 11000; f *= Math.pow(2, 1 / 24)) cents.push(f);
+    const bin = f => f / sr2 * N, fb = [];
+    for (let b = 1; b + 1 < cents.length; b++) {
+      const lo = bin(cents[b - 1]), c = bin(cents[b]), hi = bin(cents[b + 1]), w = [];
+      for (let k = Math.max(1, Math.floor(lo)); k <= Math.min(N / 2 - 1, Math.ceil(hi)); k++) { const v = k < c ? (k - lo) / Math.max(1e-9, c - lo) : (hi - k) / Math.max(1e-9, hi - c); if (v > 0) w.push([k, v]); }
+      if (!w.length) w.push([Math.round(c), 1]);
+      fb.push({ w, f: cents[b] });
+    }
+    const B = fb.length, S = new Float32Array(nF * B);
+    const win = new Float32Array(N); for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N);
+    const re = new Float32Array(N), im = new Float32Array(N), mag = new Float32Array(N / 2);
+    for (let t = 0; t < nF; t++) {
+      const st = Math.round(t * hop);
+      for (let i = 0; i < N; i++) { re[i] = (y[st + i] || 0) * win[i]; im[i] = 0; }
+      fft(re, im, T);
+      for (let k = 1; k < N / 2; k++) mag[k] = Math.hypot(re[k], im[k]);
+      for (let b = 0; b < B; b++) { let m = 0, ws = 0; for (const [k, v] of fb[b].w) { m += mag[k] * v; ws += v; } S[t * B + b] = Math.log10(1 + m / ws); }
+    }
+    // Fluss (Zuwachs gegenüber dem Maximum der Nachbarbänder 2 Bilder vorher), getrennt nach Bereichen
+    const G = 4, gf = new Float32Array(nF * G), en = new Float32Array(nF), odf = new Float32Array(nF), lag = 2;
+    const grp = fb.map(x => x.f < 150 ? 0 : x.f < 2000 ? 1 : x.f < 5000 ? 2 : 3);
+    const zf = new Float32Array(nF);   // Tonhöhe des Zuwachses (log2 Hz, gewichtet)
+    for (let t = 0; t < nF; t++) { let e = 0; for (let b = 0; b < B; b++) e += S[t * B + b]; en[t] = e / B; }
+    for (let t = lag; t < nF; t++) {
+      let s = 0, zs = 0, zw = 0;
+      for (let b = 0; b < B; b++) {
+        let mx = S[(t - lag) * B + b]; if (b > 0) mx = Math.max(mx, S[(t - lag) * B + b - 1]); if (b + 1 < B) mx = Math.max(mx, S[(t - lag) * B + b + 1]);
+        const d = S[t * B + b] - mx;
+        if (d > 0) { s += d; gf[t * G + grp[b]] += d; if (fb[b].f >= 60 && fb[b].f <= 4000) { zs += d * Math.log2(fb[b].f); zw += d; } }
+      }
+      odf[t] = s; zf[t] = zw > 0 ? zs / zw : 0;
+    }
+    // Spitzen über dem gleitenden Mittel
+    const raw = []; let last = -99;
+    for (let t = 1; t < nF - 1; t++) {
+      const v = odf[t]; let ok = true;
+      for (let k = Math.max(0, t - 3); k <= Math.min(nF - 1, t + 3); k++) if (odf[k] > v) { ok = false; break; }
+      if (!ok) continue;
+      let m = 0, c = 0; for (let k = Math.max(0, t - 10); k <= Math.min(nF - 1, t + 7); k++) { m += odf[k]; c++; } m /= c;
+      if (v < m + 0.3 || t - last < 3) continue;
+      last = t; raw.push({ f: t, s: v, m });
+    }
+    // Merkmale
+    const pctA = (a, q) => { const b = Float32Array.from(a).sort(); return b[Math.min(b.length - 1, Math.floor(b.length * q))] || 1e-6; };
+    const loc = [], locE = []; for (let t = 0; t < nF; t += 50) { const a = Math.max(0, t - 300), b = Math.min(nF, t + 300); loc.push(pctA(odf.subarray(a, b), 0.9)); locE.push(pctA(en.subarray(a, b), 0.9)); }
+    const g95 = pctA(odf, 0.95), e95 = pctA(en, 0.95);
+    const prob = x => {
+      if (!MODEL) return Math.min(1, Math.max(0, x[0]));
+      const z = [...x, x[0] * x[0], x[0] * x[1], x[3] * x[0], x[9] * x[0], Math.sqrt(Math.min(3, Math.max(0, x[0])))];
+      let s = MODEL.w[z.length]; for (let j = 0; j < z.length; j++) s += MODEL.w[j] * (z[j] - MODEL.mu[j]) / MODEL.sd[j];
+      return 1 / (1 + Math.exp(-s));
+    };
+    const out = [];
+    for (const o of raw) {
+      const f = o.f, li = Math.min(loc.length - 1, Math.round(f / 50)), l = loc[li];
+      let pre = 1e9; for (let k = Math.max(0, f - 8); k < f; k++) pre = Math.min(pre, odf[k]);
+      const gs = []; let gsum = 0; for (let g = 0; g < G; g++) { const v = gf[f * G + g] + (gf[(f + 1) * G + g] || 0); gs.push(v); gsum += v; }
+      const eRise = (en[Math.min(nF - 1, f + 2)] - Math.min(en[Math.max(0, f - 3)], en[Math.max(0, f - 2)])) / (e95 || 1);
+      const x = [(o.s - o.m) / l, o.s / g95, o.s / l, (o.s - pre) / (o.s + 1e-9), ...gs.map(v => v / (gsum + 1e-9)), en[f] / e95, en[f] / (locE[li] || 1), eRise, Math.log(1 + o.s)];
+      const p = prob(x);
+      if (p < 0.3) continue;
+      out.push({ t: Math.round((f * hop + N / 2) / sr2 * 1000) / 1000, p: Math.round(p * 1000) / 1000, x: Math.round(x[0] * 1000) / 1000, a: Math.round(Math.min(2, en[f] / e95) * 1000) / 1000,
+        lo: Math.round(x[4] * 100) / 100, mi: Math.round(x[5] * 100) / 100, hi: Math.round((x[6] + x[7]) * 100) / 100, z: Math.round((zf[f] || zf[f + 1] || 7) * 1000) / 1000 });
+    }
+    // Verlauf je 0,1 s: Lautstärke (log-Spektrum) und Bass-Anteil, für ruhige Stellen, Aufbau und Drop
+    const env = { fps: 10, e: [], lo: [], fl: [], ch: [] };
+    // Tonklassen (C, C#, … H) aus 80–2000 Hz – für Akkord-Wechsel (Takt-Anfang)
+    const pc = fb.map(x => x.f >= 80 && x.f <= 2000 ? ((Math.round(12 * Math.log2(x.f / 440)) + 69) % 12 + 12) % 12 : -1);
+    for (let t = 0; t + 10 <= nF; t += 10) {
+      let e = 0, lo = 0, fl = 0; const ch = new Array(12).fill(0);
+      for (let k = t; k < t + 10; k++) { e += en[k]; fl += odf[k]; for (let b = 0; b < B; b++) { const v = S[k * B + b]; if (fb[b].f < 150) lo += v; if (pc[b] >= 0) ch[pc[b]] += Math.pow(10, v) - 1; } }
+      env.e.push(Math.round(e / 10 / e95 * 1000) / 1000); env.lo.push(Math.round(lo / 10 * 100) / 100); env.fl.push(Math.round(fl / 10 / g95 * 1000) / 1000);
+      const mx = Math.max(...ch) || 1; env.ch.push(ch.map(v => Math.round(v / mx * 100) / 100));
+    }
+    return { onsets: out, env };
+  }
+
   // ---------- Hauptfunktion ----------
-  // x: Mono-Signal, sr: Abtastrate, ki: null oder { fps, t0, T, nb, data: Uint8Array(4·T·nb) }
-  //   (Masken der KI je Band und Bild, Reihenfolge Gesang, Schlagzeug, Bass, Rest)
-  async function core(x, sr, ki, progress = () => {}) {
+  // x: Mono-Signal, sr: Abtastrate
+  async function core(x, sr, progress = () => {}) {
     progress(0.01);
     const { down, sr2, N } = prep(sr);
     const len = Math.floor(x.length / down), y = new Float32Array(len);
@@ -124,19 +204,10 @@ const QUASAR_SRC = function () {
     const fw = (lo1, lo2, hi1, hi2) => bands.map(b => { const c = b.c; return c <= lo1 || c >= hi2 ? 0 : c < lo2 ? (c - lo1) / (lo2 - lo1) : c <= hi1 ? 1 : (hi2 - c) / (hi2 - hi1); });
     const W = {
       kick: fw(28, 40, 120, 180), snare: fw(140, 220, 3500, 6000), hat: fw(4500, 7000, 11000, 12000),
-      bass: ki ? fw(25, 30, 350, 600) : fw(30, 40, 220, 320), keys: ki ? fw(60, 120, 6000, 11000) : fw(200, 280, 1100, 1600),
-      voc: ki ? fw(80, 120, 7000, 11000) : fw(1000, 1400, 5000, 8000)
+      bass: fw(30, 40, 220, 320), keys: fw(200, 280, 1100, 1600), voc: fw(1000, 1400, 5000, 8000)
     };
     let maskAt;
-    if (ki) {
-      // KI-Masken: zeitlich auf unsere Bilder umrechnen (linear), je Spur die passende Maske
-      const KI = { kick: 1, snare: 1, hat: 1, bass: 2, keys: 3, voc: 0 }, kd = ki.data, KT = ki.T, nb = ki.nb;
-      maskAt = (s, t, b) => {
-        const ft = (frameTime(t) - ki.t0) * ki.fps, i0 = Math.max(0, Math.min(KT - 1, Math.floor(ft))), i1 = Math.min(KT - 1, i0 + 1), w = Math.max(0, Math.min(1, ft - i0));
-        const bb = Math.min(nb - 1, b), base = KI[s] * KT * nb;
-        return ((1 - w) * kd[base + i0 * nb + bb] + w * kd[base + i1 * nb + bb]) / 255;
-      };
-    } else {
+    {
       // HPSS: waagerecht (Töne) = Median über die Zeit (±8 Bilder), senkrecht (Schlagzeug) = Median über die Bänder (±4)
       const P = new Float32Array(nF * B), buf = new Float32Array(17);
       for (let t = 0; t < nF; t++) {
@@ -226,12 +297,157 @@ const QUASAR_SRC = function () {
         const zf = Math.min(nF - 1, o.f + 2);
         return { t: r3(t), s: r3(Math.min(2, o.A / 2)), a: r3(Math.min(2, o.a)), z: r3(Math.log2(bands[Z[zf]].c)), d: r3((f - o.f) / FPS) };
       });
-      progress(0.45 + 0.55 * (si + 1) / ST.length); await tick();
+      progress(0.45 + 0.4 * (si + 1) / ST.length); await tick();
     }
-    return { streams, fps: FPS };
+    progress(0.97); await tick();
+    const on = onsetsOf(y, sr2);
+    return { streams, onsets: on.onsets, env: on.env, fps: FPS };
   }
-  return { core, bandsFor, prep };
+  return { core, bandsFor, prep, onsetsOf };
 };
+
+// ---------- Raster prüfen und Takt-Anfänge (auf der Seite, schnell) ----------
+const QuasarGrid = (() => {
+  const SUBS = [[0, 1], [0.5, 0.6], [0.25, 0.35], [0.75, 0.35], [1 / 3, 0.3], [2 / 3, 0.3]];
+  // Wie gut erklärt ein Raster die sicheren Anschläge? (Anteil ihres Gewichts nah an Schlag/Achtel/Sechzehntel/Triole)
+  function fit(beats, ons, tol = 0.03) {
+    let on = 0, all = 0, j = 0;
+    for (const o of ons) {
+      while (j + 1 < beats.length && beats[j + 1] <= o.t) j++;
+      const a = beats[j], b = beats[j + 1]; if (b === undefined || o.t < a - tol) continue;
+      all += o.w; const L = b - a, f = (o.t - a) / L;
+      let best = 0; for (const [q, w] of SUBS) { const d = Math.abs(f - q) * L, d1 = Math.abs(f - 1) * L; if (d < tol) best = Math.max(best, w); if (q === 0 && d1 < tol) best = 1; }
+      on += o.w * (best > 0 ? 1 : 0);
+    }
+    return all ? on / all : 0;
+  }
+  // Ein durchgehendes Raster mit festem Tempo, das am besten zu den Anschlägen passt (mit langsamem Nachführen)
+  const PH = [[0, 1], [0.5, 0.55], [0.25, 0.12], [0.75, 0.12], [1 / 3, 0.1], [2 / 3, 0.1]];
+  function constantGrid(ons, bpm0, t0, t1) {
+    const score = (L, ph) => { let s = 0; for (const o of ons) { const f = ((o.t - ph) / L) % 1, ff = f < 0 ? f + 1 : f; for (const [q, w] of PH) { const d = Math.min(Math.abs(ff - q), Math.abs(ff - q - 1), Math.abs(ff - q + 1)) * L; if (d < 0.025) { s += o.w * w * (1 - d / 0.025); break; } } } return s; };
+    let best = { s: -1 };
+    for (let r = -0.02; r <= 0.0201; r += 0.0025) {
+      const L = 60 / (bpm0 * (1 + r));
+      for (let ph = 0; ph < L; ph += 0.005) { const sc = score(L, ph); if (sc > best.s) best = { s: sc, L, ph }; }
+    }
+    // Feinschliff von Tempo und Phase
+    for (let it = 0; it < 2; it++) {
+      for (let dl = -0.0006; dl <= 0.00061; dl += 0.0001) for (let dp = -0.004; dp <= 0.0041; dp += 0.001) { const sc = score(best.L + dl, best.ph + dp); if (sc > best.s) best = { s: sc, L: best.L + dl, ph: best.ph + dp }; }
+    }
+    const { L, ph } = best, out = [];
+    for (let t = ph - Math.ceil((ph - t0) / L) * L; t <= t1 + 1e-6; t += L) if (t >= t0 - 1e-6) out.push(t);
+    // langsames Nachführen (wie ein Phasenregelkreis): je 4 Schläge die beste kleine Verschiebung um die bisherige
+    // (±20 ms je Schritt, darf sich aufsummieren), danach geglättet
+    const shift = out.map(() => 0); let cur = 0;
+    const loc = (a, b) => ons.filter(o => o.t >= a && o.t < b);
+    const sc = (list, d) => { let s = 0; for (const o of list) { const f = ((o.t - ph - d) / L) % 1, ff = f < 0 ? f + 1 : f; for (const [q, w] of PH) { const dd = Math.min(Math.abs(ff - q), Math.abs(ff - q - 1), Math.abs(ff - q + 1)) * L; if (dd < 0.02) { s += o.w * w * (1 - dd / 0.02); break; } } } return s; };
+    for (let i = 0; i < out.length; i += 4) {
+      const list = loc(out[Math.max(0, i - 4)], out[Math.min(out.length - 1, i + 8)] + L);
+      if (list.length >= 4) { let bs = -1, bd = cur; for (let d = cur - 0.02; d <= cur + 0.0201; d += 0.002) { const v = sc(list, d) - 0.02 * Math.abs(d - cur) / 0.02 * list.length * 0.05; if (v > bs) { bs = v; bd = d; } } cur = Math.max(-L * 0.45, Math.min(L * 0.45, bd)); }
+      for (let k = i; k < Math.min(out.length, i + 4); k++) shift[k] = cur;
+    }
+    const sm = shift.map((_, i) => { let s = 0, c = 0; for (let k = Math.max(0, i - 6); k <= Math.min(shift.length - 1, i + 6); k++) { s += shift[k]; c++; } return s / c; });
+    return out.map((t, i) => t + sm[i]);
+  }
+  // Schlag- oder Zwischenschlag-Phase: Bassdrum und Snare gehören auf den Schlag
+  function phaseScore(beats, list) { let on = 0, off = 0, j = 0; for (const o of list) { while (j + 1 < beats.length && beats[j + 1] <= o.t) j++; const a = beats[j], b = beats[j + 1]; if (b === undefined) continue; const L = b - a, f = (o.t - a) / L; if (Math.min(f, 1 - f) * L < 0.03) on += o.s; else if (Math.abs(f - 0.5) * L < 0.03) off += o.s; } return { on, off }; }
+  // Takt-Anfang (welcher von 4 Schlägen ist die „1“?): Akkord-Wechsel und Lautstärke-Sprünge kommen fast
+  // immer auf der 1, die Snare auf 2 und 4, die Bassdrum eher auf 1 und 3
+  function barPhase(beats, onsets, streams, env) {
+    const n = beats.length; if (n < 16) return 0;
+    const T = i => beats[Math.max(0, Math.min(n - 1, i))].t ?? beats[i];
+    const near = (list, t, w = 0.04) => { let lo = 0, hi = list.length; while (lo < hi) { const m = (lo + hi) >> 1; if (list[m].t < t - w) lo = m + 1; else hi = m; } let m = 0; for (let k = lo; k < list.length && list[k].t <= t + w; k++) m = Math.max(m, list[k].s || 1); return m; };
+    const K = (streams.kick || []).filter(o => o.s >= 0.5), Sn = (streams.snare || []).filter(o => o.s >= 0.5);
+    const CH = env && env.ch || [], E = env && env.e || [];
+    const chroma = (a, b) => { const v = new Array(12).fill(0); for (let k = Math.max(0, Math.round(a * 10)); k < Math.min(CH.length, Math.round(b * 10)); k++) for (let c = 0; c < 12; c++) v[c] += CH[k][c]; return v; };
+    const cos = (u, v) => { let s = 0, a = 0, b = 0; for (let c = 0; c < 12; c++) { s += u[c] * v[c]; a += u[c] * u[c]; b += v[c] * v[c]; } return a && b ? s / Math.sqrt(a * b) : 1; };
+    const mean = (a, b) => { let s = 0, c = 0; for (let k = Math.max(0, Math.round(a * 10)); k < Math.min(E.length, Math.round(b * 10)); k++) { s += E[k]; c++; } return c ? s / c : 0; };
+    const f = { h: [], j: [], k: [], s: [] };
+    for (let i = 0; i < n; i++) {
+      const t = T(i);
+      f.h.push(CH.length ? 1 - cos(chroma(T(i - 2), t), chroma(t, T(i + 2))) : 0);
+      f.j.push(Math.max(0, mean(t, T(i + 2)) - mean(T(i - 2), t)));
+      f.k.push(near(K, t)); f.s.push(near(Sn, t));
+    }
+    const z = a => { const m = a.reduce((x, y) => x + y, 0) / a.length; const sd = Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / a.length) || 1; return a.map(v => (v - m) / sd); };
+    const h = z(f.h), jj = z(f.j), k = z(f.k), sn = z(f.s);
+    const sc = [0, 0, 0, 0];
+    for (let i = 0; i < n; i++) for (let ph = 0; ph < 4; ph++) {
+      const pos = ((i - ph) % 4 + 4) % 4;
+      sc[ph] += pos === 0 ? 1.2 * h[i] + 0.8 * jj[i] + 0.3 * k[i] - 0.4 * sn[i] : pos === 2 ? 0.2 * h[i] + 0.2 * k[i] - 0.4 * sn[i] : 0.4 * sn[i] - 0.1 * k[i];
+    }
+    let best = 0; for (let ph = 1; ph < 4; ph++) if (sc[ph] > sc[best]) best = ph;
+    return best;
+  }
+  // Wie gut (über dem Zufall) liegen die sicheren Anschläge auf Schlägen und Achteln?
+  function fitStrict(beats, ons, tol = 0.025) {
+    let on = 0, all = 0, j = 0, Ls = 0, nL = 0;
+    for (const o of ons) {
+      while (j + 1 < beats.length && beats[j + 1] <= o.t) j++;
+      const a = beats[j], b = beats[j + 1]; if (b === undefined || o.t < a - tol) continue;
+      const L = b - a, f = (o.t - a) / L; all += o.w; Ls += L; nL++;
+      if (Math.min(f, 1 - f) * L < tol) on += o.w; else if (Math.abs(f - 0.5) * L < tol) on += 0.8 * o.w;
+    }
+    if (!all) return 0;
+    const chance = Math.min(0.9, 4 * tol / (Ls / nL));
+    return (on / all - chance) / (1 - chance);
+  }
+  // Tempo-Kandidaten aus der Periodizität der Anschläge (Autokorrelation eines Impulszugs, 100 Bilder/s)
+  function periodBpms(ons, t1) {
+    const N = Math.ceil(t1 * 100) + 10, x = new Float32Array(N);
+    for (const o of ons) { const i = Math.round(o.t * 100); if (i >= 0 && i < N) x[i] += o.w; }
+    const sm = new Float32Array(N); for (let i = 1; i < N - 1; i++) sm[i] = 0.25 * x[i - 1] + 0.5 * x[i] + 0.25 * x[i + 1];
+    const ac = l => { let s = 0; for (let i = l; i < N; i++) s += sm[i] * sm[i - l]; return s; };
+    const cache = {}; const A = l => cache[l] ?? (cache[l] = ac(l));
+    const out = [];
+    for (let bpm = 60; bpm <= 200; bpm += 0.5) { const l = 6000 / bpm; const a = k => { const lo = Math.floor(l * k), f = l * k - lo; return A(lo) * (1 - f) + A(lo + 1) * f; }; out.push([bpm, a(1) + 0.6 * a(2) + 0.4 * a(4)]); }
+    return out.filter((o, i) => i > 0 && i + 1 < out.length && o[1] >= out[i - 1][1] && o[1] >= out[i + 1][1]).sort((a, b) => b[1] - a[1]).slice(0, 4).map(o => o[0]);
+  }
+  // Abschnittsweise Nova übernehmen, wo das durchgehende Raster klar schlechter passt (Übergänge, Tempo-Knicke):
+  // je 16 Schläge die Passung vergleichen, Viterbi mit Wechselkosten, an den Nahtstellen keine zu kurzen Abstände
+  function mergeLocal(g, nv, ons) {
+    const n = g.length, B = 16, nb = Math.ceil(n / B); if (nb < 3) return g;
+    const ev = [];
+    for (let k = 0; k < nb; k++) { const a = g[k * B], b = g[Math.min(n - 1, (k + 1) * B)]; const o = ons.filter(x => x.t >= a && x.t < b); if (o.length < 8) { ev.push(0); continue; }
+      const gn = nv.filter(t => t >= a - 1 && t <= b + 1), gc = g.filter(t => t >= a - 1 && t <= b + 1); ev.push((fitStrict(gn, o) - fitStrict(gc, o)) * Math.sqrt(o.length)); }
+    const C = 1.2; let sc = [0, -C]; const bp = [];
+    for (let k = 0; k < nb; k++) { const b0 = sc[0] >= sc[1] - C ? 0 : 1, b1 = sc[1] >= sc[0] - C ? 1 : 0; bp.push([b0, b1]); sc = [sc[b0] - (b0 ? C : 0), sc[b1] - (b1 ? 0 : C) + ev[k] - 0.1]; }
+    const st = new Array(nb); let cur = sc[0] >= sc[1] ? 0 : 1; for (let k = nb - 1; k >= 0; k--) { st[k] = cur; cur = bp[k][cur]; }
+    if (!st.some(v => v)) return g;
+    const pick = []; for (let k = 0; k < nb; k++) { const a = k ? g[k * B] : -1e9, b = k + 1 < nb ? g[(k + 1) * B] : 1e9; for (const t of (st[k] ? nv : g)) if (t >= a && t < b) pick.push(t); }
+    const L = (g[n - 1] - g[0]) / (n - 1), out = [];
+    for (const t of pick) { if (out.length && t - out[out.length - 1] < 0.6 * L) continue; out.push(t); }
+    return out;
+  }
+  // Raster des Liedes festlegen: Nova-Schläge oder ein durchgehendes Raster – das, was die Anschläge besser erklärt
+  function choose(base, res) {
+    const B = base.beats || []; if (B.length < 16) return { beats: B, how: 'nova' };
+    const ons = res.onsets.filter(o => o.p >= 0.7).map(o => ({ t: o.t, w: o.p }));
+    if (ons.length < 40) return { beats: B, how: 'nova' };
+    const bt = B.map(b => b.t), ibi = []; for (let i = 1; i < bt.length; i++) ibi.push(bt[i] - bt[i - 1]);
+    const med = ibi.slice().sort((a, b) => a - b)[ibi.length >> 1], nova = 60 / med;
+    const fitNova = fitStrict(bt, ons);
+    // Kandidaten: Nova-Tempo und Periodizität der Anschläge (in Novas Oktave gebracht)
+    const cand = [nova];
+    for (let p of periodBpms(ons, bt[bt.length - 1])) { while (p < nova * 0.75) p *= 2; while (p > nova * 1.4) p /= 2; if (p >= nova * 0.75 && !cand.some(c => Math.abs(c / p - 1) < 0.02)) cand.push(p); }
+    let best = null;
+    for (const bpm of cand) { const cg = constantGrid(ons, bpm, bt[0], bt[bt.length - 1]); const f = fitStrict(cg, ons); if (!best || f > best.f) best = { cg, f }; }
+    let cg = best.cg, fitC = best.f;
+    // Phase: Die stärksten Akzente eines Liedes liegen auf dem Schlag, nicht dazwischen (an 23 Liedern geprüft)
+    let strong = res.onsets.filter(o => o.p >= 0.8 && o.x >= 1.5); if (strong.length < 30) strong = res.onsets.filter(o => o.p >= 0.75 && o.x >= 1.1);
+    const onOff = g => { let on = 0, off = 0, j = 0; for (const o of strong) { while (j + 1 < g.length && g[j + 1] <= o.t) j++; const a = g[j], b = g[j + 1]; if (b === undefined) continue; const L = b - a, f = (o.t - a) / L; if (Math.min(f, 1 - f) * L < 0.03) on++; else if (Math.abs(f - 0.5) * L < 0.03) off++; } return { on, off }; };
+    const oo = onOff(cg); if (oo.off > oo.on) { cg = cg.slice(0, -1).map((t, i) => (t + cg[i + 1]) / 2); fitC = fitStrict(cg, ons); }
+    // Abschnittsweise: Springt das Lied (Übergang, kurzer Tempo-Knick) um einen halben Schlag, wandert das Raster mit
+    cg = mergeLocal(cg, bt, ons); fitC = fitStrict(cg, ons);
+    const useC = fitC >= fitNova - 0.005 && fitC > 0.25;
+    if (!useC) return { beats: B, how: 'nova', fitNova, fitC };
+    // Felder der Nova-Schläge (Lautstärke usw.) vom nächstgelegenen Nova-Schlag übernehmen
+    let j = 0;
+    const nb = cg.map((t, i) => { while (j + 1 < B.length && Math.abs(B[j + 1].t - t) <= Math.abs(B[j].t - t)) j++; const src = B[j]; return Object.assign({}, src, { t, i, sub: undefined, bpm: Math.round(60 / ((cg[i + 1] || t + (t - cg[i - 1])) - t)) }); });
+    return { beats: nb, how: 'konstant', fitNova, fitC };
+  }
+  return { fit, constantGrid, choose, barPhase };
+})();
 
 // ---------- Auf der Seite ----------
 const Quasar = (() => {
@@ -243,8 +459,8 @@ const Quasar = (() => {
     try {
       const src = `const Q = (${QUASAR_SRC.toString()})();
         onmessage = async e => {
-          const { id, x, sr, ki } = e.data;
-          try { const r = await Q.core(x, sr, ki, p => postMessage({ id, p })); postMessage({ id, r }); }
+          const { id, x, sr } = e.data;
+          try { const r = await Q.core(x, sr, p => postMessage({ id, p })); postMessage({ id, r }); }
           catch (err) { postMessage({ id, err: String(err && err.message || err) }); }
         };`;
       worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
@@ -258,42 +474,38 @@ const Quasar = (() => {
     } catch (e) { workerFailed = true; worker = null; }
     return worker;
   }
-  function runHere(job) { Q().core(job.x, job.sr, job.ki, job.progress).then(job.resolve, job.reject); }
+  function runHere(job) { Q().core(job.x, job.sr, job.progress).then(job.resolve, job.reject); }
   function mono(buffer) {
     const c0 = buffer.getChannelData(0), c1 = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : null;
     const x = new Float32Array(c0.length);
     for (let i = 0; i < x.length; i++) x[i] = c1 ? (c0[i] + c1[i]) * 0.5 : c0[i];
     return x;
   }
-  function streams(buffer, ki, progress) {
+  function streams(buffer, progress) {
     const x = mono(buffer);
     return new Promise((resolve, reject) => {
-      const job = { x, sr: buffer.sampleRate, ki, progress, resolve, reject };
+      const job = { x, sr: buffer.sampleRate, progress, resolve, reject };
       const w = getWorker();
       if (!w) { runHere(job); return; }
       const id = ++seq; pending[id] = job;
-      try { w.postMessage({ id, x, sr: buffer.sampleRate, ki }); } catch (e) { delete pending[id]; runHere(job); }
+      try { w.postMessage({ id, x, sr: buffer.sampleRate }); } catch (e) { delete pending[id]; runHere(job); }
     });
   }
-  // Ist das KI-Paket (Ordner ki/) dabei?
-  const kiAvailable = () => typeof window !== 'undefined' && !!(window.QK_INFO && window.QK_INFO.present) && typeof QuasarKI !== 'undefined';
-  // Komplette Analyse: Schläge (Nova) + Spuren. opts.ki: mit KI trennen (Quasar 5.2)
+  // Fertige Analyse aus Nova-Schlägen + Quasar-Ergebnis (auch für Tests ohne Browser)
+  function finish(base, res) {
+    if (base.dbg) delete base.dbg;
+    const g = QuasarGrid.choose(base, res);
+    const out = Object.assign(base, { v: 'q5.3', engine: 'v3', streams: res.streams, onsets: res.onsets, env: res.env, grid: g.how, gridFit: [g.fitNova, g.fitC].map(v => v === undefined ? null : Math.round(v * 1000) / 1000) });
+    if (g.how !== 'nova') { out.novaBeats = undefined; out.beats = g.beats; const L = []; for (let i = 1; i < g.beats.length; i++) L.push(g.beats[i].t - g.beats[i - 1].t); L.sort((a, b) => a - b); out.beatLen = L[L.length >> 1] || out.beatLen; out.bpm = Math.round(60 / out.beatLen); }
+    out.bar0 = QuasarGrid.barPhase(out.beats, res.onsets, res.streams, res.env);
+    return out;
+  }
+  // Komplette Analyse: Schläge (Nova) 35 %, Anschläge und Spuren der Rest
   async function analyze(buffer, opts = {}) {
     const progress = opts.progress || (() => {});
-    const useKI = !!opts.ki && kiAvailable();
-    // Anteile am Fortschritt: Schläge 25 %, (KI 50 %), Spuren der Rest
-    const pB = useKI ? 0.2 : 0.35, pK = useKI ? 0.55 : 0;
-    const base = await Beat2.analyze(buffer, p => progress(p * pB));
-    let masks = null, kiErr = null;
-    if (useKI) {
-      try {
-        const { sr2, N } = Q().prep(buffer.sampleRate);
-        masks = await QuasarKI.masks(buffer, Q().bandsFor(sr2, N), p => progress(pB + p * pK));
-      } catch (e) { kiErr = String(e && e.message || e); masks = null; }
-    }
-    const st = await streams(buffer, masks, p => progress(pB + pK + p * (1 - pB - pK)));
-    if (base.dbg) delete base.dbg;
-    return Object.assign(base, { v: 'q5', engine: 'v3', streams: st.streams, ki: !!masks, kiErr });
+    const base = await Beat2.analyze(buffer, p => progress(p * 0.35));
+    const st = await streams(buffer, p => progress(0.35 + p * 0.65));
+    return finish(base, st);
   }
-  return { analyze, streams, kiAvailable };
+  return { analyze, streams, finish };
 })();

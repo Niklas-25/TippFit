@@ -46,7 +46,7 @@ const Store = {
 
 // ---------- Einstellungen ----------
 const Settings = {
-  defaults: { theme: 'system', music: 50, sfx: 70, sfxPack: 'classic', latency: 0, dailyGoal: 20, bgm: 'off', motion: 'on', perf: 'off', perfDetail: 50, perfFps: 30, bgInGame: 'off', liveSky: 'off', beatEngine: 'quasar51', beatEngineOrbit: 'quasar51', syncSong: 0 },
+  defaults: { theme: 'system', music: 50, sfx: 70, sfxPack: 'classic', latency: 0, dailyGoal: 20, bgm: 'off', motion: 'on', perf: 'off', perfDetail: 50, perfFps: 30, bgInGame: 'off', liveSky: 'off', beatEngine: 'quasar53', beatEngineOrbit: 'quasar53', syncSong: 0 },
   // Animationen im Menü: 'on' (Standard), 'off' oder 'system' (wie „Bewegung reduzieren“ im Betriebssystem)
   motionOff() { const m = this.get().motion; return m === 'off' || (m === 'system' && matchMedia('(prefers-reduced-motion: reduce)').matches); },
   get() {
@@ -54,7 +54,9 @@ const Settings = {
     // ab Version 13 ist die Hintergrundmusik zuerst aus (einmalig auch für bestehende Konten)
     if (st.bgm && !st.bgmV13) { st.bgm = 'off'; st.bgmV13 = true; Store.set('settings', st); }
     // v2.6: Die neue Takt-Erkennung 🌀 Quasar 5.1 wird einmalig Standard (statt Nova 4.2)
-    if (!st.engV26) { if (!st.beatEngine || st.beatEngine === 'nova42') st.beatEngine = 'quasar51'; if (!st.beatEngineOrbit || st.beatEngineOrbit === 'nova42') st.beatEngineOrbit = 'quasar51'; st.engV26 = true; Store.set('settings', st); }
+    if (!st.engV26) { if (!st.beatEngine || st.beatEngine === 'nova42') st.beatEngine = 'quasar53'; if (!st.beatEngineOrbit || st.beatEngineOrbit === 'nova42') st.beatEngineOrbit = 'quasar53'; st.engV26 = true; Store.set('settings', st); }
+    // v2.7: Quasar 5.1 und 5.2 KI wurden zu 🌀 Quasar 5.3 (überarbeitet, ohne KI)
+    for (const k of ['beatEngine', 'beatEngineOrbit']) if (st[k] === 'quasar51' || st[k] === 'quasar52') { st[k] = 'quasar53'; Store.set('settings', st); }
     const out = Object.assign({}, this.defaults, st);
     if (PREVIEW) Object.assign(out, { music: 0, sfx: 0, bgm: 'off' }, PREVIEW.theme ? { theme: PREVIEW.theme } : {});
     return out;
@@ -475,9 +477,9 @@ const History = {
         if (S.num(st.music, 0, 100)) ok.music = st.music;
         if (S.num(st.sfx, 0, 100)) ok.sfx = st.sfx;
         if (S.num(st.dailyGoal, 10, 120)) ok.dailyGoal = st.dailyGoal;
-        const ENG = ['v1', 'v2', 'pulsar', 'nova41', 'nova42', 'nova43', 'quasar51', 'quasar52'];
-        if (ENG.includes(st.beatEngine)) ok.beatEngine = st.beatEngine;
-        if (ENG.includes(st.beatEngineOrbit)) ok.beatEngineOrbit = st.beatEngineOrbit;
+        const ENG = ['v1', 'v2', 'pulsar', 'nova41', 'nova42', 'nova43', 'quasar53'], up = e => e === 'quasar51' || e === 'quasar52' ? 'quasar53' : e;
+        if (ENG.includes(up(st.beatEngine))) ok.beatEngine = up(st.beatEngine);
+        if (ENG.includes(up(st.beatEngineOrbit))) ok.beatEngineOrbit = up(st.beatEngineOrbit);
         if (Number.isFinite(st.syncSong) && Math.abs(st.syncSong) <= 150) ok.syncSong = Math.round(st.syncSong);
         Settings.set(ok);
       }

@@ -471,7 +471,144 @@ const Orbit = (() => {
   // Umsetzung: (1) Felder wählen, (2) Strecke mit einer Strahlsuche (beam search) planen: Jeder Schritt ist ein
   // halber, ¾-, ganzer, 1¼- oder 1½-facher Umlauf (= Ecke rechts, leichte Biegung, gerade, …). Bewertet werden
   // gleichmäßiges Planeten-Tempo, Ecken je nach Abschnitt, Abstand zu alten Feldern; Überlappung ist verboten.
+  // v2.7 – Quasar 5.3: Die Strecke folgt dem Lied.
+  // • Felder nur auf echten Tönen (dieselbe Auswahl wie die Takt-Tasten-Steine) – der Rhythmus der Felder ist der des Liedes.
+  // • Schnelle Stellen bleiben schnell (auch auf „normal“): Zickzack links-rechts mit Wirbeln statt Vierecken im Kreis,
+  //   Treppen und Haken; ruhige Stellen dürfen geradeaus laufen (Aufbau vor einem Drop auch mal 4 Felder).
+  // • Steigt die Melodie, biegt der Weg eher links ab, fällt sie, eher rechts.
+  // • Bei kräftigen Drops wackelt der Bildschirm kurz (abschaltbar, aus bei „Animationen aus“).
   function songLevelQ(meta, an, duration, c, opts = {}) {
+    if (!an.onsets || !an.onsets.length) return songLevelQ51(meta, an, duration, c, opts);
+    const Bt = an.beats, nB = Bt.length, rate = Math.max(0.5, Math.min(2, opts.rate || 1)), R = opts.render;
+    const diff = c.diff || 'normal', end = duration - 0.4, L0 = an.beatLen;
+    const beatAt = t => { let lo = 0, hi = nB - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (Bt[m].t <= t) lo = m; else hi = m - 1; } return lo; };
+    const lenAt = t => { const i = beatAt(t); return (Bt[i + 1] ? Bt[i + 1].t - Bt[i].t : L0) / rate; };   // Spielsekunden je Schlag
+    const Ev = an.env && an.env.e || [], loudAt = t => { const i = Math.round(t * 10); let m = 0, k = 0; for (let j = i - 10; j <= i + 10; j++) if (Ev[j] !== undefined) { m += Ev[j]; k++; } return k ? m / k : 0.6; };
+    // 1. Felder: echte Anschläge
+    const lvl = diff === 'easy' ? 1 : diff === 'hard' ? 7 : 4, minGap = diff === 'easy' ? 0.3 : diff === 'hard' ? 0.11 : 0.15;
+    const raw = SongLib.events(an, lvl, duration, { tempo: rate, render: 'quasar53' }).filter(o => o.t >= 1 && o.t <= end);
+    const ev = [];
+    for (const o of raw) {
+      const last = ev[ev.length - 1];
+      if (last && (o.t - last.t) / rate < minGap) { if ((o.s || 0) > (last.s || 0) * 1.15) ev[ev.length - 1] = o; continue; }
+      ev.push(o);
+    }
+    // lange Lücken (über 2 Schläge): hörbare Anschläge auf Schlägen ergänzen – kein Ton, kein Feld
+    { const ON = an.onsets.filter(o => o.p >= 0.45), add = [];
+      for (let k = 0; k + 1 < ev.length; k++) {
+        const a = ev[k].t, b = ev[k + 1].t, L = lenAt(a) * rate; if (b - a < 2.2 * L) continue;
+        for (let i = beatAt(a) + 1; i < nB && Bt[i].t < b - 0.6 * L; i++) {
+          const t = Bt[i].t; if (t - a < 0.6 * L || (add.length && t - add[add.length - 1].t < 0.9 * L)) continue;
+          const o = ON.find(x => Math.abs(x.t - t) < 0.05); if (o) add.push({ t: o.t, z: o.z, s: 0.5 * o.p, beat: i, inst: 'mix' });
+        }
+      }
+      ev.push(...add); ev.sort((u, v) => u.t - v.t); }
+    if (ev.length < 6) throw new Error('Im Lied wurden zu wenige Töne gefunden.');
+    const n = ev.length, times = [ev[0].t / rate - lenAt(ev[0].t)].concat(ev.map(o => o.t / rate));
+    const G = []; for (let i = 0; i < n; i++) G.push(times[i + 1] - times[i]);
+    // Abschnitte: 2 = schnell/voll, 1 = mittel, 0 = ruhig (aus Felder-Dichte und Lautstärke)
+    const sec = ev.map((o, i) => {
+      const w = G.slice(Math.max(0, i - 3), i + 4).sort((a, b) => a - b), med = w[w.length >> 1], L = lenAt(o.t), ld = loudAt(o.t);
+      return med <= Math.max(0.2, 0.55 * L) && ld > 0.3 ? 2 : ld < 0.3 || med >= 1.5 * L ? 0 : 1;
+    });
+    const sr = ev.map(o => o.s || 0).sort((a, b) => a - b), strong = x => sr.findIndex(v => v >= x) / Math.max(1, sr.length - 1);
+    // Drops (für Extra-Ecken und das Wackeln)
+    const drops = (SongLib.findDrops ? SongLib.findDrops(an, duration) : []).filter(d => d.t >= ev[0].t);
+    const dropTile = new Set(drops.map(d => { let b = 0; for (let i = 1; i < n; i++) if (Math.abs(ev[i].t - d.t) < Math.abs(ev[b].t - d.t)) b = i; return b; }));
+    // 2. Strecke planen (Strahlsuche)
+    const A = [0.5, 0.75, 1, 1.25, 1.5], lg = Math.log, RADq = Math.PI / 180;
+    let W = 32;
+    const conflict = (node, x, y) => {
+      let k = 0, soft = 0, crowd = 0;
+      for (let q = node; q; q = q.par, k++) {
+        const dx = q.x - x, dy = q.y - y, dd = dx * dx + dy * dy;
+        if (dd < 0.72) return 99;                 // Überlappung – verboten
+        if (k >= 2 && dd < 1.3) soft = 0.6;
+        if (k >= 3 && dd < 9) crowd++;
+      }
+      return soft + 0.08 * crowd;
+    };
+    const beams = [[{ x: 0, y: 0, dir: 0, sign: 1, d: G[0], cost: 0, par: null, r: 1, sw: false, tw: 0, st: 0, td: 0, same: 0, ra: 0 }]];
+    let retries = 0;
+    for (let i = 0; i < n; i++) {
+      const beam = beams[i], sc = sec[i], L = lenAt(ev[i].t), next = [];
+      const dz = i ? (ev[i].z || 0) - (ev[i - 1].z || 0) : 0, stg = strong(ev[i].s || 0), isDrop = dropTile.has(i);
+      for (const nd of beam) {
+        for (const sw of [false, true]) {
+          if (sw && i < 2) continue;
+          const sign = sw ? -nd.sign : nd.sign;
+          for (const a of A) {
+            const d = G[i] / a;
+            if ((d < 0.13 && a !== 0.5) || (d > 1.7 && a !== 1.5)) continue;
+            const dir = ((nd.dir + 180 + sign * a * 180) % 360 + 360) % 360;
+            const x = nd.x + Math.cos(dir * RADq), y = nd.y + Math.sin(dir * RADq);
+            const cf = conflict(nd, x, y); if (cf >= 99) continue;
+            // fließendes Planeten-Tempo
+            const ch = Math.abs(lg(d / nd.d));
+            let cst = ch < 0.08 ? ch : ch < 0.17 ? 0.1 + 3 * (ch - 0.08) : 1.2 + 5 * ch;
+            if (d < 0.17) cst += (0.17 - d) * 25;
+            // etwa im Takt; schnell = doppelt so schnell erlaubt (bei Profi auch vierfach)
+            const tg = Math.abs(lg(d / L)), tg2 = sc === 2 ? Math.abs(lg(d / (L / 2))) + 0.1 : 9, tg4 = sc === 2 && diff === 'hard' ? Math.abs(lg(d / (L / 4))) + 0.25 : 9;
+            cst += 0.4 * Math.min(tg, tg2, tg4);
+            const turn = ((dir - nd.dir + 540) % 360) - 180, td = Math.abs(turn) < 10 ? 0 : turn > 0 ? 1 : -1, sharp = a === 0.5 || a === 1.5;
+            // Ecken: schnell erwünscht, ruhig lieber gerade
+            cst += td ? (sc === 2 ? (sharp ? -0.45 : -0.3) : sc === 1 ? (sharp ? -0.2 : -0.15) : (sharp ? 0.3 : 0.15)) : (sc === 2 ? 0.15 : 0);
+            // geradeaus: ruhig beliebig, mittel bis 4, schnell bis 2 Felder ohne Aufpreis
+            const st = td ? 0 : nd.st + 1;
+            if (sc === 2 && st > 2) cst += 0.25 * (st - 2); else if (sc === 1 && st > 4) cst += 0.2 * (st - 4);
+            // kein Viereck im Kreis: drei scharfe Ecken in dieselbe Richtung hintereinander sind teuer
+            const same = td && sharp && td === nd.td ? nd.same + 1 : td && sharp ? 1 : 0;
+            if (same >= 3) cst += 0.9 * (same - 2);
+            // links-rechts-links-rechts in schnellen Stellen
+            if (sc === 2 && td && nd.td && td === -nd.td) cst -= 0.2;
+            // Wirbel: in schnellen Stellen fast gratis (Zickzack ohne Kreis), sonst nur wenn nötig
+            if (sw) cst += (sc === 2 ? 0.5 : sc === 1 ? 1 : 2) + (nd.sw ? 0.3 : 0);
+            // derselbe Schritt zu oft hintereinander (außer geradeaus) ist langweilig
+            const ra = a === nd.r ? nd.ra + 1 : 0; if (a !== 1 && ra >= 3) cst += 0.2;
+            // Melodie: steigt → links, fällt → rechts (nur bei deutlichem Sprung)
+            if (td && Math.abs(dz) > 0.12 && (td > 0) !== (dz > 0)) cst += 0.1;
+            // Betonte Töne und Drops: gern eine Ecke oder ein Wirbel
+            if (td) cst -= 0.12 * stg; if (isDrop && (td || sw)) cst -= 0.4;
+            const tw = nd.tw * 0.8 + turn;
+            { let q = nd, k = 0, q24 = null; while (q.par && k < 48) { q = q.par; k++; if (k === 24) q24 = q; }
+              if (q24) { const far = Math.hypot(x - q24.x, y - q24.y); if (far < 6) cst += 0.07 * (6 - far); }
+              if (k === 48) { const far = Math.hypot(x - q.x, y - q.y); if (far < 9) cst += 0.05 * (9 - far); } }
+            if (Math.abs(tw) > 200) cst += (Math.abs(tw) - 200) / 80;
+            next.push({ x, y, dir, sign, d, cost: nd.cost + cst + cf, par: nd, r: a, sw, tw, st, td: td || nd.td, same, ra });
+          }
+        }
+      }
+      if (!next.length) {
+        if (++retries > 30) throw new Error('Für dieses Lied ließ sich keine Strecke ohne Überschneidung bauen.');
+        W = Math.min(256, W * 2); const back = Math.max(0, i - 15 * Math.pow(2, Math.min(5, (retries - 1) % 6))); beams.length = back + 1; i = back - 1; continue;
+      }
+      next.sort((u, v) => u.cost - v.cost);
+      const seen = new Set(), area = new Map(), nb = [];
+      for (const q of next) {
+        const key = Math.round(q.x * 4) + ',' + Math.round(q.y * 4) + ',' + Math.round(q.dir) + ',' + q.sign; if (seen.has(key)) continue;
+        const ak = Math.round(q.x / 2) + ',' + Math.round(q.y / 2), ac = area.get(ak) || 0; if (ac >= 3 && nb.length < W - 4) continue;
+        seen.add(key); area.set(ak, ac + 1); nb.push(q); if (nb.length >= W) break;
+      }
+      beams[i + 1] = nb;
+      if (W > 32 && i % 150 === 149) W = Math.max(32, W >> 1);
+    }
+    const path = []; for (let q = beams[n][0]; q && q.par; q = q.par) path.push(q);
+    path.reverse();
+    const r = path.map(q => q.r), ds = path.map(q => q.d); ds.push(ds[ds.length - 1]);
+    const at = {};
+    path.forEach((q, k) => {
+      if (q.sw) { at[k] = 'swirl'; return; }
+      if (k > 0) { const chg = ds[k] / ds[k - 1]; if (chg < 1 / 1.18) at[k] = 'fast'; else if (chg > 1.18) at[k] = 'slow'; }
+    });
+    // Wackeln: Spielzeit (ab Feld 0) und Stärke der Drops
+    const shakes = drops.map(d => ({ t: d.t / rate - times[0], amp: Math.max(0.4, Math.min(1, d.score / 1.6)) }));
+    const bpm = Math.round(60 / L0);
+    return { name: meta.title || 'Eigenes Lied', bpm: Math.round(bpm * rate), w: 'jhj hjh', r, n, ds, at, offset: times[0], songId: meta.id, meta, badge: '🎧', rate, render: R,
+      noFlip: true, shakes, world: { id: 'song', icon: '🎧', name: 'Eigenes Lied', style: 'sonne' }, no: 0 };
+  }
+
+  // Quasar 5.1 (ältere Analysen ohne Anschlags-Liste)
+  function songLevelQ51(meta, an, duration, c, opts = {}) {
     const Bt = an.beats, nB = Bt.length, rate = Math.max(0.5, Math.min(2, opts.rate || 1)), R = opts.render;
     const T = i => i < 0 ? Bt[0].t + i * an.beatLen : i < nB ? Bt[i].t : Bt[nB - 1].t + (i - nB + 1) * an.beatLen;
     const tAt = p => { const i = Math.floor(p), f = p - i; return T(i) + (T(i + 1) - T(i)) * f; };
@@ -691,10 +828,12 @@ const Orbit = (() => {
         note: '35 Level in 6 Welten. Die Level bauen aufeinander auf: Ein Level wird frei, sobald du das davor einmal geschafft hast – egal mit welchen Tasten. Jedes Level ist eine eigene Runde mit eigener Auswertung. Eigene Strecken baust du im Baukasten. Ganz unten stehen deine eigenen Lieder (hinzufügen unter Einstellungen → Eigene Lieder): Dort drückst du immer auf dem Bass, der Planet folgt dem Tempo des Lieds.' },
       { id: 'engine', type: 'select', label: '🎧 Takt-Erkennung für eigene Lieder', short: 'Erkennung', def: 'auto', showIf: st => String(st.level).startsWith('song:'),
         choices: () => typeof SongLib !== 'undefined' ? SongLib.engineChoices('orbit') : [['auto', 'wie eingestellt']],
-        note: 'Gilt nur für Planeten-Tanz (Takt-Tasten stellst du getrennt ein). „Wie eingestellt“ nimmt, was unter Einstellungen → Eigene Lieder gewählt ist (dort auch je Lied). Pulsar und Nova 4.1 bauen die Strecke wie bisher. Nova 4.2 wechselt zwischen schnellen Abschnitten (viele Felder hintereinander) und ruhigen Phasen mit mehr Kurven. Nova 4.3 ist noch verspielter: auch schräge Schritte, die Strecke schlängelt sich. Schon erkannte Lieder bleiben gespeichert – Umschalten geht sofort.' },
+        note: 'Gilt nur für Planeten-Tanz (Takt-Tasten stellst du getrennt ein). „Wie eingestellt“ nimmt, was unter Einstellungen → Eigene Lieder gewählt ist (dort auch je Lied). Pulsar und Nova 4.1 bauen die Strecke wie bisher. Nova 4.2 wechselt zwischen schnellen Abschnitten (viele Felder hintereinander) und ruhigen Phasen mit mehr Kurven. Nova 4.3 ist noch verspielter: auch schräge Schritte, die Strecke schlängelt sich. 🌀 Quasar 5.3 (Standard): Felder nur auf echten Tönen, schnelle Stellen schnell (Zickzack mit Wirbeln statt Kreisen), ruhige Stellen ruhig, bei kräftigen Drops wackelt es kurz. Schon erkannte Lieder bleiben gespeichert – Umschalten geht sofort.' },
       { id: 'speed', type: 'select', label: '⚡ Tempo des Lieds', short: 'Lied-Tempo', def: '100', showIf: st => String(st.level).startsWith('song:'),
         choices: () => SPEEDS.map(v => [String(v), v === 100 ? '100 % (Original)' : `${v} %`]),
         note: 'Ab 100 % geht es schneller: Hast du ein Lied mit mindestens ⭐⭐ geschafft, wird die nächste Stufe frei (110 %, 120 % … bis 200 %). Langsamere Stufen bleiben immer wählbar. Das Lied klingt dabei etwas höher. Wie weit du bist, steht in der Level-Liste (⚡ bis …).' },
+      { id: 'shake', type: 'check', label: '📳 Bildschirm wackelt bei kräftigen Drops', short: 'Wackeln', def: true, advanced: true, showIf: st => String(st.level).startsWith('song:'),
+        note: 'Nur bei eigenen Liedern: Setzt nach einem Aufbau der Bass mit voller Wucht ein, wackelt die Strecke kurz. Es blinkt nichts. Ist unter ⚙️ Einstellungen „Animationen“ ausgeschaltet (oder wünscht dein Gerät weniger Bewegung), wackelt nie etwas.' },
       { id: 'tempo', type: 'seg', label: 'Tempo-Felder 🐇/🐢', short: 'Tempo-Felder', def: 'normal', choices: () => [['normal', '🙂 sanft (×1,25)'], ['turbo', turboOpen() ? '🔥 Turbo (×1,5)' : '🔒 Turbo (×1,5) – schaffe alle Level von „Hase und Schildkröte“', !turboOpen()]],
         note: 'So stark ändern die Hasen- und Schildkröten-Felder das Tempo. „Turbo“ wird frei, wenn du alle Level der Welt „Hase und Schildkröte“ geschafft hast.' },
       { id: 'diff', type: 'seg', label: 'Wie streng?', short: 'Strenge', def: 'normal',
@@ -849,7 +988,7 @@ const Orbit = (() => {
     const chips = kl.map(k => `<kbd style="background:${s.kc[k].col};color:${s.kc[k].text}">${escapeHTML(k)}</kbd>`).join(' ');
     App.showOverlay('orbit', `${lv.world.icon} ${lv.no ? 'Level ' + lv.no : lv.songId ? 'Eigenes Lied' : 'Eigene Strecke'}: ${escapeHTML(lv.name)}`,
       `<p>Drück die Taste auf dem nächsten Feld (${chips}), sobald der kreisende Planet darüber ist. Jedes Feld hat die Farbe seiner Taste.</p>
-       <p class="orb-how"><span>⭕ Der Ring schrumpft – ist er so groß wie das Feld: <b>jetzt!</b></span><span>┅ Die gestrichelte Linie zeigt, wohin der Planet fliegt.</span><span>${lv.songId ? '🎧 Die Felder liegen auf dem Bass. Verpasst? Das Lied wartet nicht – weiter geht es mit dem nächsten Feld.' : '↻ Verpasst? Der Planet dreht eine Extra-Runde.'}</span></p>
+       <p class="orb-how"><span>⭕ Der Ring schrumpft – ist er so groß wie das Feld: <b>jetzt!</b></span><span>┅ Die gestrichelte Linie zeigt, wohin der Planet fliegt.</span><span>${lv.songId ? (String(lv.render).startsWith('quasar') ? '🎧 Die Felder liegen auf echten Tönen des Lieds – schnelle Stellen sind schnell.' : '🎧 Die Felder liegen auf dem Bass.') + ' Verpasst? Das Lied wartet nicht – weiter geht es mit dem nächsten Feld.' : '↻ Verpasst? Der Planet dreht eine Extra-Runde.'}</span></p>
        <p class="muted">${lv.songId ? 'Der Planet wird mit dem Lied schneller und langsamer (🐇/🐢).' : 'Erst zählen 4 Klicks ein.'} ${cfg.diff === 'easy' ? 'Locker-Modus: Herzen gehen nie aus.' : ''}</p>`,
       () => { App.hideOverlay('orbit'); go(); }, () => { finish(true, 'menu'); }, "Los geht's! ▶", '◀ Spielmenü');
     cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
@@ -1161,7 +1300,13 @@ const Orbit = (() => {
     const cam = s.cam;
     cam.x += (tx - cam.x) * 0.08; cam.y += (ty - cam.y) * 0.08; cam.z += (speedZoom - cam.z) * 0.04;
     const U = Math.max(46, Math.min(W, H * 1.4) / 9.5) * cam.z;   // Pixel pro Feld
-    const sx = x => W / 2 + (x - cam.x) * U, sy = y => H / 2 + (y - cam.y) * U;
+    // v2.7: kräftiger Drop im eigenen Lied → die Strecke wackelt kurz (kein Blitzen; aus bei „Animationen aus“ oder per Schalter)
+    let ox = 0, oy = 0;
+    if (s.level.shakes && s.running && !s.paused && cfg.shake !== false && !(typeof Settings !== 'undefined' && Settings.motionOff())) {
+      const g = gt();
+      for (const k of s.level.shakes) { const dt = g - k.t; if (dt >= 0 && dt < 0.7) { const f = (1 - dt / 0.7) ** 2 * k.amp * U * 0.12; ox += Math.sin(dt * 71) * f; oy += Math.cos(dt * 53) * f; } }
+    }
+    const sx = x => W / 2 + (x - cam.x) * U + ox, sy = y => H / 2 + (y - cam.y) * U + oy;
     const time = performance.now() / 1000;
     drawBg(ctx, W, H, s.skin, time, cam.x * U * 0.05, cam.y * U * 0.05);
     // Weg-Linie

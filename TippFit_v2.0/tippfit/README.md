@@ -1,4 +1,4 @@
-# TippFit – 10-Finger-Training für die Schule (Version 2.6)
+# TippFit – 10-Finger-Training für die Schule (Version 2.7)
 
 Ein Tippspiel im Browser. **Starten: Doppelklick auf `index.html`.** Es braucht kein Internet, keine Installation und keine Adminrechte (Chrome, Edge oder Firefox).
 
@@ -112,6 +112,34 @@ Filmmusik wie *Interstellar* (Hans Zimmer) ist urheberrechtlich geschützt und d
 - **Tageszeit (live):** Himmel, Sonne, Mond und sogar Kacheln und Menüband folgen dem echten Sonnenstand (ohne Internet, nur über die Uhrzeit). Wer möchte, schaltet **echtes Wetter** dazu: Dann wird nur der ungefähre Ort (Koordinaten, gerundet) an open-meteo.com geschickt.
 - Bei „Animationen aus“ steht jeder Hintergrund still.
 
+## Neu in Version 2.7
+
+Alle Einzelheiten stehen in `CHANGELOG.md`.
+
+- **🌀 Quasar 5.3 – die Erkennung überarbeitet (neuer Standard, ersetzt Quasar 5.1 und Quasar 5.2 KI):**
+  - **Ohne Ton kein Stein.** Quasar 5.3 sucht jeden echten Anschlag im Lied (Bassdrum, Snare, Bass, Melodie, Gesang …) und prüft für jeden, wie sicher dort wirklich ein Ton ist. Steine kommen nur auf sichere Anschläge. Viertel eines Schlags (Sechzehntel) sind schon ab Level 1 möglich – wenn das Lied sie spielt.
+  - **Die Steine folgen dem Lied:** ruhige Stellen ruhig, Aufbau dichter, Drops voll. Betonte Töne kommen zuerst, leise Nebentöne erst in höheren Leveln.
+  - **Schlag-Raster geprüft:** Die erkannten Schläge werden mit den Anschlägen abgeglichen. Liegen sie daneben (z. B. einen halben Schlag versetzt), wird ein durchgehendes Raster eingesetzt, das langsamem Tempo-Schwanken folgt und abschnittsweise zurückspringt, wo das Lied es verlangt.
+  - **Spuren nach Melodie:** Steigt der Ton, geht der Stein nach rechts, fällt er, nach links. Kein starres Hin und Her mehr. Schnelle Folgen bleiben spielbar (unter 0,25 s die andere Hand, unter 0,4 s ein anderer Finger).
+  - Die KI (Quasar 5.2) ist entfernt. Es gibt nur noch ein Paket.
+- **🔥 Drop-Erkennung und Übungsabschnitt:** Der Übungsabschnitt „Drop“ beginnt etwas vor dem Aufbau und endet 8 Takte nach dem Drop, jeweils auf einer „Eins“. Erkannt wird der Drop am schlagartigen Einsatz von Bass und Lautstärke nach einem Aufbau. Unter fast gleich starken Drops gilt der erste. Auch „Vorhören“ nutzt die neue Suche.
+- **🪐 Planeten-Tanz mit Quasar 5.3:**
+  - Felder nur auf echten Tönen: Der Rhythmus der Felder ist der des Liedes, nicht mehr nur jeder Schlag.
+  - Schnelle Stellen sind schnell – auch auf „normal“.
+  - Zickzack links-rechts mit Wirbeln (↻), Treppen und Haken statt Vierecken im Kreis.
+  - Ruhige Stellen und Aufbauten dürfen geradeaus laufen.
+  - Steigt die Melodie, biegt der Weg eher in die eine Richtung, fällt sie, in die andere.
+  - **📳 Wackeln bei kräftigen Drops:** Die Strecke wackelt kurz, es blinkt nichts. Abschaltbar unter „⚙️ Weitere Einstellungen“; bei „Animationen aus“ (oder wenn das Gerät weniger Bewegung wünscht) wackelt nie etwas.
+- Wer Quasar 5.1 oder 5.2 eingestellt hatte (allgemein, je Lied oder in einer Sicherung), bekommt automatisch Quasar 5.3. Pulsar und Nova 4.1–4.3 sind unverändert.
+- **Gemessen** an 16 NCS-Liedern (Mittelwerte, Tempo 100 %; Vergleich: unabhängige Anschlags-Erkennung als Referenz):
+  - Steine auf einem echten Ton: Level 1 99,8 %, Level 5 99,6 % (Quasar 5.1: 92 %, Pulsar: 84 % laut Referenz).
+  - Anzahl wie bisher: Level 1 ≈ 470, Level 5 ≈ 570, Level 9 ≈ 640 Steine je Lied. Mit 🎶 Zwischentönen Level 1 ≈ 550 (+17 %).
+  - Folgen dem Lied: Zusammenhang zwischen Steinen je Takt und Tönen je Takt 0,59 (Quasar 5.1: 0,47, Pulsar: 0,07). Verschiedene Takt-Muster: 5,0 bit (Quasar 5.1: 4,2, Pulsar: 1,5).
+  - Spuren: starres Hin und Her (A-B-A-B) 30 % → 0 %, Spur folgt der Tonhöhen-Richtung in 78 % der Schritte, keine unspielbaren Folgen.
+  - Schlag-Raster: Übereinstimmung mit der Referenz 86,6 % → 93,3 % (23 Lieder).
+  - Planeten-Tanz („normal“): längste Gerade 174 → 5 Felder, Wirbel 2 → 114 je Lied, Vierecke im Kreis 0, Felder auf echten Tönen 88 % → 97,5 %, verschiedene Muster 1,8 → 6,2 bit.
+  - Geprüft: 16 Lieder × Level 1–12 × Zwischentöne/Halten an/aus und Planeten-Tanz × 3 Stufen × 9 Tempi (100–200 %): kein Stein ohne sicheren Ton, kein Abstand unter 0,1 s, keine Überlappung, 0 Fehler.
+
 ## Neu in Version 2.6
 
 Alle Einzelheiten stehen in `CHANGELOG.md`.
@@ -139,10 +167,6 @@ Alle Einzelheiten stehen in `CHANGELOG.md`.
   - In jedem Durchgang kommen dieselben Steine (fest Level 5).
 - **🐞 Behoben:** Die Takt-Linien bei eigenen Liedern wurden mit einem festen Abstand gezeichnet und liefen bei Tempo-Schwankungen neben den Steinen her.
 - Alte Erkennungen (Pulsar, Nova 4.1–4.3) sind unverändert. Wer bisher den Standard Nova 4.2 hatte, wird einmalig auf Quasar 5.1 umgestellt; die alte Version bleibt wählbar.
-
-### KI-Paket selbst bauen
-
-Die KI-Dateien (ca. 50 MB) liegen nicht im Quellcode. Werkzeuge dafür: `tools/ki/build_onnx.py` (wandelt Spleeter in ONNX um) und `tools/ki/pack-ki.js` (schreibt die Dateien nach `ki/`): `node tools/ki/pack-ki.js <onnxruntime-web/dist> <model.onnx> ki`.
 
 ## Neu in Version 2.5
 

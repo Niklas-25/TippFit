@@ -74,7 +74,7 @@
         choices: [['pitch', '🎼 nach Tonhöhe'], ['inst', '🥁 nach Instrument']],
         note: 'Nach Tonhöhe (Standard): tiefe Töne links, helle rechts. Nach Instrument (nur mit 🌀 Quasar): Bassdrum und Bass links, Snare und Akkorde in der Mitte, Gesang/Melodie und Hi-Hat rechts.' },
       { id: 'engine', type: 'select', label: 'Takt-Erkennung für eigene Lieder', short: 'Erkennung', def: 'auto', choices: () => SongLib.engineChoices('rhythm'),
-        note: 'Nur für hochgeladene Lieder, nur für diese Runde. Passen die Steine nicht ganz genau zur Musik, hilft der Feinabgleich unter ⚙️ Einstellungen → 🎧 Ton-Abgleich (für alle Lieder) oder beim Lied unter „erweitert“ (nur dieses Lied). „Wie eingestellt“ nimmt die Version aus ⚙️ Einstellungen → Eigene Lieder (oder die beim Lied unter „erweitert“ gewählte). 🌟 Pulsar = erste Erkennung, 💫 Nova 4.1 = wenig Zwischentöne, ✨ Nova 4.2 = mehr Zwischentöne (Standard), 🌠 Nova 4.3 = sehr voll mit Melodie und Gesang, gleichzeitige Töne auf beide Hände. 🌀 Quasar 5.1 (Standard) = hört einzeln auf Schlagzeug, Bass, Akkorde und Melodie – die meisten Steine, alle im Takt, schnelle Töne auf zwei Finger verteilt.' + (SongLib.ENGINES.quasar52 ? ' 🤖 Quasar 5.2 KI = wie 5.1, aber eine KI trennt die Spuren (genauer, dauert länger).' : '') },
+        note: 'Nur für hochgeladene Lieder, nur für diese Runde. Passen die Steine nicht ganz genau zur Musik, hilft der Feinabgleich unter ⚙️ Einstellungen → 🎧 Ton-Abgleich (für alle Lieder) oder beim Lied unter „erweitert“ (nur dieses Lied). „Wie eingestellt“ nimmt die Version aus ⚙️ Einstellungen → Eigene Lieder (oder die beim Lied unter „erweitert“ gewählte). 🌟 Pulsar = erste Erkennung, 💫 Nova 4.1 = wenig Zwischentöne, ✨ Nova 4.2 = mehr Zwischentöne, 🌠 Nova 4.3 = sehr voll mit Melodie und Gesang, gleichzeitige Töne auf beide Hände. 🌀 Quasar 5.3 (Standard) = findet jeden echten Anschlag – ohne Ton kein Stein; die Steine folgen dem Lied (ruhige Stellen ruhig, Drops voll), schnelle Töne auf zwei Finger verteilt.' },
       { id: 'practice', type: 'select', label: '🧪 Übungsabschnitt (Test)', short: 'Übungsabschnitt', def: 'off', showIf: st => String(st.song).startsWith('custom:'),
         choices: [['off', 'aus – das ganze Lied, Level für Level'], ['drop', '🔥 die Stelle mit dem meisten Schwung (Drop)'], ['q1', '1. Viertel des Lieds'], ['q2', '2. Viertel'], ['q3', '3. Viertel'], ['q4', '4. Viertel']],
         note: '🧪 <b>Testfunktion</b> – noch nicht perfekt: Die Stelle wird automatisch aus der Musik gesucht und liegt vielleicht nicht genau da, wo du sie erwartest. Ein Abschnitt (höchstens 30 Sekunden) läuft immer wieder hintereinander (Schleife), mit denselben Steinen. So kannst du eine schwere Stelle in Ruhe üben. Nur für eigene Lieder.' },
@@ -169,6 +169,38 @@
     return out;
   }
 
+  // v2.7 (Quasar 5.3): Spuren folgen der Melodie statt einem festen Wechsel. Grundspur = Tonhöhe im Vergleich zu den
+  // Tönen der letzten/nächsten 6 s (so nutzt jeder Teil des Liedes alle Tasten); steigt der Ton, geht es nach rechts,
+  // fällt er, nach links; derselbe Ton darf auf derselben Taste bleiben (höchstens 2-mal). Spielbarkeit: unter 0,25 s
+  // die andere Hand, unter 0,4 s ein anderer Finger. Starres Hin und Her (A-B-A-B) wird mit dem Nachbarfinger aufgebrochen.
+  function quasarLanes(picked, n, handOf, tempo, twoHands) {
+    const out = [], Z = picked.map(o => o.z || 0);
+    let a = 0, b = 0;
+    for (let i = 0; i < picked.length; i++) {
+      const t = picked[i].t;
+      while (picked[a].t < t - 6) a++;
+      while (b < picked.length && picked[b].t <= t + 6) b++;
+      let lo = 0, eq = 0; for (let k = a; k < b; k++) { if (Z[k] < Z[i] - 1e-6) lo++; else if (Math.abs(Z[k] - Z[i]) <= 1e-6) eq++; }
+      let lane = Math.min(n - 1, Math.floor(((lo + eq / 2) / Math.max(1, b - a)) * n));
+      const p = out.length - 1, pl = out[p], dz = p >= 0 ? Z[i] - Z[p] : 0, dt = p >= 0 ? (t - picked[p].t) / tempo : 9;
+      if (p >= 0) {
+        if (Math.abs(dz) < 0.04) lane = pl;                                         // derselbe Ton
+        else if (dz > 0.12 && lane <= pl) lane = Math.min(n - 1, pl + 1);            // Ton steigt → rechts
+        else if (dz < -0.12 && lane >= pl) lane = Math.max(0, pl - 1);               // Ton fällt → links
+        if (lane === pl && p >= 1 && out[p - 1] === pl) lane = dz >= 0 ? (pl + 1 < n ? pl + 1 : pl - 1) : (pl > 0 ? pl - 1 : pl + 1);
+      }
+      const ok = l => p < 0 || ((!twoHands || dt >= 0.25 || handOf(l) !== handOf(pl)) && (dt >= 0.4 || l !== pl));
+      const abab = l => p >= 2 && l === out[p - 1] && pl === out[p - 2] && l !== pl;
+      if (!ok(lane) || abab(lane)) {
+        const opts = []; for (let l = 0; l < n; l++) if (ok(l) && !abab(l)) opts.push(l);
+        const pool = opts.length ? opts : Array.from({ length: n }, (_, l) => l).filter(ok);
+        if (pool.length) lane = pool.reduce((x, y) => (Math.abs(y - lane) < Math.abs(x - lane) || (Math.abs(y - lane) === Math.abs(x - lane) && (dz >= 0) === (y > x))) ? y : x, pool[0]);
+      }
+      out.push(lane);
+    }
+    return out;
+  }
+
   // Steine für eigene Lieder: liegen genau auf dem erkannten Beat-Raster (siehe js/songlib.js)
   // evTempo: Tempo, nach dem die Steine ausgewählt werden (Übungsabschnitt: immer dieselben Steine, auch wenn es schneller wird)
   function tilesForAudio(analysis, t0, level, duration, tempo = 1, evTempo = tempo) {
@@ -187,17 +219,19 @@
     const out = [];
     const hand = l => (fingerOf(s.lanes[l]) || 'L')[0];
     const twoHands = new Set(s.lanes.map((k, i) => hand(i))).size > 1;
+    const melodic = quasar && !byInst && picked.length ? quasarLanes(picked, n, hand, tempo, twoHands) : null;
     picked.forEach((o, idx) => {
       // Tonhöhe (hell/dunkel) bestimmt die Spur: tiefe Töne (Bass) links, helle rechts
-      let lane = byInst ? Math.min(n - 1, Math.round(((INST[o.inst] ?? 3) / 5) * (n - 1)))
+      let lane = melodic ? melodic[idx] : byInst ? Math.min(n - 1, Math.round(((INST[o.inst] ?? 3) / 5) * (n - 1)))
         : Math.min(n - 1, Math.floor((zs.indexOf(o.z) / zs.length) * n));
-      if (lane === prevLane && ++same >= 2) { lane = (lane + 1 + Math.floor(rnd() * (n - 1))) % n; same = 0; }
+      if (melodic) { /* Quasar 5.3: Spur schon fertig (Melodie + Spielbarkeit) */ }
+      else if (lane === prevLane && ++same >= 2) { lane = (lane + 1 + Math.floor(rnd() * (n - 1))) % n; same = 0; }
       else if (lane !== prevLane) same = 0;
       // schnelle Folge (unter 0,32 s, bei Nova 4.3 unter 0,4 s): Handwechsel – so bleibt es spielbar
-      if (twoHands && prevLane >= 0 && (o.t - prevT) / tempo < (n43 ? 0.4 : 0.32) && hand(lane) === hand(prevLane)) {
+      if (!melodic && twoHands && prevLane >= 0 && (o.t - prevT) / tempo < (n43 ? 0.4 : 0.32) && hand(lane) === hand(prevLane)) {
         const other = s.lanes.map((k, i) => i).filter(i => hand(i) !== hand(prevLane));
         lane = other.reduce((a, b) => Math.abs(b - lane) < Math.abs(a - lane) ? b : a, other[0]);
-      } else if (!twoHands && prevLane >= 0 && (o.t - prevT) / tempo < 0.32 && fingerOf(s.lanes[lane]) === fingerOf(s.lanes[prevLane])) {
+      } else if (!melodic && !twoHands && prevLane >= 0 && (o.t - prevT) / tempo < 0.32 && fingerOf(s.lanes[lane]) === fingerOf(s.lanes[prevLane])) {
         lane = (lane + 1) % n;   // nie zweimal schnell derselbe Finger
       }
       prevLane = lane; prevT = o.t;
@@ -266,7 +300,7 @@
   }
 
   // für automatische Tests (ändert nichts am Spiel)
-  window.TF_RHYTHM_TEST = { tempoFor, travelFor, mergeClose, tilesForSynth, practiceSpan, set(c, st) { cfg = c; s = st; }, get state() { return s; } };
+  window.TF_RHYTHM_TEST = { tempoFor, travelFor, mergeClose, tilesForSynth, practiceSpan, quasarLanes, set(c, st) { cfg = c; s = st; }, get state() { return s; } };
 
   // Zweite Spur für einen Doppel-Stein: nie derselbe Finger, je nach Einstellung andere Hand
   function chordPartner(lane) {
@@ -443,18 +477,34 @@
   }
 
   // v2.6: Übungsabschnitt – Start und Ende auf einem Taktanfang („Eins“), Länge in ganzen Takten (8–30 s)
+  // v2.7: „Drop“ = etwas vor dem Aufbau bis 8 Takte nach dem Drop (Quasar 5.3 findet Aufbau und Drop)
   const PRACTICE_LEVEL = 5;
   function practiceSpan(an, dur, part) {
     const B = an.beats || [];
-    let a, b;
-    if (part === 'drop') ({ a, b } = SongLib.dropAt(an, dur, 16));
+    let a, b, fd = null;
+    if (part === 'drop') { const d = SongLib.dropAt(an, dur, 16); a = d.a; b = d.b; if (d.drop !== undefined) fd = d; }
     else { const q = +String(part).slice(1) - 1; a = dur * q / 4; b = Math.min(dur * (q + 1) / 4, a + 30); }
     if (B.length < 12) return { a, b, bl: an.beatLen || 0.5 };
-    // Wo ist die „Eins“? Die Lage im Vierer-Takt mit den kräftigsten Schlägen (Bass zählt doppelt)
-    const ph = [0, 1, 2, 3].map(p => B.reduce((sum, x, i) => sum + (i % 4 === p ? 2 * (x.bass || 0) + (x.s || 0) : 0), 0));
-    const phase = ph.indexOf(Math.max(...ph));
+    // Wo ist die „Eins“? Quasar 5.3 kennt den Taktanfang; sonst die Lage im Vierer-Takt mit den kräftigsten Schlägen (Bass zählt doppelt)
+    let phase;
+    if (Number.isInteger(an.bar0)) phase = an.bar0;
+    else { const ph = [0, 1, 2, 3].map(p => B.reduce((sum, x, i) => sum + (i % 4 === p ? 2 * (x.bass || 0) + (x.s || 0) : 0), 0)); phase = ph.indexOf(Math.max(...ph)); }
+    const bar = i => ((i - phase) % 4 + 4) % 4 === 0;
+    if (fd) {
+      // Drop-Schlag (auf die nächste „Eins“ gerundet, wenn sie höchstens einen Schlag entfernt ist)
+      let id = 0; for (let i = 1; i < B.length; i++) if (Math.abs(B[i].t - fd.drop) < Math.abs(B[id].t - fd.drop)) id = i;
+      for (const k of [0, -1, 1]) if (B[id + k] && bar(id + k)) { id += k; break; }
+      // Anfang: ein Takt vor dem Aufbau, höchstens 16 s vor dem Drop, mindestens 2 Takte davor
+      let ia = id; while (ia > 0 && (B[ia].t > fd.build - 4 * (an.beatLen || 0.5) || !bar(ia)) && B[id].t - B[ia - 1].t <= 16) ia--;
+      while (ia > 0 && !bar(ia)) ia--;
+      if (id - ia < 8) { ia = Math.max(0, id - 8); while (ia > 0 && !bar(ia)) ia--; }
+      // Ende: 8 Takte nach dem Drop (gesamt höchstens 30 s)
+      let ib = Math.min(B.length - 1, id + 32);
+      while (ib > id + 4 && B[ib].t - B[ia].t > 30) ib -= 4;
+      return { a: B[ia].t, b: B[ib].t, bl: (B[ib].t - B[ia].t) / Math.max(1, ib - ia), drop: B[id].t };
+    }
     let ia = B.findIndex(x => x.t >= a - 0.05); if (ia < 0) ia = Math.max(0, B.length - 17);
-    while (ia > 0 && ((ia - phase) % 4 + 4) % 4 !== 0) ia--;
+    while (ia > 0 && !bar(ia)) ia--;
     const want = Math.min(30, Math.max(8, b - a));
     let ib = ia;
     while (ib + 4 < B.length && B[ib + 4].t - B[ia].t <= want + 0.01) ib += 4;

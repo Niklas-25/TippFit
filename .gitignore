@@ -1,3 +1,0 @@
-# v2.6: Die KI-Dateien (ca. 75 MB) gehören nicht ins Repository – sie kommen ins KI-Paket
-TippFit_v2.0/tippfit/ki/*
-!TippFit_v2.0/tippfit/ki/ki-info.js
