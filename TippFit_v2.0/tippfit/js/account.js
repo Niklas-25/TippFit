@@ -23,7 +23,7 @@ const Account = (() => {
     App.modal(`<h3>💾 Fortschritt gesichert</h3>
       <p>Die Datei <b>${escapeHTML(a.download)}</b> liegt jetzt in deinem Download-Ordner.</p>
       <p>So nimmst du dein Konto mit: Datei auf einen USB-Stick, in die Schul-Cloud oder per E-Mail mitnehmen, dann auf dem anderen Gerät TippFit öffnen und
-      unter 👤 Profil auf <b>📂 Fortschritt einspielen</b> klicken.</p>${songWarn(data.songNames, 'export')}`, [{ label: 'Alles klar', cls: 'primary' }]);
+      unter 👤 Profil auf <b>📂 Fortschritt einspielen</b> klicken.</p>${data.songNames && data.songNames.length ? `<div class="song-warn"><b>🎵 Eigene Lieder</b><p>Titel, Quelle und Einstellungen deiner ${data.songNames.length} Lieder sind in der Datei. Die Musikdateien selbst (MP3, OGG …) sind zu groß dafür: Nimm sie selbst mit, z. B. auf einem USB-Stick, und wähle sie auf dem anderen Rechner unter ⚙️ Einstellungen → 🎵 Eigene Lieder mit „📂 Datei neu wählen“ aus.</p></div>` : ''}`, [{ label: 'Alles klar', cls: 'primary' }]);
   }
 
   // Eigene Lieder (Musikdateien) reisen nicht mit – Hinweis, welche fehlen
@@ -78,8 +78,14 @@ const Account = (() => {
       <small>${data.history.length} Runden · ${ach} Erfolge · gesichert am ${data.exported && Sanitize.validDate(data.exported) ? new Date(data.exported).toLocaleDateString('de-DE') : '?'}</small></div></div>` +
       (old ? `<p class="muted">ℹ️ Diese Sicherung stammt aus einer älteren TippFit-Version (ohne Prüfsumme). Die Runden werden übernommen,
         im Lernnachweis (PDF) steht bei ihnen aber „aus älterer Sicherung, nicht geprüft“.</p>` : '');
-    const done = mode => {
+    const done = async mode => {
       const { added, rejected } = History.importData(data, mode, { unverified: !!old });
+      // v2.4: Lieder aus der Sicherung (ohne Musikdatei) übernehmen
+      let songsIn = 0;
+      try { if (typeof SongLib !== 'undefined') songsIn = await SongLib.importMetas(data.songMetas); } catch (e) { /* egal */ }
+      const missing = typeof SongLib !== 'undefined' ? SongLib.list().filter(m => m.missing).length : 0;
+      const songNote = missing ? `<div class="song-warn"><b>🎵 ${missing} eigene${missing === 1 ? 's Lied' : ' Lieder'} – Musikdatei neu wählen</b>
+        <p>Titel, Quelle und Einstellungen sind da${songsIn ? '' : ' (schon von früher)'}. Die Musikdateien selbst reisen nicht mit: Wähle sie unter ⚙️ Einstellungen → <b>🎵 Eigene Lieder</b> mit „📂 Datei neu wählen“ aus – oder entferne Lieder, die du nicht mehr brauchst.</p></div>` : '';
       Backup.markImported(data.exported);
       Settings.applyTheme();
       Sound.applyVolumes();
@@ -87,7 +93,7 @@ const Account = (() => {
       Profile.refreshChip(); Shop.refreshChip();
       App.modal(`<h3>✅ Willkommen zurück${Sanitize.str(data.name, 40).trim() ? ', ' + escapeHTML(Sanitize.str(data.name, 40).trim().split(' ')[0]) : ''}!</h3>
         <p>Dein Fortschritt ist eingespielt (${added} Runde${added === 1 ? '' : 'n'} übernommen). Münzen, Erfolge, Profilbild und Einstellungen sind wieder da.</p>
-        ${rejected ? `<p class="muted">⚠️ ${rejected} Runde${rejected === 1 ? '' : 'n'} mit unmöglichen oder fehlerhaften Werten ${rejected === 1 ? 'wurde' : 'wurden'} nicht übernommen.</p>` : ''}${songWarn(data.songNames, 'import')}`,
+        ${rejected ? `<p class="muted">⚠️ ${rejected} Runde${rejected === 1 ? '' : 'n'} mit unmöglichen oder fehlerhaften Werten ${rejected === 1 ? 'wurde' : 'wurden'} nicht übernommen.</p>` : ''}${Array.isArray(data.songMetas) ? songNote : songWarn(data.songNames, 'import')}`,
         [{ label: 'Los geht’s', cls: 'primary', fn: () => App.show(App.current() === 'profile' ? 'profile' : 'home') }]);
       if (App.current() === 'profile') App.show('profile');
     };

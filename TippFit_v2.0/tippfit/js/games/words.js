@@ -86,8 +86,11 @@
       keystrokes: 0, corrections: 0, problems: {}, wrongList: []
     };
     s.words = makeWords(120);
-    renderWords();
+    // v2.4: erst anzeigen, dann füllen – ein verstecktes Feld behielt sonst manchmal die
+    // Scroll-Position der letzten Runde, und oben standen andere Wörter als die gesuchten
     App.show('words');
+    renderWords();
+    requestAnimationFrame(() => { if (s && !s.results.length) { $('words-text').scrollTop = 0; mark(); } });
     $('words-kb').classList.toggle('hidden', !cfg.kb);
     $('words-finger').classList.toggle('hidden', !cfg.finger);
     $('wh-time').textContent = formatClock(s.duration);

@@ -17,7 +17,7 @@
   // Alle Lieder (eingebaut + eigene) mit Schwierigkeit, sortiert von leicht nach extrem schwer
   function allSongs() {
     const built = SONGS.map(x => ({ value: x.id, title: x.title, tier: songTier(x), nps: songNps(x), custom: false }));
-    const own = SongLib.list().map(m => ({ value: 'custom:' + m.id, title: (m.title || 'Eigenes Lied') + (m.artist ? ' – ' + m.artist : ''),
+    const own = SongLib.playable('rhythm').map(m => ({ value: 'custom:' + m.id, title: (m.title || 'Eigenes Lied') + (m.artist ? ' – ' + m.artist : ''),
       tier: SongLib.tier(m), nps: typeof m.nps === 'number' ? m.nps : 99, bpm: SongLib.tier(m) ? m.bpm : 0, custom: true }));
     return built.concat(own).sort((a, b) => a.nps - b.nps);
   }
@@ -103,7 +103,7 @@
   function songEntry(id) {
     if (id.startsWith('custom:')) {
       const m = SongLib.get(id.slice(7));
-      return m ? { custom: true, id: m.id, title: m.title || 'Eigenes Lied', credit: SongLib.creditOf(m), meta: m, tier: SongLib.tier(m) } : null;
+      return m && !m.missing ? { custom: true, id: m.id, title: m.title || 'Eigenes Lied', credit: SongLib.creditOf(m), meta: m, tier: SongLib.tier(m) } : null;
     }
     const x = SONGS.find(y => y.id === id);
     return x ? { custom: false, id: x.id, title: x.title, credit: `Melodie: ${x.title} – ${x.source}`, song: x, tier: songTier(x) } : null;
@@ -322,7 +322,7 @@
     s.tiles = s.tiles.filter(t => t.state === 'holding');
     const pause = s.level === 1 ? 0.5 : 2.2;
     if (entry.custom) {
-      s.banner = { text: `Level ${s.level}`, sub: 'Lied wird vorbereitet …', until: ac.currentTime + 60 };
+      s.banner = { text: `Level ${s.level}`, sub: 'Lied wird vorbereitet … (frei tippen zum Einspielen, zählt nicht)', until: ac.currentTime + 60 };
       try {
         if (!entry.buffer) entry.buffer = await SongLib.loadBuffer(entry.id);
       } catch (e) {
@@ -331,8 +331,8 @@
         if (!s.list.length) { gameOver(true); return; }
         s.level--; setTimeout(nextLevel, 1500); return;
       }
-      s.banner = { text: `Level ${s.level}`, sub: 'Takt wird erkannt …', until: ac.currentTime + 60 };
-      const onsets = await SongLib.analyze(entry.id, entry.buffer);
+      s.banner = { text: `Level ${s.level}`, sub: 'Takt wird erkannt … (frei tippen zum Einspielen, zählt nicht)', until: ac.currentTime + 60 };
+      const onsets = await SongLib.analyze(entry.id, entry.buffer, { progress: p => { if (s.banner) s.banner.sub = `Takt wird erkannt … ${Math.round(p * 100)} % (frei tippen zum Einspielen, zählt nicht)`; } });
       // Tempo wie bei den eingebauten Liedern (45 % … 100 %, danach bis 120 %).
       // v12: Die Aufnahme wird einfach langsamer abgespielt (wie eine langsamere Platte) – ohne Bearbeitung, also ohne Störgeräusche.
       // v16: ohne Obergrenze; über 120 % steigt die Abspielgeschwindigkeit nur noch halb so stark (sonst klingt es zu hoch)
@@ -383,6 +383,11 @@
       if (tile.lane !== lane || tile.state !== 'open') continue;
       const d = Math.abs(tile.time - t);
       if (d <= WINDOW.ok && (!best || d < Math.abs(best.time - t))) best = tile;
+    }
+    if (!best && (!s.levelStart || t < s.levelStart || s.loadingNext)) {
+      // v2.4: Während das Lied lädt oder der Takt erkannt wird, darf man frei tippen – es zählt nicht
+      if (cfg.kb) keyboard.flash(s.lanes[lane], true);
+      return;
     }
     if (!best) {
       s.counts.stray++; s.combo = 0;

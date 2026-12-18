@@ -127,13 +127,33 @@ SONGS.push(
            'G4/0.5 G4/0.5 B4/0.5 G4/0.5 C5/0.5 G4/0.5 B4/1 | A4/0.5 A4/0.5 C5/0.5 A4/0.5 D5/0.5 C5/0.5 B4/1 | ' +
            'E5/1 D5/0.5 B4/0.5 A4/1 G4/1 | E4/3 R/1',
     chords: 'Em Em Em D_G G Am Em Em'
+  },
+  // v2.4: zwei Hymnen – nur die Melodie, instrumental (ohne Text), im Browser erzeugt
+  {
+    id: 'deutschland', title: 'Deutschlandhymne (Melodie)', source: 'Joseph Haydn (1797), gemeinfrei – instrumental, ohne Text',
+    bpm: 80, beatsPerBar: 4, pickup: 2,
+    notes: 'F4/1.5 G4/0.5 | A4/1 G4/1 Bb4/1 A4/1 | G4/0.5 E4/0.5 F4/1 D5/1 C5/1 | Bb4/1 A4/1 G4/1 A4/0.5 F4/0.5 | C5/2 F4/1.5 G4/0.5 | ' +
+           'A4/1 G4/1 Bb4/1 A4/1 | G4/0.5 E4/0.5 F4/1 D5/1 C5/1 | Bb4/1 A4/1 G4/1 A4/0.5 F4/0.5 | C5/2 G4/1 A4/1 | ' +
+           'G4/0.5 E4/0.5 C4/1 Bb4/1 A4/1 | G4/0.5 E4/0.5 C4/1 C5/1 Bb4/1 | A4/1.5 A4/0.5 B4/1 B4/0.5 C5/0.5 | C5/2 F5/1.5 E5/0.5 | ' +
+           'E5/0.5 D5/0.5 C5/1 D5/1.5 C5/0.5 | C5/0.5 Bb4/0.5 A4/1 G4/1.5 A4/0.25 Bb4/0.25 | C5/0.5 D5/0.5 Bb4/0.5 G4/0.5 F4/1 A4/0.5 G4/0.5 | F4/2 F5/1.5 E5/0.5 | ' +
+           'E5/0.5 D5/0.5 C5/1 D5/1.5 C5/0.5 | C5/0.5 Bb4/0.5 A4/1 G4/1.5 A4/0.25 Bb4/0.25 | C5/0.5 D5/0.5 Bb4/0.5 G4/0.5 F4/1 A4/0.5 G4/0.5 | F4/4',
+    chords: 'F_C C_F Bb_C F F_C C_F Bb_C F C C F_G C C_Bb F_C Bb_C F C_Bb F_C Bb_C F'
+  },
+  {
+    id: 'bayern', title: 'Bayernhymne (Melodie)', source: 'Konrad Max Kunz (1860), gemeinfrei – instrumental, ohne Text',
+    bpm: 88, beatsPerBar: 4,
+    notes: 'F4/2 D4/1 Bb4/1 | A4/1.5 G4/0.5 F4/2 | F4/2 D4/1 G4/1 | F4/1.5 Eb4/0.5 D4/2 | D4/2 G4/1 E4/1 | F4/1.5 G4/0.5 A4/2 | C5/1.5 Bb4/0.5 A4/1 G4/1 | F4/3 R/1 | ' +
+           'F4/2 C4/1 Eb4/1 | D4/1 G4/1 F4/2 | Bb4/2 A4/1 G4/1 | C5/1.5 A4/0.5 F4/2 | F4/2 D4/1 Bb4/1 | Bb4/1.5 A4/0.5 G4/2 | F4/1 G4/1 A4/1 Bb4/0.5 C5/0.5 | Bb4/3 R/1 | ' +
+           'F4/2 C4/1 Eb4/1 | D4/1 G4/1 F4/2 | Bb4/2 A4/1 G4/1 | C5/1.5 A4/0.5 F4/2 | F4/2 D4/1 Bb4/1 | Bb4/1.5 A4/0.5 G4/2 | F4/1 G4/1 A4/1 Bb4/0.5 C5/0.5 | Bb4/4',
+    chords: 'Bb F Bb_Eb Bb Gm_C F F_C F F Bb Eb_F F Bb Eb Bb_F Bb F Bb Eb_F F Bb Eb Bb_F Bb'
   }
 );
 
 const CHORDS = {
   C: ['C3', 'E3', 'G3'], G: ['G2', 'B2', 'D3'], F: ['F2', 'A2', 'C3'],
   Am: ['A2', 'C3', 'E3'], E: ['E2', 'G#2', 'B2'], Dm: ['D3', 'F3', 'A3'],
-  D: ['D3', 'F#3', 'A3'], Em: ['E2', 'G2', 'B2']
+  D: ['D3', 'F#3', 'A3'], Em: ['E2', 'G2', 'B2'],
+  Bb: ['Bb2', 'D3', 'F3'], Eb: ['Eb3', 'G3', 'Bb3'], Gm: ['G2', 'Bb2', 'D3']
 };
 
 function noteToFreq(name) {

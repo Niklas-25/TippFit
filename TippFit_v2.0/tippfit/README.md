@@ -1,4 +1,4 @@
-# TippFit – 10-Finger-Training für die Schule (Version 2.3)
+# TippFit – 10-Finger-Training für die Schule (Version 2.4)
 
 Ein Tippspiel im Browser. **Starten: Doppelklick auf `index.html`.** Es braucht kein Internet, keine Installation und keine Adminrechte (Chrome, Edge oder Firefox).
 
@@ -12,7 +12,7 @@ Ein Tippspiel im Browser. **Starten: Doppelklick auf `index.html`.** Es braucht 
 | 🎵 **Takt-Tasten** | Endlos durch die Lieder: beginnt langsam (45 %, 60 %, 75 % oder 90 %, auch bei eigenen Liedern) und wird jedes Level schneller, **ohne Obergrenze** (bis Level 11 je +6 %, danach mit immer kleinerem Zuwachs; zu dicht liegende Töne werden ausgedünnt oder zu Halte-Steinen). Wählbar: **zwei Tasten gleichzeitig** (aus, nur gegenüberliegende Hand oder auch gleiche Hand), dabei nie zweimal derselbe Finger. 3–5 Herzen, alle 30 Treffer in Folge gibt es ein Herz zurück. Großbuchstaben-Steine (⇧) wählbar. Lieder nach Schwierigkeit sortiert (🟢 leicht, 🟡 mittel, 🟠 schwer, 🔴 extrem schwer). **Pause** hält Musik und Spiel an, beim Weitermachen läuft ein Countdown von 3 Sekunden. „Herz zurückgewinnen“ (alle 30 Treffer in Folge) ist abschaltbar. | Punkte, Level, Trefferquote |
 | 🏎️ **Tipp-Rennen** (neu) | Einen Satz schneller abtippen als das Gegner-Auto. Gewonnen → nächstes Level, der Gegner wird schneller (bis Level 11 je +8 %, danach mit immer kleinerem Zuwachs, **ohne Obergrenze**). Verloren → ein Herz weniger. Gegner wählbar (25 bis 90 Anschläge/Min oder „mein Rekord“). Trainiert flüssiges, fehlerfreies Schreiben. | Level, Anschläge/Min, Genauigkeit |
 | 🔤 **Wort-Sprint** (neu) | Wörter ohne Satz-Sinn stehen in zwei Zeilen (aktuelle + nächste), getippt wird ins Feld darunter. **Leertaste** schickt das Wort ab: richtig = grün, falsch = rot; das aktuelle Wort wird beim Vertippen rot hinterlegt und kann jederzeit mit ⌫ verbessert werden. Dauer 30 s bis 5 min, Tasten frei wählbar (es kommen nur Wörter aus diesen Buchstaben), Wörter: kurze, gemischt, lange oder 🔥 sehr schwierige. | WPM (5 Anschläge = 1 Wort), Anschläge richtig / falsch, Genauigkeit, richtige und falsche Wörter (mit Liste) |
-| 🪐 **Planeten-Tanz** (für Anfänger) | Zwei Planeten (rot und blau) tanzen umeinander. Kommt der kreisende Planet über dem nächsten Feld an, drückt man die Taste, die auf dem Feld steht. Ein gestrichelter Bogen mit Pfeil zeigt, wohin es geht, ein schrumpfender Ring zeigt, wann; oben steht „Nächstes Feld: …“. **Tasten frei wählbar** (2 oder 4): Wer eine Taste aus der oberen oder unteren Reihe wählt, bekommt die passende Grundreihen-Taste vorgeschlagen (z. B. r → f), damit der Griffweg klar wird; bei Grundreihen-Tasten wählt man die zweite selbst. Der Rhythmus entsteht aus dem Weg: geradeaus = 1 Schlag, enge Kurve = ½, weite Kurve = 1½, schräge Felder = ¼ / ¾ / 1¼. **35 Level in 6 Welten** mit eigener, im Browser komponierter Musik (6 Lieder mit Intro, Groove, zwei Melodieteilen und Treffer-Glocken). **Farbige Sonderfelder:** 🌀 Richtungswechsel (lila), 🐇 schneller (orange), 🐢 langsamer (türkis), 🔀 Tastenwechsel (gelb). Etwas zu spät getippt? Kein Problem, das nächste Feld kommt dann einfach etwas früher. Gar nicht oder viel zu spät getippt: Der Planet dreht eine **Extra-Runde** (kein Sprung zum nächsten Feld) und es kostet ein Herz. Kometen gibt es erst, wenn wirklich alle Herzen weg sind. **🧱 Strecken-Baukasten:** Kästchen (1, ½, 1½, ¼, ¾, 1¼, 1¾ Schläge) aneinanderreihen, Sonderfelder setzen, anhören, speichern, spielen, **als Datei herunterladen und wieder einspielen** (`.tippfit-strecke.json`). Eigene Strecken wandern auch mit der Kontosicherung mit. | Punkte, Treffer, Level, Sterne pro Level (Perfekt / Früh / Spät / Sehr früh / Sehr spät / Extra-Runde) |
+| 🪐 **Planeten-Tanz** (für Anfänger) | Zwei Planeten (rot und blau) tanzen umeinander. Kommt der kreisende Planet über dem nächsten Feld an, drückt man die Taste, die auf dem Feld steht. Ein gestrichelter Bogen mit Pfeil zeigt, wohin es geht, ein schrumpfender Ring zeigt, wann; oben steht „Nächstes Feld: …“. **Tasten frei wählbar** (2 oder 4): Wer eine Taste aus der oberen oder unteren Reihe wählt, bekommt die passende Grundreihen-Taste vorgeschlagen (z. B. r → f), damit der Griffweg klar wird; bei Grundreihen-Tasten wählt man die zweite selbst. Der Rhythmus entsteht aus dem Weg: geradeaus = 1 Schlag, enge Kurve = ½, weite Kurve = 1½, schräge Felder = ¼ / ¾ / 1¼. **35 Level in 6 Welten** mit eigener, im Browser komponierter Musik (6 Lieder mit Intro, Groove, zwei Melodieteilen und Treffer-Glocken). **Farbige Sonderfelder:** 🌀 Richtungswechsel (lila), 🐇 schneller (orange), 🐢 langsamer (türkis), 🔀 Tastenwechsel (gelb). Etwas zu spät getippt? Kein Problem, das nächste Feld kommt dann einfach etwas früher. Gar nicht oder viel zu spät getippt: Der Planet dreht eine **Extra-Runde** (kein Sprung zum nächsten Feld) und es kostet ein Herz. Kometen gibt es erst, wenn wirklich alle Herzen weg sind. **🎧 Eigene Lieder** (seit 2.4) stehen ganz unten in der Level-Liste, nach Stufe 1–5 sortiert, mit eigenen Sternen: Die Felder liegen auf dem Bass, der Planet wird mit dem Lied schneller und langsamer. **🧱 Strecken-Baukasten:** Kästchen (1, ½, 1½, ¼, ¾, 1¼, 1¾ Schläge) aneinanderreihen, Sonderfelder setzen, anhören, speichern, spielen, **als Datei herunterladen und wieder einspielen** (`.tippfit-strecke.json`). Eigene Strecken wandern auch mit der Kontosicherung mit. | Punkte, Treffer, Level, Sterne pro Level (Perfekt / Früh / Spät / Sehr früh / Sehr spät / Extra-Runde) |
 | ⏱️ **Tempo-Test** | 35 Thementexte mit je mindestens 1200 Anschlägen, sortiert nach **Schwierigkeit** (🟢 leicht, 🟡 mittel, 🟠 schwer, 🔴 extrem schwer; auch „Zufällig: nur eine Stufe“ wählbar), davon 15 **💻 EDV-Texte** (Passwörter, Phishing, Datensicherung, KI …). 9 sind sofort frei, weitere werden mit jedem Tempo-Test freigeschaltet. Text auswählen oder zufällig, Dauer 30 s bis 10 min oder **eigene Zeit**. Rücktaste erlaubt oder verboten (bei „In eigener Zeile“ und erlaubter Korrektur kann man in die eigene Zeile klicken oder mit ← → Pos1 Ende zur Fehlerstelle springen und dort verbessern). Vergleich mit dem letzten Mal beim selben Text. **Wo wird getippt?** „Im Text“ (Fehler sofort rot) oder „In eigener Zeile“ wie beim Abschreiben: Der Text läuft oben Zeile für Zeile mit (0–2 fertige Zeilen bleiben zum Nachlesen stehen), getippt wird darunter, Fehler werden erst am Ende Wort für Wort ausgewertet. **Eigene Texte** (Überschrift, großes Textfeld und **Quelle**, die im Ergebnis und im PDF steht) lassen sich unter ⚙️ Einstellungen eintragen und sind sofort freigeschaltet. | Anschläge/Min, Genauigkeit, Fehler im Text am Ende, richtig verbessert |
 
 Alle Spiele mit Leveln zeigen oben einen **Levelbalken**: Wie weit ist es bis zum nächsten Level?
@@ -27,7 +27,7 @@ Vor der ersten Runde legt jede Schülerin und jeder Schüler ein **Profil** an: 
 
 Im Profil gibt es außerdem:
 - **🎯 Tagesziel** (großer Regler 10 Min. bis 2 Std. mit − / + und Schnellwahl 10, 15, 20, 30, 45 Min., 1, 1,5, 2 Std.) und den **📅 Übungskalender** (auch über „Tage in Folge geübt“ auf der Startseite): ein Kästchen pro Tag, schwarz = nicht geübt, kräftige Design-Farbe = Tagesziel erreicht, dazwischen abgestuft. Tage mit einem Erfolg sind **golden umrandet** 🏅. Mit ◀ ▶ blättert man durch die Monate, ein Klick auf einen Tag zeigt die Details.
-- **💾 Konto mitnehmen:** „Fortschritt sichern“ lädt eine Datei herunter (Runden, Rekorde, Lektionen, Erfolge, Käufe, Profilbild, Einstellungen, eigene Texte). Auf dem anderen Rechner „📂 Fortschritt einspielen“ (auch direkt auf der Startseite, solange noch kein Name eingetragen ist). Ist dort schon ein Profil, kann man **zusammenführen** oder **ersetzen** (für geteilte Schul-PCs). **Eigene Lieder sind nicht enthalten** (die Musikdateien sind zu groß): Beim Sichern und beim Einspielen zeigt TippFit eine Warnung mit den fehlenden Liedern. Die Musikdateien selbst mitnehmen und auf dem neuen Rechner unter ⚙️ Einstellungen wieder hinzufügen.
+- **💾 Konto mitnehmen:** „Fortschritt sichern“ lädt eine Datei herunter (Runden, Rekorde, Lektionen, Erfolge, Käufe, Profilbild, Einstellungen, eigene Texte). Auf dem anderen Rechner „📂 Fortschritt einspielen“ (auch direkt auf der Startseite, solange noch kein Name eingetragen ist). Ist dort schon ein Profil, kann man **zusammenführen** oder **ersetzen** (für geteilte Schul-PCs). **Eigene Lieder:** Die Angaben (Titel, Künstler, Quelle, Erkennungs-Version, für welches Spiel) und die Planeten-Tanz-Sterne wandern mit, die Musikdateien selbst nicht (zu groß). Auf dem neuen Rechner steht beim Lied „⚠️ Datei fehlt“: unter ⚙️ Einstellungen → Eigene Lieder „📂 Datei neu wählen“ oder das Lied entfernen.
 - **📊 Lernstandsbericht (PDF, letzte 30 Tage):** Übungstage, Minuten pro Tag als Diagramm, Tabelle pro Spiel (Runden, Zeit, Bestwert, Ø Genauigkeit, Entwicklung), Verlaufsdiagramme und die 5 schwierigsten neuen Erfolge. Oben rechts steht der Kennwert **W7** (Erklärung unter „Neu in Version 11“).
 
 Im Profil stehen **alle bisherigen Runden** (20 auf einmal, „Weitere Runden anzeigen“ für mehr), filterbar nach Modus, und jede Runde lässt sich erneut als **PDF** herunterladen. Jede Runde zeigt ihr **Level** (bzw. Lektion oder Testdauer). Die Klasse steht auf jedem PDF oben rechts und im Info-Block.
@@ -88,6 +88,8 @@ Filmmusik wie *Interstellar* (Hans Zimmer) ist urheberrechtlich geschützt und d
 
 **Lizenz-Hinweis:** NCS erlaubt die freie Nutzung nach eigenen Angaben für Videos und Streams (YouTube, Twitch …). Für Spiele/Apps ist eine eigene Lizenz nötig. Deshalb sind keine NCS-Lieder eingebaut. Vor dem Einbinden bitte bei NCS nachfragen (ncs.io → Licensing) oder eigene/CC0-Musik verwenden.
 
+**Takt-Erkennung „Neu (2.4)“ (Standard):** Rechnet gründlicher und läuft im Hintergrund. Man kann währenddessen alles andere machen, auch spielen. Der Fortschritt steht in den Einstellungen und sonst unten am Rand. Ist ein Lied fertig, kommt ein kleiner Hinweis, sobald man wieder im Menü ist. Die alte Erkennung („Klassisch“) bleibt wählbar: global unter ⚙️ Einstellungen → Eigene Lieder, für einzelne Lieder unter „⚙️ erweitert“ (wird gemerkt). Mehr dazu unter „Neu in Version 2.4“.
+
 **Tempo bei eigenen Liedern:** Seit Version 12 wird die Aufnahme bei weniger Tempo einfach langsamer abgespielt (wie eine langsamer gedrehte Platte). Dadurch klingt sie etwas tiefer, aber ohne Störgeräusche, und es gibt keine Wartezeit mehr. Über 100 % klingt sie entsprechend etwas höher.
 
 ## Bedienung (neu in Version 20)
@@ -109,6 +111,31 @@ Filmmusik wie *Interstellar* (Hans Zimmer) ist urheberrechtlich geschützt und d
   - Extras einzelner Designs: 🌌 Galaxie (Größe, Neigung von „von oben“ bis „von der Seite“, Drehung), Magic Fluid (Maus-Stärke, Zufall, **Größe der Farbwolken**, Lebensdauer der Farbe), Pixel-Weltraum (eigene Pixel-Figuren malen), Tageszeit (Ort, Wetter, Uhrzeit vorspulen).
 - **Tageszeit (live):** Himmel, Sonne, Mond und sogar Kacheln und Menüband folgen dem echten Sonnenstand (ohne Internet, nur über die Uhrzeit). Wer möchte, schaltet **echtes Wetter** dazu: Dann wird nur der ungefähre Ort (Koordinaten, gerundet) an open-meteo.com geschickt.
 - Bei „Animationen aus“ steht jeder Hintergrund still.
+
+## Neu in Version 2.4
+
+- **🎧 Neue Takt-Erkennung für eigene Lieder** (Standard, die alte bleibt wählbar):
+  - Global unter ⚙️ Einstellungen → Eigene Lieder: „Neu (2.4)“ oder „Klassisch“. Pro Lied unter „⚙️ erweitert“ abweichend einstellbar, das wird gemerkt.
+  - Erkennt Tempo-Wechsel und leise Stellen viel besser: Die Lautstärke wird je Frequenzband laufend angeglichen, das Tempo wird über das ganze Lied verfolgt.
+  - Bei kräftigem Bass um 120 BPM wird nicht mehr nur jeder zweite Bass-Ton erkannt.
+  - Steine nur auf hörbaren Tönen im Takt-Raster. Der Bass kommt immer, wenn man ihn hört. Leise Stellen bekommen weniger Steine, in einer leisen Stelle mit nur Bass gibt es nur Bass-Steine.
+  - Gemessen an 19 Testliedern mit Vergleichs-Schlägen: Treffer der Schläge 89 % → 96 %, richtiges Tempo 14 von 18 → 17 von 19.
+  - Die Erkennung läuft im Hintergrund (eigener Rechen-Prozess) mit Fortschrittsbalken. Man kann währenddessen spielen. Der Fortschritt steht unten am Rand, wenn man nicht in den Einstellungen ist. Ist ein Lied fertig, kommt ein kleiner Hinweis, sobald man wieder im Menü ist.
+- **🪐 Planeten-Tanz mit eigenen Liedern:**
+  - Lieder ganz unten in der Level-Liste unter „🎧 Eigene Lieder“, nach Stufe 1–5 sortiert, mit eigenen Sternen. Die normalen Level bleiben unverändert.
+  - Pro Lied wählbar: für Takt-Tasten, für Planeten-Tanz oder für beide (Standard).
+  - Die Felder liegen immer auf dem Bass, ohne Zwischentöne. Wo lange kein Bass kommt, helfen hörbare Töne genau auf dem Schlag aus.
+  - Wird das Lied schneller oder langsamer, wird es der Planet auch (🐇/🐢). Dazu kommen Richtungswechsel (↻) und bei 3–4 Tasten Tausch-Felder (🔀).
+  - Bei „locker“ und schnellen Liedern kommt nur jeder zweite Schlag.
+  - Verpasst? Das Lied wartet nicht, es zählt als verpasst und kostet ein Herz.
+  - Es gelten dieselben Tasten wie bei den normalen Leveln.
+- **💾 Lieder in der Sicherung:** Die Angaben zu eigenen Liedern und die Planeten-Tanz-Sterne wandern mit. Fehlt die Datei auf dem neuen Rechner, steht dort „⚠️ Datei fehlt“: Datei neu wählen oder Lied entfernen.
+- **🎵 Takt-Tasten:**
+  - Zwei neue eingebaute Lieder, nur die Melodie, ohne Text: **Deutschlandhymne** (Joseph Haydn, 1797) und **Bayernhymne** (Konrad Max Kunz, 1860). Beide sind gemeinfrei und werden im Browser erzeugt.
+  - Solange ein Lied lädt oder erkannt wird, darf man frei tippen. Das zählt nicht in die Auswertung.
+- **🏎️ Tipp-Rennen:** Schon während des 3-Sekunden-Countdowns tippen (Fehler werden rot angezeigt). Beim Start geht es zurück zum ersten Wort, das Warmtippen zählt nie.
+- **🔤 Wort-Sprint:** Nach dem Ändern der Wort-Schwierigkeit zeigte die neue Runde manchmal das falsche erste Wort. Behoben.
+- **🎨 Fehlerfarben:** Falsch getippte Buchstaben sind jetzt in allen Designs gut lesbar (vorher teils weiß auf weiß), passend zum Design. Betroffen waren Polarlicht, Retro-Arcade, 8-Bit, Schwarzes Loch, Stadt bei Nacht, Japanischer Regen, Bibliothek, Pixel-Weltraum, Atlantis, Magic Fluid und Sonnensystem 3D. Bei Magic Fluid sind in Spielen keine leeren Glas-Rahmen mehr zu sehen.
 
 ## Neu in Version 2.3
 
@@ -282,7 +309,10 @@ Wenn die Schulrechner beim Abmelden den Browser zurücksetzen, sollten die SuS a
 | `js/data.js` | **Lektionen (Reihenfolge)**, Wörter, Thementexte und deren Freischaltung (`TEXT_UNLOCKS`), Tipps |
 | `js/games/lessons.js` | Aufbau der Lektionsteile (reiner/umgekehrter Griff …) |
 | `js/songs.js` | Lieder für Takt-Tasten (Noten als Text), Schwierigkeitsgrenzen (`DIFF_TIERS`) |
-| `js/songlib.js` | Eigene Lieder (Audio-Dateien, Beat-Erkennung) |
+| `js/songlib.js` | Eigene Lieder (Audio-Dateien, Beat-Erkennung, Warteschlange, Steine) |
+| `js/beat2.js` | Takt-Erkennung „Neu (2.4)“ (läuft in einem Hintergrund-Prozess) |
+| `js/songjobs.js` | Fortschritt der Erkennung am Rand und Hinweis „Lied ist bereit“ |
+| `css/v24.css` | Fehlerfarben je Design, Lieder-Verwaltung (Version 2.4) |
 | `js/achievements.js` | Erfolge und Freischaltungen (`UNLOCKS`) |
 | `js/cosmetics.js` | Spiel-Hintergründe (durch Leistung freigeschaltet) |
 | `js/profile.js` | Profil, Profilbilder, letzte Runden, Tagesziel |
@@ -290,7 +320,7 @@ Wenn die Schulrechner beim Abmelden den Browser zurücksetzen, sollten die SuS a
 | `js/account.js` | Konto sichern/einspielen |
 | `js/backup.js` | Erinnerung ans Sichern, Warnung bei vollem Speicher |
 | `js/calendar.js` | Übungskalender (Heatmap) |
-| `js/racetexts.js` | 115 Kurztexte für das Tipp-Rennen (eigene einfach anfügen) |
+| `js/racetexts.js` | 503 Kurztexte für das Tipp-Rennen (eigene einfach anfügen) |
 | `js/stats.js` | Statistik im Profil und im Finale |
 | `js/finale.js` | Großes Finale, wenn alle Erfolge geschafft sind |
 | `js/welcome.js` | Einführung beim ersten Öffnen |

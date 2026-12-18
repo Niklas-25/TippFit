@@ -199,27 +199,79 @@
   }
 
   // Eigene Lieder verwalten
+  // v2.4: je Lied – für welche Spiele, welche Takt-Erkennung (erweitert), fehlende Datei neu wählen
   function renderSongs() {
-    const list = SongLib.list();
-    $('song-list').innerHTML = list.length ? list.map(m => `<li><div><b>${escapeHTML(m.title || 'Ohne Titel')}</b>${m.artist ? ' – ' + escapeHTML(m.artist) : ''} <span class="badge">${tierBadge(SongLib.tier(m))}${SongLib.tier(m) && m.bpm ? ' · ' + m.bpm + ' BPM' : ''}</span>
-      <small>${escapeHTML(SongLib.creditOf(m))}</small></div><button class="btn small danger" data-del="${m.id}">Entfernen</button></li>`).join('')
-      : '<li><small>Noch keine eigenen Lieder.</small></li>';
-    $('song-list').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+    const list = SongLib.list(), job = SongLib.job, queued = SongLib.queued;
+    const eng = SongLib.globalEngine();
+    document.querySelectorAll('input[name="beat-engine"]').forEach(r => { r.checked = r.value === eng; });
+    const state = m => {
+      if (m.missing) return '<span class="badge warn">📂 Musikdatei fehlt</span>';
+      if (job && job.id === m.id) return `<span class="badge">⏳ Takt wird erkannt … ${Math.round(job.p * 100)} %</span>`;
+      const t = SongLib.tier(m);
+      if (!t) return `<span class="badge">⏳ ${queued.includes(m.id) ? 'wartet auf die Takt-Erkennung' : 'wird bewertet'}</span>`;
+      return `<span class="badge">${tierBadge(t)}${m.bpm ? ' · ' + m.bpm + ' BPM' : ''}</span>`;
+    };
+    $('song-list').innerHTML = list.length ? list.map(m => {
+      const use = m.use || {}, id = escapeHTML(m.id);
+      return `<li class="song-item${m.missing ? ' missing' : ''}"><div class="song-main"><b>${escapeHTML(m.title || 'Ohne Titel')}</b>${m.artist ? ' – ' + escapeHTML(m.artist) : ''} ${state(m)}
+      <small>${escapeHTML(SongLib.creditOf(m))}</small>
+      <div class="song-use" role="group" aria-label="Spiele für ${escapeHTML(m.title || 'dieses Lied')}">
+        <label class="chip-check"><input type="checkbox" data-use="rhythm" data-id="${id}"${use.rhythm === false ? '' : ' checked'}> 🎵 Takt-Tasten</label>
+        <label class="chip-check"><input type="checkbox" data-use="orbit" data-id="${id}"${use.orbit === false ? '' : ' checked'}> 🪐 Planeten-Tanz</label>
+      </div>
+      ${m.missing ? `<p class="hint">Dieses Lied kommt aus einer Sicherung. Wähle die Musikdatei noch einmal aus – oder entferne das Lied.</p>` : `<details class="song-adv"><summary>⚙️ erweitert</summary>
+        <label>Takt-Erkennung für dieses Lied:
+          <select class="field" data-engine="${id}">
+            <option value="auto"${!m.engine ? ' selected' : ''}>wie oben eingestellt (${SongLib.ENGINES[eng]})</option>
+            <option value="v2"${m.engine === 'v2' ? ' selected' : ''}>${SongLib.ENGINES.v2}</option>
+            <option value="v1"${m.engine === 'v1' ? ' selected' : ''}>${SongLib.ENGINES.v1}</option>
+          </select></label>
+        <p class="hint">Tipp: Spiel das Lied mit beiden Versionen in Takt-Tasten und nimm die, bei der die Steine besser zur Musik passen.</p></details>`}
+      </div><div class="song-btns">${m.missing ? `<button class="btn small primary" data-attach="${id}">📂 Datei neu wählen</button>` : ''}<button class="btn small danger" data-del="${id}">Entfernen</button></div></li>`;
+    }).join('') : '<li><small>Noch keine eigenen Lieder.</small></li>';
+    const L = $('song-list');
+    L.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
       if (!confirm('Dieses Lied entfernen?')) return;
       await SongLib.remove(b.dataset.del);
       renderSongs();
     });
+    L.querySelectorAll('[data-use]').forEach(c => c.onchange = async () => {
+      const m = SongLib.get(c.dataset.id); if (!m) return;
+      const use = Object.assign({ rhythm: true, orbit: true }, m.use, { [c.dataset.use]: c.checked });
+      await SongLib.update(m.id, { use });
+    });
+    L.querySelectorAll('[data-engine]').forEach(sel => sel.onchange = async () => {
+      await SongLib.update(sel.dataset.engine, { engine: sel.value === 'auto' ? undefined : sel.value });
+      renderSongs();
+    });
+    L.querySelectorAll('[data-attach]').forEach(b => b.onclick = () => {
+      const inp = document.createElement('input');
+      inp.type = 'file'; inp.accept = 'audio/*';
+      inp.onchange = async () => {
+        const f = inp.files[0]; if (!f) return;
+        try { await SongLib.attach(b.dataset.attach, f); renderSongs(); }
+        catch (e) { alert('Die Datei konnte nicht gelesen werden (' + e.message + ').'); }
+      };
+      inp.click();
+    });
   }
   function initSongs() {
+    document.querySelectorAll('input[name="beat-engine"]').forEach(r => r.addEventListener('change', () => {
+      if (!r.checked) return;
+      Settings.set({ beatEngine: r.value });
+      SongLib.engineChanged();
+      renderSongs();
+    }));
+    window.addEventListener('songlib-progress', () => { if (document.body.dataset.screen === 'settings') renderSongs(); });
     $('song-add').addEventListener('click', async () => {
       const f = $('song-file').files[0];
       const msg = $('song-msg');
       if (!f) { msg.textContent = 'Bitte zuerst eine Musikdatei auswählen.'; return; }
       if (!$('song-title').value.trim() || !$('song-artist').value.trim()) { msg.textContent = 'Bitte Titel und Künstler:in angeben (für die Quellenangabe).'; return; }
-      msg.textContent = 'Wird gespeichert und bewertet …';
+      msg.textContent = 'Wird gespeichert …';
       try {
-        const meta = await SongLib.add(f, { title: $('song-title').value.trim(), artist: $('song-artist').value.trim(), link: $('song-link').value.trim(), credit: $('song-credit').value.trim() });
-        msg.textContent = `✅ Gespeichert – Schwierigkeit: ${tierBadge(SongLib.tier(meta))}${meta.bpm ? ` (${meta.bpm} BPM)` : ''}. Du findest das Lied jetzt bei Takt-Tasten.`;
+        await SongLib.add(f, { title: $('song-title').value.trim(), artist: $('song-artist').value.trim(), link: $('song-link').value.trim(), credit: $('song-credit').value.trim() });
+        msg.textContent = '✅ Gespeichert. Der Takt wird jetzt im Hintergrund erkannt – du kannst währenddessen weitermachen, auch spielen. Wenn es fertig ist, kommt ein kurzer Hinweis.';
         ['song-file', 'song-title', 'song-artist', 'song-link', 'song-credit'].forEach(id => { $(id).value = ''; });
         renderSongs();
       } catch (e) {

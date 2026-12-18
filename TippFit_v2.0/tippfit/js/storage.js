@@ -46,7 +46,7 @@ const Store = {
 
 // ---------- Einstellungen ----------
 const Settings = {
-  defaults: { theme: 'system', music: 50, sfx: 70, sfxPack: 'classic', latency: 0, dailyGoal: 20, bgm: 'off', motion: 'on', perf: 'off', perfDetail: 50, perfFps: 30, bgInGame: 'off', liveSky: 'off' },
+  defaults: { theme: 'system', music: 50, sfx: 70, sfxPack: 'classic', latency: 0, dailyGoal: 20, bgm: 'off', motion: 'on', perf: 'off', perfDetail: 50, perfFps: 30, bgInGame: 'off', liveSky: 'off', beatEngine: 'v2' },
   // Animationen im Menü: 'on' (Standard), 'off' oder 'system' (wie „Bewegung reduzieren“ im Betriebssystem)
   motionOff() { const m = this.get().motion; return m === 'off' || (m === 'system' && matchMedia('(prefers-reduced-motion: reduce)').matches); },
   get() {
@@ -326,9 +326,12 @@ const History = {
       customTexts: Store.get('customTexts', []), typedLogs: Store.get('typedLogs', {}),
       // nur die Namen der eigenen Lieder (die Musikdateien selbst sind zu groß) – für einen Hinweis beim Einspielen
       songNames: (typeof SongLib !== 'undefined' ? SongLib.list() : []).map(m => [m.title || 'Ohne Titel', m.artist || ''].filter(Boolean).join(' – ')),
+      // v2.4: Angaben der eigenen Lieder (ohne Musikdatei) – auf dem neuen Rechner nur noch die Datei neu wählen
+      songMetas: typeof SongLib !== 'undefined' ? SongLib.exportMetas() : [],
+      orbitSongs: Store.get('orbit_songprog', {}),
       purchases: Store.get('purchases', {}), seenAch: Store.get('seenAch', ''), garage: Store.get('garage', null), keystats: Store.get('keystats', null), letterCount: (typeof KeyStats !== 'undefined' ? (KeyStats.save(), Store.get('letterCount', null)) : null),
       // Einstellungen (ohne Ton-Verzögerung – die hängt vom Gerät ab)
-      settings: (() => { const st = Settings.get(); return { theme: st.theme, sfxPack: st.sfxPack, music: st.music, sfx: st.sfx, dailyGoal: st.dailyGoal }; })(),
+      settings: (() => { const st = Settings.get(); return { theme: st.theme, sfxPack: st.sfxPack, music: st.music, sfx: st.sfx, dailyGoal: st.dailyGoal, beatEngine: st.beatEngine }; })(),
       // v22: Sterne im Planeten-Tanz und eigene Strecken
       orbitProgress: Store.get('orbit_progress', {}), orbitTracks: typeof Orbit !== 'undefined' ? Orbit.tracks() : Store.get('orbit_tracks', []),
       // v23: eigenes Buch aus der Bibliothek
@@ -390,6 +393,17 @@ const History = {
       }
       Store.set('orbit_progress', here);
     }
+    // v2.4: Sterne bei eigenen Liedern im Planeten-Tanz (höchster Wert zählt)
+    const os = S.obj(data.orbitSongs);
+    if (os) {
+      const here = mode === 'replace' ? {} : Store.get('orbit_songprog', {});
+      for (const k in os) {
+        const v = S.obj(os[k]);
+        if (!/^c[a-z0-9]{3,16}$/.test(k) || !v || !Number.isInteger(v.stars) || v.stars < 1 || v.stars > 3) continue;
+        if (!here[k] || here[k].stars < v.stars) here[k] = { stars: v.stars, date: S.validDate(v.date) ? v.date : new Date().toISOString() };
+      }
+      Store.set('orbit_songprog', here);
+    }
     // v23: eigene Strecken aus dem Baukasten (alte Winkel-Strecke aus Version 22 wird umgewandelt)
     const inTracks = (Array.isArray(data.orbitTracks) ? data.orbitTracks.slice(0, 30) : []).concat(S.obj(data.orbitCustom) ? [data.orbitCustom] : []);
     if (inTracks.length && typeof Orbit !== 'undefined') {
@@ -439,6 +453,7 @@ const History = {
         if (S.num(st.music, 0, 100)) ok.music = st.music;
         if (S.num(st.sfx, 0, 100)) ok.sfx = st.sfx;
         if (S.num(st.dailyGoal, 10, 120)) ok.dailyGoal = st.dailyGoal;
+        if (st.beatEngine === 'v1' || st.beatEngine === 'v2') ok.beatEngine = st.beatEngine;
         Settings.set(ok);
       }
       const gs = S.obj(data.gameSettings);

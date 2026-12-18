@@ -177,6 +177,7 @@ const Orbit = (() => {
       if (m === 'swirl') sign = -sign;
       if (m && MODS[m].f) d = d / (cfg && cfg.tempo === 'turbo' && turboOpen() ? MODS[m].f2 : MODS[m].f);
       if (m === 'swap') side = 1 - side;
+      if (level.ds) d = level.ds[Math.min(i, level.ds.length - 1)];   // v2.4: eigene Lieder – Tempo je Feld aus der Aufnahme
       const t = { x, y, mod: m, B, T, d, sign, inDir: dirIn, key: '' };
       if (i > 0) {
         const ch = letters[(i - 1) % letters.length];
@@ -196,8 +197,9 @@ const Orbit = (() => {
         dir = mod(start + sign * beats * 180, 360);
         // Würde der Weg bald über alte Felder laufen? Dann hier einen Wirbel setzen und anders herum abbiegen
         // (ein paar Felder vorausgedacht, damit die Strecke übersichtlich bleibt).
-        if (beats !== 1 && !m && i > 0) {
-          const pts = tiles.map(q => [q.x, q.y]);
+        if (beats !== 1 && (!m || (level.ds && MODS[m].f)) && i > 0 && !(level.ds && i - (level.lastFlip || -9) < 2)) {
+          // eigene Lieder (sehr lange Strecken): nur die letzten Felder zählen, die sieht man noch
+          const pts = (level.ds ? tiles.slice(-40) : tiles).map(q => [q.x, q.y]);
           const cost = sg => {
             let cx = x, cy = y, din = dirIn, c = 0;
             const ps = pts.slice();
@@ -211,7 +213,7 @@ const Orbit = (() => {
             return c;
           };
           const keep = cost(sign), flip = cost(-sign);
-          if (flip + 1 < keep) { sign = -sign; t.sign = sign; t.mod = 'swirl'; dir = mod(start + sign * beats * 180, 360); }
+          if (flip + 1 < keep) { sign = -sign; t.sign = sign; t.mod = 'swirl'; dir = mod(start + sign * beats * 180, 360); if (level.ds) level.lastFlip = i; }
         }
       }
       t.dir = dir;
@@ -310,6 +312,113 @@ const Orbit = (() => {
     return { name: String(o.name || 'Eigene Strecke').slice(0, 40), bpm, w, path, mods, r: [1], n: path.length, world: { id: 'own', icon: '✏️', name: 'Eigene Strecke', style: STYLES[o.style] ? o.style : 'sonne' }, no: 0 };
   }
 
+  // ---------- v2.4: eigene Lieder als Level ----------
+  // Felder liegen nur auf hörbaren Bass-Tönen (auf dem Schlag, bei „normal“/„Profi“ auch auf der halben Zählzeit),
+  // keine Zwischentöne. Wo lange kein Bass kommt, helfen hörbare Töne genau auf dem Schlag aus.
+  // Die Zeit jedes Felds stammt aus der Aufnahme. Daraus ergibt sich das Tempo des Planeten je Feld:
+  // Ein Schritt ist ½, 1 oder 1½ „Planeten-Schläge“ (90°, 180°, 270°); welcher, wählt eine kleine Optimierung so,
+  // dass der Planet möglichst gleichmäßig läuft. Wird das Lied schneller oder langsamer, wird es der Planet auch (🐇/🐢).
+  const songProg = () => Store.get('orbit_songprog', {});
+  function songChoices() {
+    if (typeof SongLib === 'undefined') return [];
+    return SongLib.playable('orbit').slice().sort((a, b) => (a.orbit || 9) - (b.orbit || 9) || String(a.title).localeCompare(String(b.title), 'de'));
+  }
+  function songLevel(meta, an, duration, c) {
+    const Bt = an.beats || [];
+    if (Bt.length < 8) throw new Error('Im Lied wurde kein Takt gefunden.');
+    const T = i => i < 0 ? Bt[0].t + i * an.beatLen : i < Bt.length ? Bt[i].t : Bt[Bt.length - 1].t + (i - Bt.length + 1) * an.beatLen;
+    const tAt = p => { const i = Math.floor(p), f = p - i; return T(i) + (T(i + 1) - T(i)) * f; };
+    const beatAt = t => { let lo = 0, hi = Bt.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (Bt[m].t <= t) lo = m; else hi = m - 1; } return lo; };
+    const halves = c.diff !== 'easy', end = duration - 0.4;
+    // „locker“ bei schnellen Liedern (Schlag unter 0,42 s): nur jeder 2. Schlag (der mit dem kräftigeren Bass)
+    const unit = !halves && an.beatLen < 0.42 ? 2 : 1;
+    let par = 0;
+    if (unit === 2) { let ev = 0, od = 0; for (const k of an.kicks || []) { const i = beatAt(k.t); if (Math.abs(k.t - T(i)) < 0.05) { if (i % 2) od += k.s; else ev += k.s; } } par = od > ev ? 1 : 0; }
+    const okPos = p => unit === 1 || (p % 1 === 0 && p % 2 === par);
+    const pos = new Map();   // Position im Raster (Schlag-Index, auch x,5) → Stärke
+    const put = (p, w) => { if (okPos(p) && tAt(p) >= 1 && tAt(p) <= end) pos.set(p, Math.max(pos.get(p) || 0, w)); };
+    // 1. Bass
+    for (const k of an.kicks || []) {
+      if (k.e < 0.02 || k.s < 0.3) continue;
+      const i = beatAt(k.t), L = T(i + 1) - T(i), f = (k.t - T(i)) / L, tol = Math.min(0.05, L * 0.15);
+      for (const q of halves && k.s >= 0.45 ? [0, 0.5, 1] : [0, 1]) if (Math.abs(f - q) * L < tol) { put(i + q, 1 + k.s); break; }
+    }
+    // 2. Lücken ab 2 Schlägen (bzw. 4 bei jedem 2. Schlag): hörbare Töne genau auf dem Schlag (keine Zwischentöne)
+    {
+      const ps = [...pos.keys()].sort((a, b) => a - b);
+      const first = Bt.findIndex(b => b.t >= 1 && b.e >= 0.02);
+      const edges = [first >= 0 ? first - unit : 0].concat(ps, [Bt.length]);
+      for (let j = 1; j < edges.length; j++) {
+        let last = edges[j - 1];
+        if (edges[j] - last < 2 * unit) continue;
+        for (let b = Math.floor(last) + 1; b < edges[j]; b++) {
+          const x = Bt[b];
+          if (x && okPos(b) && x.e >= 0.02 && x.s >= 0.25 && b - last >= unit && edges[j] - b >= unit) { put(b, 0.5 + x.s); last = b; }
+        }
+      }
+    }
+    let P = [...pos.keys()].sort((a, b) => a - b);
+    // zu dicht (schnelle Lieder): halbe Zählzeiten unter 0,24 s Abstand weglassen
+    P = P.filter((p, i) => !(p % 1) || ((i === 0 || tAt(p) - tAt(P[i - 1]) >= 0.24) && (i === P.length - 1 || tAt(P[i + 1]) - tAt(p) >= 0.24)));
+    // halbe Zählzeiten: „normal“ höchstens eine je 2 Schläge, „Profi“ höchstens zwei Halbe hintereinander
+    // (sonst läuft der Weg im Kreis über alte Felder)
+    { const out = []; let lastHalf = -9, run = 0;
+      for (const p of P) {
+        if (p % 1) {
+          const prev = out[out.length - 1], g = prev === undefined ? 1 : p - prev;
+          if (c.diff === 'hard' ? (g === 0.5 && run >= 1) : p - lastHalf < 2) continue;
+          lastHalf = p;
+        }
+        const prev = out[out.length - 1];
+        run = prev !== undefined && p - prev === 0.5 ? run + 1 : 0;
+        out.push(p);
+      }
+      P = out; }
+    if (P.length < 6) throw new Error('Im Lied wurden zu wenige Bass-Töne gefunden.');
+    // Feld 0 (Start) einen Schlag vor dem ersten Ton
+    const p0 = P[0] - 1, times = [tAt(p0)].concat(P.map(tAt)), gaps = [P[0] - p0].concat(P.slice(1).map((p, i) => p - P[i]));
+    // 3. Schritt-Längen wählen (½, 1, 1½), Tempo des Planeten d = Sekunden / Schritt möglichst gleichmäßig
+    const A = [0.5, 1, 1.5], n = gaps.length, lg = Math.log;
+    const cost = [], from = [];
+    for (let i = 0; i < n; i++) {
+      const G = times[i + 1] - times[i], L = G / gaps[i] * unit;   // Sekunden pro Planeten-Grundschlag hier
+      cost.push([]); from.push([]);
+      A.forEach((a, ai) => {
+        const d = G / a;
+        // bevorzugt: Planeten-Schlag = Musik-Schlag (oder 2 Schläge); zu schnell/zu langsam ist teuer
+        let own = Math.min(Math.abs(lg(d / L)), Math.abs(lg(d / (2 * L))) + 0.3) * 0.8 + (d < 0.24 ? 3 : 0) + (d > 1.5 ? 2 : 0) + (a !== 1 ? 0.25 : 0);
+        if (!i) { cost[i][ai] = own; from[i][ai] = -1; return; }
+        let best = Infinity, bj = 0;
+        A.forEach((b, bi) => {
+          const dp = (times[i] - times[i - 1]) / b, ch = Math.abs(lg(d / dp));
+          // kleine Schwankungen (Töne liegen nie ganz exakt) kosten wenig, echte Tempo-Sprünge viel
+          const c2 = cost[i - 1][bi] + own + (ch < 0.15 ? ch * 2 : 1 + ch * 4);
+          if (c2 < best) { best = c2; bj = bi; }
+        });
+        cost[i][ai] = best; from[i][ai] = bj;
+      });
+    }
+    const pick = new Array(n);
+    { let ai = cost[n - 1].indexOf(Math.min(...cost[n - 1])); for (let i = n - 1; i >= 0; i--) { pick[i] = A[ai]; ai = from[i][ai]; } }
+    const r = pick, ds = r.map((a, i) => (times[i + 1] - times[i]) / a);
+    ds.push(ds[ds.length - 1]);
+    // 4. Sonderfelder: 🐇/🐢 bei Tempo-Wechsel des Planeten, ↻/🔀 alle 32 Schläge (neuer Abschnitt)
+    const at = {}, many = keyList(c).length > 2;
+    let lastPhrase = Math.floor(P[0] / 32), flip = 0;
+    // Tempo des Planeten geglättet (Median über ±3 Felder) – nur echte Wechsel bekommen 🐇/🐢
+    const sm = ds.map((v, i) => { const w = ds.slice(Math.max(0, i - 3), i + 4).sort((a, b) => a - b); return w[w.length >> 1]; });
+    let ref = sm[0];
+    for (let i = 1; i < n; i++) {
+      const ch = sm[i] / ref;
+      if (ch < 1 / 1.12) { at[i] = 'fast'; ref = sm[i]; }
+      else if (ch > 1.12) { at[i] = 'slow'; ref = sm[i]; }
+      else { const ph = Math.floor(P[i - 1] / 32); if (ph !== lastPhrase && i > 4 && i < n - 2) { lastPhrase = ph; at[i] = many && flip++ % 2 ? 'swap' : 'swirl'; } }
+    }
+    const bpm = Math.round(60 / an.beatLen);
+    return { name: meta.title || 'Eigenes Lied', bpm, w: 'jhj hjh', r, n, ds, at, offset: times[0], songId: meta.id, meta, badge: '🎧',
+      world: { id: 'song', icon: '🎧', name: 'Eigenes Lied', style: 'sonne' }, no: 0 };
+  }
+
   // ---------- Spiel-Einstellungen ----------
   const OPT_LEVEL = () => {
     const prog = Store.get('orbit_progress', {});
@@ -320,6 +429,15 @@ const Orbit = (() => {
     });
     const own = tracks();
     if (own.length) { out.push(['group', '✏️ Eigene Strecken']); own.forEach(t => out.push(['own:' + t.id, `✏️ ${t.name} (${t.steps.length} Felder · ${t.bpm} BPM)`])); }
+    // v2.4: eigene Lieder ganz unten, nach Schwierigkeit (Stufe 1–5) sortiert
+    const songs = songChoices(), sp = songProg();
+    if (songs.length) {
+      out.push(['group', '🎧 Eigene Lieder']);
+      songs.forEach(m => {
+        const st = sp[m.id], rated = m.orbit && SongLib.tier(m);
+        out.push(['song:' + m.id, `🎧 ${m.title || 'Eigenes Lied'} · ${rated ? `Stufe ${m.orbit} von 5 · ${m.bpm} BPM` : '⏳ Takt wird noch erkannt'}${st ? ' · ' + '⭐'.repeat(st.stars) : ''}`]);
+      });
+    }
     return out;
   };
 
@@ -387,7 +505,7 @@ const Orbit = (() => {
       'Verpasst? Kein Problem – der Planet dreht eine Extra-Runde und du versuchst es nochmal.',
     options: [
       { id: 'level', type: 'select', label: 'Level', def: '1', choices: OPT_LEVEL,
-        note: '35 Level in 6 Welten. Die Level bauen aufeinander auf: Ein Level wird frei, sobald du das davor einmal geschafft hast – egal mit welchen Tasten. Jedes Level ist eine eigene Runde mit eigener Auswertung. Eigene Strecken baust du im Baukasten.' },
+        note: '35 Level in 6 Welten. Die Level bauen aufeinander auf: Ein Level wird frei, sobald du das davor einmal geschafft hast – egal mit welchen Tasten. Jedes Level ist eine eigene Runde mit eigener Auswertung. Eigene Strecken baust du im Baukasten. Ganz unten stehen deine eigenen Lieder (hinzufügen unter Einstellungen → Eigene Lieder): Dort drückst du immer auf dem Bass, der Planet folgt dem Tempo des Lieds.' },
       { id: 'tempo', type: 'seg', label: 'Tempo-Felder 🐇/🐢', short: 'Tempo-Felder', def: 'normal', choices: () => [['normal', '🙂 sanft (×1,25)'], ['turbo', turboOpen() ? '🔥 Turbo (×1,5)' : '🔒 Turbo (×1,5) – schaffe alle Level von „Hase und Schildkröte“', !turboOpen()]],
         note: 'So stark ändern die Hasen- und Schildkröten-Felder das Tempo. „Turbo“ wird frei, wenn du alle Level der Welt „Hase und Schildkröte“ geschafft hast.' },
       { id: 'diff', type: 'seg', label: 'Wie streng?', short: 'Strenge', def: 'normal',
@@ -481,8 +599,42 @@ const Orbit = (() => {
     return LEVELS[Math.max(1, Math.min(LEVELS.length, parseInt(no, 10) || 1)) - 1];
   }
 
+  // v2.4: eigenes Lied – erst laden und den Takt erkennen (dauert beim ersten Mal etwas), dann starten
+  let loadTok = null;
+  async function startSong(c) {
+    const id = c.level.slice(5), meta = typeof SongLib !== 'undefined' ? SongLib.get(id) : null;
+    const tok = loadTok = {};
+    cancelAnimationFrame(raf);
+    setupCanvas();
+    App.show('orbit');
+    $('orbit-kb').classList.add('hidden'); $('orbit-finger').classList.add('hidden');
+    App.setLevel('orbit', '🎧', 0, meta ? `🎧 ${meta.title || 'Eigenes Lied'}` : '🎧');
+    const back = () => { loadTok = null; App.hideOverlay('orbit'); App.setKeyHandler(null); toMenu(); };
+    App.setKeyHandler(k => { if (k === 'Escape') back(); });
+    const say = (title, html, err) => { if (loadTok === tok) App.showOverlay('orbit', title, `<div role="status">${html}</div>`, null, back, '', err ? '◀ Spielmenü' : '✖ Abbrechen'); };
+    if (!meta || meta.missing) { say('🎧 Lied nicht gefunden', '<p>Die Datei ist auf diesem Gerät nicht da. Wähle sie unter Einstellungen → Eigene Lieder neu aus.</p>', true); return; }
+    say(`🎧 ${escapeHTML(meta.title || 'Eigenes Lied')}`, '<p>Lied wird geladen …</p>');
+    try {
+      const buffer = await SongLib.loadBuffer(id);
+      if (loadTok !== tok) return;
+      say(`🎧 ${escapeHTML(meta.title || 'Eigenes Lied')}`, '<p>Takt wird erkannt …</p>');
+      let last = -1;
+      const an = await SongLib.analyze(id, buffer, { progress: p => { const q = Math.round(p * 10) * 10; if (q !== last) { last = q; say(`🎧 ${escapeHTML(meta.title || 'Eigenes Lied')}`, `<p>Takt wird erkannt … ${q} %</p>`); } } });
+      if (loadTok !== tok || document.body.dataset.screen !== 'orbit') return;
+      const lv = songLevel(meta, an, buffer.duration, c);
+      lv.buffer = buffer;
+      loadTok = null;
+      App.setKeyHandler(null);
+      start(Object.assign({}, c, { level: lv }));
+    } catch (e) {
+      say('🎧 Das hat nicht geklappt', `<p>${escapeHTML(e && e.message || 'Das Lied konnte nicht geladen werden.')}</p>`, true);
+    }
+  }
+
   function start(config) {
     cfg = config || cfg;
+    if (typeof cfg.level === 'string' && cfg.level.startsWith('song:')) { startSong(cfg); return; }
+    loadTok = null;
     setupCanvas();
     const lv = levelByNo(cfg.level) || LEVELS[0];
     const maxLives = cfg.diff === 'hard' ? 1 : 5;
@@ -504,10 +656,10 @@ const Orbit = (() => {
     hud();
     const kl = keyList(cfg);
     const chips = kl.map(k => `<kbd style="background:${s.kc[k].col};color:${s.kc[k].text}">${escapeHTML(k)}</kbd>`).join(' ');
-    App.showOverlay('orbit', `${lv.world.icon} ${lv.no ? 'Level ' + lv.no : 'Eigene Strecke'}: ${escapeHTML(lv.name)}`,
+    App.showOverlay('orbit', `${lv.world.icon} ${lv.no ? 'Level ' + lv.no : lv.songId ? 'Eigenes Lied' : 'Eigene Strecke'}: ${escapeHTML(lv.name)}`,
       `<p>Drück die Taste auf dem nächsten Feld (${chips}), sobald der kreisende Planet darüber ist. Jedes Feld hat die Farbe seiner Taste.</p>
-       <p class="orb-how"><span>⭕ Der Ring schrumpft – ist er so groß wie das Feld: <b>jetzt!</b></span><span>┅ Die gestrichelte Linie zeigt, wohin der Planet fliegt.</span><span>↻ Verpasst? Der Planet dreht eine Extra-Runde.</span></p>
-       <p class="muted">Erst zählen 4 Klicks ein. ${cfg.diff === 'easy' ? 'Locker-Modus: Herzen gehen nie aus.' : ''}</p>`,
+       <p class="orb-how"><span>⭕ Der Ring schrumpft – ist er so groß wie das Feld: <b>jetzt!</b></span><span>┅ Die gestrichelte Linie zeigt, wohin der Planet fliegt.</span><span>${lv.songId ? '🎧 Die Felder liegen auf dem Bass. Verpasst? Das Lied wartet nicht – weiter geht es mit dem nächsten Feld.' : '↻ Verpasst? Der Planet dreht eine Extra-Runde.'}</span></p>
+       <p class="muted">${lv.songId ? 'Der Planet wird mit dem Lied schneller und langsamer (🐇/🐢).' : 'Erst zählen 4 Klicks ein.'} ${cfg.diff === 'easy' ? 'Locker-Modus: Herzen gehen nie aus.' : ''}</p>`,
       () => { App.hideOverlay('orbit'); go(); }, () => { finish(true, 'menu'); }, "Los geht's! ▶", '◀ Spielmenü');
     cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
   }
@@ -526,19 +678,34 @@ const Orbit = (() => {
     s.mods = [...new Set(s.tiles.map(t => t.mod).filter(Boolean).map(m => MODS[m].short))];
     const t = s.tiles[0];
     s.cam = { x: t.x, y: t.y, z: 1 };
-    App.setLevel('orbit', lv.no || '✏️', 0, `${lv.world.icon} ${lv.name} · ${lv.bpm} BPM`);
+    App.setLevel('orbit', lv.no || lv.badge || '✏️', 0, `${lv.world.icon} ${lv.name} · ${lv.bpm} BPM`);
     showTarget();
   }
 
   // Spielzeit: gt = Audio-Uhr − t0. Start mit 4 Klicks Vorlauf.
-  function stopMusic(fade) { if (s && s.music) { try { s.music.stop(fade); } catch (e) {} s.music = null; } if (s && s.channel) { const c = s.channel; s.channel = null; setTimeout(() => { try { c.disconnect(); } catch (e) {} }, (fade || 0.25) * 1000 + 150); } }
+  function stopMusic(fade) {
+    if (s && s.src) {   // eigenes Lied: ausblenden und anhalten
+      const src = s.src, ch = s.channel, ac = Sound.audio(); s.src = null;
+      try { const f = Math.max(0.05, fade || 0.1); ch.gain.setTargetAtTime(0, ac.currentTime, f / 3); src.stop(ac.currentTime + f + 0.1); } catch (e) {}
+    }
+    if (s && s.music) { try { s.music.stop(fade); } catch (e) {} s.music = null; } if (s && s.channel) { const c = s.channel; s.channel = null; setTimeout(() => { try { c.disconnect(); } catch (e) {} }, (fade || 0.25) * 1000 + 150); } }
   function go() {
     const ac = Sound.audio();
     stopMusic(0.05);
     s.channel = Sound.songChannel();
-    if (ac && s.channel && typeof OrbitMusic !== 'undefined') s.music = OrbitMusic.create(ac, s.channel, s.styleId);
     const t = s.tiles[0];
-    s.t0 = Sound.now() + 0.35 + 4 * t.d;
+    if (s.level.songId && ac && s.channel && s.level.buffer) {
+      // Audio-Stelle 0 liegt bei A; Feld 0 liegt im Lied bei „offset“ – mindestens 4 Schläge Vorlauf zum Zuschauen
+      const off = s.level.offset, A = Sound.now() + 0.4 + Math.max(0, 4 * t.d - off);
+      s.t0 = A + off;
+      const src = ac.createBufferSource();
+      src.buffer = s.level.buffer; src.connect(s.channel); src.start(A);
+      s.src = src;
+      for (let k = 1; k <= 4; k++) { const at = s.t0 - k * t.d; if (at > Sound.now() + 0.05) Sound.tone({ freq: k === 4 ? 1320 : 990, dur: 0.035, type: 'square', vol: 0.05, at, dest: s.channel }); }
+    } else {
+      if (ac && s.channel && typeof OrbitMusic !== 'undefined') s.music = OrbitMusic.create(ac, s.channel, s.styleId);
+      s.t0 = Sound.now() + 0.35 + 4 * t.d;
+    }
     s.nextStep = -4;
     s.running = true; s.over = false; s.paused = false;
     App.setKeyHandler(onKey);
@@ -652,6 +819,19 @@ const Orbit = (() => {
     loseLife();
     hud();
   }
+  // v2.4: eigenes Lied – verpasst: Fehler zählen, der Planet rastet trotzdem ein (das Lied läuft weiter)
+  function skipTile() {
+    const k = s.cur + 1, tile = s.tiles[k];
+    s.counts.miss++; s.attempt.miss++;
+    s.problems[tile.key] = (s.problems[tile.key] || 0) + 1;
+    s.combo = 0; s.regain = 0;
+    s.judged[k] = 'miss'; s.cur = k;
+    float(tile, 'verpasst', '#ff9f43', 0.9);
+    if (k === s.tiles.length - 1) { levelDone(); showTarget(); hud(); return; }
+    if (cfg.diff === 'hard') { fail(); return; }
+    loseLife();
+    showTarget(); hud();
+  }
   function loseLife() {
     if (cfg.diff === 'easy') return;
     s.lives--; s.attempt.lost++;
@@ -696,18 +876,23 @@ const Orbit = (() => {
       const old = prog[lv.no];
       if (!old || old.stars < stars) prog[lv.no] = { stars, date: new Date().toISOString() };
       Store.set('orbit_progress', prog);
+    } else if (lv.songId) {   // v2.4: Sterne für eigene Lieder (eigene Liste, stört die Level nicht)
+      const prog = songProg(), old = prog[lv.songId];
+      if (!old || old.stars < stars) prog[lv.songId] = { stars, date: new Date().toISOString() };
+      Store.set('orbit_songprog', prog);
     }
     const last = s.tiles[s.tiles.length - 1];
     if (s.music) s.music.outro(last.B, s.t0 + last.T, last.d);
     else Sound.level();
+    if (s.src) setTimeout(() => stopMusic(1.5), 600);
     setTimeout(() => stopMusic(1.2), 2200);
     // v24: Nach jedem Level ist die Runde vorbei (eigene Auswertung, Punkte starten im nächsten Level bei 0)
     const next = lv.no && LEVELS[lv.no];
     s.nextLevel = next || null;
     setTimeout(() => {
       if (!s || s.over) return;
-      App.showOverlay('orbit', `🌀 ${lv.no ? 'Level ' + lv.no : 'Strecke'} geschafft!`,
-        `<p class="orb-stars">${'⭐'.repeat(stars)}${'☆'.repeat(3 - stars)}</p><p>${Math.round(rate * 100)} % Rhythmus-Wertung · ${a.hits} Treffer${a.miss ? ` · ${a.miss} Extra-Runden` : ''}${a.wrong ? ` · ${a.wrong} falsche Tasten` : ''}</p>
+      App.showOverlay('orbit', `🌀 ${lv.no ? 'Level ' + lv.no : lv.songId ? 'Lied' : 'Strecke'} geschafft!`,
+        `<p class="orb-stars">${'⭐'.repeat(stars)}${'☆'.repeat(3 - stars)}</p><p>${Math.round(rate * 100)} % Rhythmus-Wertung · ${a.hits} Treffer${a.miss ? ` · ${a.miss} ${lv.songId ? 'verpasst' : 'Extra-Runden'}` : ''}${a.wrong ? ` · ${a.wrong} falsche Tasten` : ''}</p>
          ${next ? `<p>🔓 Freigeschaltet: <b>${next.world.icon} ${next.no}. ${escapeHTML(next.name)}</b> (${next.bpm} BPM) – starte es im Spielmenü.</p>` : lv.no ? '<p>🎉 Das war das letzte Level!</p>' : ''}`,
         () => finish(false), next ? () => finish(false, 'next') : () => finish(false, 'menu'), 'Auswertung ▶', next ? `Level ${next.no} im Spielmenü` : 'Zum Spielmenü');
     }, 900);
@@ -741,9 +926,9 @@ const Orbit = (() => {
       schedule();
       // verpasst? (Zeitfenster vorbei) → Extra-Runde
       const k = s.cur + 1, tile = s.tiles[k];
-      if (tile && t > tile.T + windows(k).late) extraRound();
+      if (tile && t > tile.T + windows(k).late) { if (s.level.songId) skipTile(); else extraRound(); }
       const frac = s.cur / (s.tiles.length - 1);
-      if (s.level) App.setLevel('orbit', s.level.no || '✏️', frac, `${s.level.world.icon} ${s.level.name} · ${Math.round(frac * 100)} %`);
+      if (s.level) App.setLevel('orbit', s.level.no || s.level.badge || '✏️', frac, `${s.level.world.icon} ${s.level.name} · ${Math.round(frac * 100)} %`);
     }
     draw(t);
   }
@@ -973,15 +1158,15 @@ const Orbit = (() => {
     Results.show({
       mode: 'orbit', aborted: aborted && !s.done.length,
       title: s.done.length ? `${s.done.length} Level geschafft! 🪐` : (aborted ? 'Planeten-Tanz beendet' : 'Planeten-Tanz'),
-      detail: s.done.length ? (best ? `bis Level ${best}` : 'eigene Strecke') : (s.level.no ? `Level ${s.level.no}` : 'eigene Strecke'),
+      detail: s.level.songId ? `🎧 ${s.level.name}` : s.done.length ? (best ? `bis Level ${best}` : 'eigene Strecke') : (s.level.no ? `Level ${s.level.no}` : 'eigene Strecke'),
       stats: [['Punkte', s.score, 'score'], ['Treffer', acc + ' %', 'acc'], ['Level geschafft', s.done.length],
         ['Perfekt', c.perfect], ['Früh / Spät', `${c.early} / ${c.late}`], ['Sehr früh / sehr spät', `${c.vearly} / ${c.vlate}`],
-        ['Extra-Runden (verpasst)', c.miss], ['Falsche Taste', c.wrong], ['Viel zu früh gedrückt', c.stray], ['Beste Kombo', s.maxCombo],
+        [s.level.songId ? 'Verpasst' : 'Extra-Runden (verpasst)', c.miss], ['Falsche Taste', c.wrong], ['Viel zu früh gedrückt', c.stray], ['Beste Kombo', s.maxCombo],
         ['Sterne gesammelt', stars], ['Zersprungen', s.fails + '×']],
       metrics: { score: s.score, acc, level: best },
       extra: { level: best, keys: hits, perfect: c.perfect, stars, levels: s.done.length },
       problems: Results.problemList(s.problems, n => n + '× verpasst oder falsch'),
-      settings: cfg.summary.concat([['Geschaffte Level', levels || '–'], ['Musik', `„${STYLES[s.styleId] || 'Sonnenaufgang'}“ – im Browser erzeugt (TippFit)`]]),
+      settings: cfg.summary.concat([['Geschaffte Level', levels || '–'], ['Musik', s.level.songId ? SongLib.creditOf(s.level.meta) : `„${STYLES[s.styleId] || 'Sonnenaufgang'}“ – im Browser erzeugt (TippFit)`]]),
       seconds: sec,
       again: () => toMenu(),
       next: s.nextLevel ? { label: `▶ Level ${s.nextLevel.no}: ${s.nextLevel.name}`, fn: () => toMenu(s.nextLevel.no) } : null
@@ -1010,6 +1195,7 @@ const Orbit = (() => {
 
   App.registerPause('orbit', { pause() { pause(true); }, resume() { pause(false); } });
   App.onLeave('orbit', () => {
+    loadTok = null;
     if (s && !s.over) { s.over = true; s.running = false; cancelAnimationFrame(raf); clearInterval(s.cdTimer); stopMusic(0.1); Sound.release(); }
   });
   // Probefahrt aus dem Baukasten
@@ -1017,6 +1203,6 @@ const Orbit = (() => {
   // nur für automatische Tests
   window.__orbitState = () => s;
 
-  return { LEVELS, WORLDS, MODS, STYLES, BEATS, PATTERNS, build, timeAtBeat, parseCustom, cleanTrack, trackLevel, tracks, saveTrack, deleteTrack, keySet, play,
+  return { songLevel, LEVELS, WORLDS, MODS, STYLES, BEATS, PATTERNS, build, timeAtBeat, parseCustom, cleanTrack, trackLevel, tracks, saveTrack, deleteTrack, keySet, play,
     drawBg, palette, roundRect, levelCount: () => LEVELS.length, SKIN_IDS: Object.keys(SK) };
 })();

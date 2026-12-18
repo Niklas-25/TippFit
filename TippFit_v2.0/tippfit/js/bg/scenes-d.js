@@ -418,6 +418,8 @@ void main(){
       gl.uniform1i(u.uVel, this.tex(S, 0, D.vel.r)); gl.uniform1i(u.uSrc, this.tex(S, 1, D.dye.r)); gl.uniform1f(u.uDiss, Math.pow(0.02, dt / Math.max(1, c.life))); this.to(S, D.dye.w); D.K.draw(); D.dye.swap();
       // Anzeige mit Flüssigglas-Kacheln
       D.bt = (D.bt || 0) - dt;
+      // v2.4: das eingefrorene Bild im Spiel bekommt frische Kacheln (sonst blieben die leeren Glas-Rahmen der Startseite stehen)
+      if (S.frozenNow) D.bt = 0;
       if (D.bt <= 0) { D.bx = S.boxes(12).filter(b => !b.top).slice(0, 12); D.bt = 0.1; }
       u = P.show.use();
       gl.uniform1i(u.uDye, this.tex(S, 0, D.dye.r)); gl.uniform2f(u.uRes, S.cv.width, S.cv.height); gl.uniform1f(u.uScale, S.cv.width / S.w);

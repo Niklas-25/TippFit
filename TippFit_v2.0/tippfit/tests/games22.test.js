@@ -116,3 +116,37 @@ test('Sichern/Einspielen: Planeten-Sterne und eigene Strecken wandern mit, Unsin
   assert.deepStrictEqual(tr.map(x => x.id), ['abc']);
   assert.strictEqual(tr[0].steps[2][1], 'swirl');
 });
+
+// v2.4: eigene Lieder im Planeten-Tanz – Felder liegen auf den Schlägen des Lieds, Zeiten stimmen genau
+test('Planeten-Tanz: Lied-Level aus einer Takt-Analyse (Tempo-Wechsel, Felder auf dem Bass)', () => {
+  const O = c.get('Orbit');
+  // 40 Schläge mit 120 BPM, danach 40 Schläge mit 150 BPM; Bass auf jedem Schlag
+  const beats = []; let t = 1;
+  for (let i = 0; i < 80; i++) { beats.push({ t, s: 1, bass: 1, e: 0.3, z: 0, bpm: i < 40 ? 120 : 150 }); t += i < 40 ? 0.5 : 0.4; }
+  const an = { beatLen: (beats[79].t - beats[0].t) / 79, beats, kicks: beats.map(b => ({ t: b.t, s: 1, e: 0.3, z: 0 })), hits: [] };
+  for (const diff of ['easy', 'normal', 'hard']) {
+    const cfg = { diff, keys: 'jh', korder: 'jh' };
+    const lv = O.songLevel({ id: 'ctest1', title: 'Test' }, an, t + 2, cfg);
+    const tiles = O.build(lv, cfg);
+    assert.ok(tiles.length > 30, diff + ': genug Felder');
+    // jede Feldzeit liegt (bis auf Rundung) auf einem Schlag des Lieds
+    for (const q of tiles.slice(1)) assert.ok(beats.some(b => Math.abs(b.t - (q.T + lv.offset)) < 0.002), diff + ': Feld auf dem Schlag');
+    // der Planet wird im schnellen Teil schneller (kürzere Sekunden pro Schritt)
+    const early = tiles.find(q => q.T + lv.offset < 10), late = tiles.find(q => q.T + lv.offset > 30);
+    assert.ok(late.d < early.d, diff + ': schneller im zweiten Teil');
+    assert.ok(tiles.some(q => q.mod === 'fast'), diff + ': Hasen-Feld beim Tempo-Wechsel');
+  }
+});
+
+test('Takt-Tasten: Hymnen (nur Melodie) sind gültige Lieder', () => {
+  const s = load(['js/songs.js']);
+  for (const id of ['deutschland', 'bayern']) {
+    const song = s.get(`SONGS.find(x => x.id === '${id}')`);
+    assert.ok(song, id);
+    const p = s.get(`parseSong(SONGS.find(x => x.id === '${id}'))`);
+    assert.ok(p.notes.every(n => n.freq > 0), id + ': alle Noten bekannt');
+    const bars = (p.totalBeats - (song.pickup || 0)) / song.beatsPerBar;
+    assert.strictEqual(song.chords.split(/\s+/).length, bars, id + ': ein Akkord je Takt');
+    assert.ok(song.chords.split(/\s+/).flatMap(b => b.split('_')).every(n => s.get(`!!CHORDS['${n}']`)), id + ': Akkorde bekannt');
+  }
+});

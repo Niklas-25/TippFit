@@ -1,5 +1,30 @@
 # TippFit – Änderungen
 
+## Neu in Version 2.4
+
+- **🎧 Neue Takt-Erkennung für eigene Lieder** (Standard, die alte bleibt wählbar):
+  - Global unter ⚙️ Einstellungen → Eigene Lieder: „Neu (2.4)“ oder „Klassisch“. Pro Lied unter „⚙️ erweitert“ abweichend einstellbar, das wird gemerkt.
+  - Erkennt Tempo-Wechsel und leise Stellen viel besser: Die Lautstärke wird je Frequenzband laufend angeglichen, das Tempo wird über das ganze Lied verfolgt.
+  - Bei kräftigem Bass um 120 BPM wird nicht mehr nur jeder zweite Bass-Ton erkannt.
+  - Steine nur auf hörbaren Tönen im Takt-Raster. Der Bass kommt immer, wenn man ihn hört. Leise Stellen bekommen weniger Steine, in einer leisen Stelle mit nur Bass gibt es nur Bass-Steine.
+  - Gemessen an 19 Testliedern mit Vergleichs-Schlägen: Treffer der Schläge 89 % → 96 %, richtiges Tempo 14 von 18 → 17 von 19.
+  - Die Erkennung läuft im Hintergrund (eigener Rechen-Prozess) mit Fortschrittsbalken. Man kann währenddessen spielen. Der Fortschritt steht unten am Rand, wenn man nicht in den Einstellungen ist. Ist ein Lied fertig, kommt ein kleiner Hinweis, sobald man wieder im Menü ist.
+- **🪐 Planeten-Tanz mit eigenen Liedern:**
+  - Lieder ganz unten in der Level-Liste unter „🎧 Eigene Lieder“, nach Stufe 1–5 sortiert, mit eigenen Sternen. Die normalen Level bleiben unverändert.
+  - Pro Lied wählbar: für Takt-Tasten, für Planeten-Tanz oder für beide (Standard).
+  - Die Felder liegen immer auf dem Bass, ohne Zwischentöne. Wo lange kein Bass kommt, helfen hörbare Töne genau auf dem Schlag aus.
+  - Wird das Lied schneller oder langsamer, wird es der Planet auch (🐇/🐢). Dazu kommen Richtungswechsel (↻) und bei 3–4 Tasten Tausch-Felder (🔀).
+  - Bei „locker“ und schnellen Liedern kommt nur jeder zweite Schlag.
+  - Verpasst? Das Lied wartet nicht, es zählt als verpasst und kostet ein Herz.
+  - Es gelten dieselben Tasten wie bei den normalen Leveln.
+- **💾 Lieder in der Sicherung:** Die Angaben zu eigenen Liedern und die Planeten-Tanz-Sterne wandern mit. Fehlt die Datei auf dem neuen Rechner, steht dort „⚠️ Datei fehlt“: Datei neu wählen oder Lied entfernen.
+- **🎵 Takt-Tasten:**
+  - Zwei neue eingebaute Lieder, nur die Melodie, ohne Text: **Deutschlandhymne** (Joseph Haydn, 1797) und **Bayernhymne** (Konrad Max Kunz, 1860). Beide sind gemeinfrei und werden im Browser erzeugt.
+  - Solange ein Lied lädt oder erkannt wird, darf man frei tippen. Das zählt nicht in die Auswertung.
+- **🏎️ Tipp-Rennen:** Schon während des 3-Sekunden-Countdowns tippen (Fehler werden rot angezeigt). Beim Start geht es zurück zum ersten Wort, das Warmtippen zählt nie.
+- **🔤 Wort-Sprint:** Nach dem Ändern der Wort-Schwierigkeit zeigte die neue Runde manchmal das falsche erste Wort. Behoben.
+- **🎨 Fehlerfarben:** Falsch getippte Buchstaben sind jetzt in allen Designs gut lesbar (vorher teils weiß auf weiß), passend zum Design. Betroffen waren Polarlicht, Retro-Arcade, 8-Bit, Schwarzes Loch, Stadt bei Nacht, Japanischer Regen, Bibliothek, Pixel-Weltraum, Atlantis, Magic Fluid und Sonnensystem 3D. Bei Magic Fluid sind in Spielen keine leeren Glas-Rahmen mehr zu sehen.
+
 ## Neu in Version 2.3
 
 - **📜 40 neue lange Texte** für den ⏱️ Tempo-Test und die Abschrift vom Blatt (jetzt 75 lange Texte). Themen: Biografien (Ada Lovelace, Marie Curie, Grace Hopper, Leonardo, Brüder Grimm), Sprache und Schrift, Kunst und Musik, Sport und Körper, Rätsel und Krimis, Essen und Alltag, Sagen und Fabeln, Reisen und Entdeckungen, Technik und Geschichte.

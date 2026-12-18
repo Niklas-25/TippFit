@@ -14,10 +14,12 @@ const SongLib = (() => {
     if (db) return Promise.resolve(db);
     return new Promise((resolve, reject) => {
       if (!window.indexedDB) return reject(new Error('Kein IndexedDB'));
-      const req = indexedDB.open(DB, 1);
+      const req = indexedDB.open(DB, 2);
       req.onupgradeneeded = () => {
-        req.result.createObjectStore('files');
-        req.result.createObjectStore('meta', { keyPath: 'id' });
+        const d = req.result, have = n => d.objectStoreNames.contains(n);
+        if (!have('files')) d.createObjectStore('files');
+        if (!have('meta')) d.createObjectStore('meta', { keyPath: 'id' });
+        if (!have('ana')) d.createObjectStore('ana');   // v2.4: fertige Takt-Analysen (Spiele starten sofort)
       };
       req.onsuccess = () => { db = req.result; resolve(db); };
       req.onerror = () => reject(req.error);
@@ -53,52 +55,132 @@ const SongLib = (() => {
     const span = Math.max(4, active * an.beatLen);
     const dens = events(an, 8, duration, { holds: false }).length / span;
     const bpm = 60 / an.beatLen;
-    const feel = bpm < 92 && an.halfMedian >= an.median * 0.5 ? bpm * 2 : bpm;
+    const feel = an.engine !== 'v2' && bpm < 92 && an.halfMedian >= an.median * 0.5 ? bpm * 2 : bpm;
     const speed = Math.pow(Math.max(50, Math.min(220, feel)) / 110, 0.55) * (feel > 150 ? Math.pow(feel / 150, 1.5) : 1);
     const wobble = 1 + Math.min(0.3, (an.stability || 0) * 3);
-    return { nps: Math.round(0.81 * dens * speed * wobble * 100) / 100, bpm: Math.round(bpm) };
+    // v2.4: Planeten-Tanz – Schwierigkeit nach Tempo und Tempo-Wechseln (eigene Skala 1–5)
+    const bp = an.beats.map(b => b.bpm || bpm), chg = bp.filter((v, i) => i && Math.abs(v / bp[i - 1] - 1) > 0.06).length;
+    const orbit = Math.max(1, Math.min(5, Math.round((bpm - 60) / 30 + Math.min(1.5, chg / 4) + (an.stability || 0) * 8)));
+    return { nps: Math.round(0.81 * dens * speed * wobble * 100) / 100, bpm: Math.round(bpm), orbit };
   }
-  // ältere Lieder ohne Bewertung (oder mit alter Bewertung) im Hintergrund neu bewerten
-  let rating = false;
-  async function rateMissing() {
-    if (rating) return;
-    rating = true;
-    let changed = false;
-    for (const m of metas.filter(x => typeof x.nps !== 'number' || x.v !== RATE_V)) {
-      try {
-        const buf = await loadBuffer(m.id);
-        delete analysisCache[m.id];   // alte Analyse (ältere Version) verwerfen
-        Object.assign(m, rateInfo(await analyze(m.id, buf), buf.duration), { v: RATE_V });
-        await tx('meta', 'readwrite', st => st.put(m));
-        changed = true;
-      } catch (e) { /* Datei defekt – ohne Bewertung lassen */ }
+
+  // ---------- v2.4: welche Takt-Erkennung? ----------
+  // Global in den Einstellungen (Standard: Version 2), je Lied änderbar („erweitert“).
+  const ENGINES = { v1: 'Version 1 (bisher)', v2: 'Version 2 (neu, genauer)' };
+  const RATE_V = 5;   // Version der Bewertung für Erkennung 1
+  const RATE_V2 = 'b2-1';   // … und für Erkennung 2
+  function globalEngine() { const e = typeof Settings !== 'undefined' ? Settings.get().beatEngine : 'v2'; return e === 'v1' ? 'v1' : 'v2'; }
+  function engineFor(meta) { return meta && (meta.engine === 'v1' || meta.engine === 'v2') ? meta.engine : globalEngine(); }
+  const rateKey = meta => engineFor(meta) === 'v2' ? RATE_V2 : RATE_V;
+  // „wird berechnet“, solange die Bewertung fehlt oder aus einer anderen Erkennung stammt
+  function tier(meta) { return meta && !meta.missing && typeof meta.nps === 'number' && meta.rv === rateKey(meta) ? tierOf(meta.nps) : null; }
+  function uses(meta, game) { return !meta.missing && (!meta.use || meta.use[game] !== false); }
+
+  // ---------- v2.4: Takt-Erkennung im Hintergrund (Warteschlange) ----------
+  // Man kann währenddessen alles andere machen, auch spielen. Fortschritt: SongLib.job,
+  // Ereignisse „songlib-progress“ und „songlib-done“ (dann zeigt js/songjobs.js einen Hinweis).
+  const queue = [];
+  let job = null;
+  function enqueue(id) { if (!queue.includes(id) && !(job && job.id === id)) queue.push(id); runQueue(); }
+  async function runQueue() {
+    if (job || !queue.length) return;
+    const id = queue.shift(), m = metas.find(x => x.id === id);
+    if (!m || m.missing) { runQueue(); return; }
+    job = { id, title: m.title || 'Eigenes Lied', p: 0, engine: engineFor(m) };
+    const tell = () => window.dispatchEvent(new CustomEvent('songlib-progress', { detail: job }));
+    tell();
+    try {
+      const buf = await loadBuffer(id);
+      const an = await analyze(id, buf, { engine: job.engine, progress: p => { if (job) { job.p = p; tell(); } } });
+      Object.assign(m, rateInfo(an, buf.duration), { rv: rateKey(m) });
+      await tx('meta', 'readwrite', st => st.put(m));
+      window.dispatchEvent(new CustomEvent('songlib-done', { detail: { meta: m, engine: job.engine } }));
+      window.dispatchEvent(new Event('songlib-rated'));
+    } catch (e) {
+      window.dispatchEvent(new CustomEvent('songlib-done', { detail: { meta: m, error: String(e.message || e) } }));
     }
-    rating = false;
-    if (changed) window.dispatchEvent(new Event('songlib-rated'));
+    job = null; tell();
+    runQueue();
   }
-  const RATE_V = 5;   // Version der Takt-Erkennung: ändert sie sich, werden alle eigenen Lieder neu bewertet
-  // „wird berechnet“, solange die Bewertung fehlt oder aus einer älteren Version stammt
-  function tier(meta) { return typeof meta.nps === 'number' && meta.v === RATE_V ? tierOf(meta.nps) : null; }
+  // Lieder ohne (passende) Bewertung im Hintergrund neu bewerten
+  function rateMissing() { metas.filter(x => !x.missing && (typeof x.nps !== 'number' || x.rv !== rateKey(x))).forEach(x => enqueue(x.id)); }
 
   async function add(file, info) {
     const ac = Sound.audio();
     const buf = await file.arrayBuffer();
-    // prüfen, ob die Datei abspielbar ist
+    // prüfen, ob die Datei abspielbar ist (geht schnell) – die Takt-Erkennung läuft danach im Hintergrund
     const audio = await ac.decodeAudioData(buf.slice(0));
     const id = 'c' + Date.now().toString(36);
-    const meta = Object.assign({ id, created: new Date().toISOString(), duration: Math.round(audio.duration) }, info);
-    Object.assign(meta, rateInfo(await analyze(id, audio), audio.duration), { v: RATE_V });
+    const meta = Object.assign({ id, created: new Date().toISOString(), duration: Math.round(audio.duration), size: file.size, use: { rhythm: true, orbit: true } }, info);
     await tx('files', 'readwrite', s => s.put(new Blob([buf], { type: file.type || 'audio/mpeg' }), id));
     await tx('meta', 'readwrite', s => s.put(meta));
     await refresh();
     return meta;
   }
+  // Datei zu einem Lied neu wählen (z. B. nach dem Einspielen einer Sicherung)
+  async function attach(id, file) {
+    const m = metas.find(x => x.id === id); if (!m) throw new Error('Lied nicht gefunden');
+    const buf = await file.arrayBuffer();
+    const audio = await Sound.audio().decodeAudioData(buf.slice(0));
+    await tx('files', 'readwrite', s => s.put(new Blob([buf], { type: file.type || 'audio/mpeg' }), id));
+    await dropAnalyses(id);
+    delete m.missing; m.duration = Math.round(audio.duration); m.size = file.size; delete m.nps; delete m.rv;
+    await tx('meta', 'readwrite', s => s.put(m));
+    await refresh();
+    return m;
+  }
+  async function update(id, patch) {
+    const m = metas.find(x => x.id === id); if (!m) return;
+    const before = rateKey(m);
+    Object.assign(m, patch);
+    await tx('meta', 'readwrite', s => s.put(m));
+    if (rateKey(m) !== before) rateMissing();
+    window.dispatchEvent(new Event('songlib-rated'));
+  }
+  // Einstellung „Takt-Erkennung“ geändert → alle betroffenen Lieder neu bewerten (im Hintergrund)
+  function engineChanged() { rateMissing(); window.dispatchEvent(new Event('songlib-rated')); }
 
+  async function dropAnalyses(id) {
+    Object.keys(analysisCache).filter(k => k.startsWith(id + '|')).forEach(k => delete analysisCache[k]);
+    try {
+      await open().then(d => new Promise(resolve => {
+        const t = d.transaction('ana', 'readwrite'), st = t.objectStore('ana'), r = st.openCursor();
+        r.onsuccess = () => { const c = r.result; if (!c) return; if (String(c.key).startsWith(id + '|')) c.delete(); c.continue(); };
+        t.oncomplete = resolve; t.onerror = resolve;
+      }));
+    } catch (e) { /* egal */ }
+  }
   async function remove(id) {
     await tx('files', 'readwrite', s => s.delete(id));
     await tx('meta', 'readwrite', s => s.delete(id));
-    delete analysisCache[id];
+    await dropAnalyses(id);
+    const qi = queue.indexOf(id); if (qi >= 0) queue.splice(qi, 1);
     await refresh();
+  }
+
+  // ---------- v2.4: Lieder in der Sicherung („Fortschritt sichern“) ----------
+  // Mitgenommen werden nur die Angaben (Titel, Quelle, Einstellungen) – nicht die Musikdatei.
+  // Beim Einspielen erscheinen fehlende Lieder mit „Datei neu wählen“.
+  const META_KEYS = ['id', 'created', 'title', 'artist', 'link', 'credit', 'duration', 'size', 'engine', 'use'];
+  function exportMetas() { return metas.map(m => Object.fromEntries(META_KEYS.filter(k => m[k] !== undefined).map(k => [k, m[k]]))); }
+  async function importMetas(list) {
+    if (!Array.isArray(list)) return 0;
+    let n = 0;
+    const str = (v, max) => typeof v === 'string' ? v.slice(0, max) : undefined;
+    for (const raw of list.slice(0, 200)) {
+      if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string' || !/^c[a-z0-9]{3,16}$/.test(raw.id)) continue;
+      const sameName = metas.find(x => (x.title || '') === (raw.title || '') && (x.artist || '') === (raw.artist || ''));
+      if (metas.some(x => x.id === raw.id) || sameName) continue;
+      const m = { id: raw.id, created: typeof raw.created === 'string' && !isNaN(Date.parse(raw.created)) ? raw.created : new Date().toISOString(),
+        title: str(raw.title, 120) || 'Eigenes Lied', artist: str(raw.artist, 120) || '', link: str(raw.link, 400) || '', credit: str(raw.credit, 600) || '',
+        duration: Number.isFinite(raw.duration) ? Math.max(0, Math.min(36000, Math.round(raw.duration))) : 0,
+        size: Number.isFinite(raw.size) ? raw.size : 0, engine: raw.engine === 'v1' || raw.engine === 'v2' ? raw.engine : undefined,
+        use: { rhythm: !(raw.use && raw.use.rhythm === false), orbit: !(raw.use && raw.use.orbit === false) }, missing: true };
+      await tx('meta', 'readwrite', s => s.put(m));
+      n++;
+    }
+    if (n) await refresh();
+    return n;
   }
 
   async function loadBuffer(id) {
@@ -289,8 +371,22 @@ const SongLib = (() => {
     return fr;
   }
 
-  async function analyze(id, buffer) {
-    if (analysisCache[id]) return analysisCache[id];
+  // v2.4: Analyse holen – aus dem Speicher (sofort) oder neu berechnen (Version 1 oder 2)
+  const anaKey = (id, engine) => id + '|' + engine + '|' + (engine === 'v2' ? RATE_V2 : 'v' + RATE_V);
+  async function analyze(id, buffer, opts = {}) {
+    const engine = opts.engine || engineFor(metas.find(m => m.id === id));
+    const key = anaKey(id, engine);
+    if (analysisCache[key]) return analysisCache[key];
+    try { const saved = await tx('ana', 'readonly', st => st.get(key)); if (saved && saved.beats) { analysisCache[key] = saved; return saved; } } catch (e) { /* kein Speicher */ }
+    if (!buffer) buffer = await loadBuffer(id);
+    const res = engine === 'v2' && typeof Beat2 !== 'undefined' ? await Beat2.analyze(buffer, opts.progress) : await analyzeV1(buffer);
+    if (res.dbg) delete res.dbg;
+    analysisCache[key] = res;
+    try { await tx('ana', 'readwrite', st => st.put(res, key)); } catch (e) { /* zu groß o. Ä. – dann eben nur im Arbeitsspeicher */ }
+    return res;
+  }
+
+  async function analyzeV1(buffer) {
     const sp = await spectrum(buffer);
     const { nF, bands, rms, cen, sr } = sp;
     const lowTo = bands.findIndex(b => b.c > 160), midTo = bands.findIndex(b => b.c > 2500);
@@ -444,7 +540,6 @@ const SongLib = (() => {
     const mIv = ivs.reduce((a, b) => a + b, 0) / (ivs.length || 1);
     const stability = ivs.length ? Math.sqrt(ivs.reduce((a, b) => a + (b - mIv) ** 2, 0) / ivs.length) / mIv : 0;
     const result = { v: 5, bpm: Math.round(60 / beatLen), beatLen, beats, median, halfMedian, kicks, hits, notes, stability: Math.round(stability * 1000) / 1000 };
-    analysisCache[id] = result;
     return result;
   }
 
@@ -463,8 +558,93 @@ const SongLib = (() => {
   //  3. Zwischentöne (Snare/Hi-Hat/Melodie) auf halben Schlägen ab Level 3, auf Vierteln ab Level 7 –
   //     nur wenn sie kräftig sind und genau auf diese Stelle fallen (sonst wirkt es unrhythmisch).
   //  4. Mindestabstand je nach Level (im gespielten Tempo) – das Kräftigere gewinnt.
+  // ---------- v2.4: Steine für die Takt-Erkennung Version 2 ----------
+  // Grundregeln (Wunsch aus dem Unterricht):
+  //  • Steine NUR auf hörbaren Tönen – nie „irgendwo dazwischen“. Jeder Stein liegt auf einem echten
+  //    Anschlag UND auf dem Raster des Takts (Schlag, halber Schlag, Viertel – oder Triolen).
+  //  • Der Bass kommt immer, wenn man ihn hört (auch in leisen Stellen).
+  //  • Zwischentöne (Melodie, Schlagzeug): je lauter die Stelle, desto mehr. In leisen Stellen weniger,
+  //    und wo nur der Bass spielt, gar keine.
+  //  • Mit jedem Level dürfen die Steine dichter liegen (Mindestabstand im gespielten Tempo).
+  function eventsV2(an, level, duration, opts = {}) {
+    const tempo = opts.tempo || 1, B = an.beats;
+    if (!B || B.length < 2) return [];
+    const gapMin = (level <= 1 ? 0.36 : level === 2 ? 0.3 : level === 3 ? 0.25 : level === 4 ? 0.21 : level <= 6 ? 0.17 : level <= 8 ? 0.14 : 0.12) * tempo;
+    const beatAt = t => { let lo = 0, hi = B.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (B[m].t <= t) lo = m; else hi = m - 1; } return lo; };
+    // Dreier-Gefühl (Shuffle/Triolen)?
+    let nTri = 0, nBin = 0;
+    for (const h of an.hits) { const i = beatAt(h.t), b = B[i], nb = B[i + 1]; if (!nb || h.s < 0.4) continue; const f = (h.t - b.t) / (nb.t - b.t); if (Math.abs(f - 1 / 3) < 0.06 || Math.abs(f - 2 / 3) < 0.06) nTri++; else if (Math.abs(f - 0.5) < 0.06 || Math.abs(f - 0.25) < 0.04 || Math.abs(f - 0.75) < 0.04) nBin++; }
+    const tri = nTri > nBin * 2.5 && nTri > B.length * 0.3;
+    const subsFor = lv => tri ? (lv >= 3 ? [0, 1 / 3, 2 / 3] : [0, 2 / 3]) : (lv >= 6 ? [0, 0.25, 0.5, 0.75] : lv >= 2 ? [0, 0.5] : [0]);
+    // Lage im Raster: [Schlag-Index + Anteil] oder null, wenn der Ton zwischen den Rasterpunkten liegt
+    const place = (t, subs, tol = 0.04) => {
+      const i = beatAt(t), b = B[i], nb = B[i + 1] || { t: b.t + an.beatLen };
+      const L = nb.t - b.t, frac = (t - b.t) / L;
+      let best = null;
+      for (const q of subs.concat([1])) { const d = Math.abs(frac - q) * L; if (d < Math.min(tol, L * 0.12) && (!best || d < best.d)) best = { d, pos: i + q, g: b.t + q * L }; }
+      // Zeit des Steins: genau auf dem Ton, wenn er fast auf dem Raster liegt – sonst auf dem Rasterpunkt
+      if (best) best.t = best.d <= 0.02 ? t : best.g;
+      return best;
+    };
+    const inSong = t => t >= 0.25 && t <= duration - 0.25;
+    const cands = [];
+    // 1. Bass: jeder hörbare Bass-Ton auf dem Raster
+    const subsB = subsFor(level);
+    for (const k of an.kicks) {
+      if (!inSong(k.t) || k.e < 0.025 || k.s < 0.3) continue;
+      const pl = place(k.t, subsB);
+      if (!pl) continue;
+      const onBeat = Number.isInteger(pl.pos);
+      cands.push({ t: pl.t, z: k.z, s: k.s, beat: pl.pos, kind: 'k', prio: (onBeat ? 4 : 3) + k.s });
+    }
+    // 2. Schläge: Steht auf dem Schlag ein hörbarer Ton (Schlagzeug, Melodie), kommt dort auch ein Stein hin
+    const near = (list, t, w) => { let lo = 0, hi = list.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (list[m].t < t) lo = m + 1; else hi = m; } let best = null, bd = w; for (let k = Math.max(0, lo - 2); k <= Math.min(list.length - 1, lo + 2); k++) { const d = Math.abs(list[k].t - t); if (d <= bd) { best = list[k]; bd = d; } } return best; };
+    B.forEach((b, i) => {
+      if (!inSong(b.t) || b.e < 0.025) return;
+      const o = near(an.hits, b.t, 0.04) || near(an.notes, b.t, 0.04);
+      if (o && o.s >= 0.35) cands.push({ t: Math.abs(o.t - b.t) <= 0.02 ? o.t : b.t, z: o.z, s: o.s, beat: i, kind: 'h', prio: 3.2 + o.s * 0.5 });
+    });
+    // 3. Zwischentöne (Einstellung „Zwischentöne“): echte Töne auf halben/viertel Schlägen.
+    //    Wie viele, hängt von der Lautstärke ab; in leisen Stellen braucht ein Ton mehr echte Kraft (a).
+    const richSubs = tri ? [1 / 3, 2 / 3] : (level >= 4 ? [0.25, 0.5, 0.75] : [0.5]);
+    const pool = opts.rich ? an.hits.concat(an.notes) : an.hits;
+    for (const o of pool) {
+      if (!inSong(o.t) || o.e < 0.04) continue;
+      const pl = place(o.t, opts.rich ? richSubs : (level >= 3 ? [0.5] : []), 0.035);
+      if (!pl || Number.isInteger(pl.pos)) continue;
+      const loud = Math.min(1, o.e);
+      const needS = opts.rich ? Math.max(0.32, 0.8 - 0.45 * loud - 0.02 * (level - 1)) : 0.7;
+      const needA = opts.rich ? 0.22 + 0.25 * (1 - loud) : 0.3;
+      if (o.s < needS || o.a < needA) continue;
+      cands.push({ t: pl.t, z: o.z, s: o.s, beat: pl.pos, kind: 'n', prio: 1 + o.s * 0.5 + loud * 0.5 + (pl.pos % 0.5 === 0 ? 0.4 : 0), loud });
+    }
+    // 4. Mindestabstand – das Wichtigste zuerst (Bass auf dem Schlag > Bass > Schlag > Zwischenton).
+    //    Laute Stellen dürfen etwas dichter sein, leise etwas lockerer.
+    cands.sort((a, b) => b.prio - a.prio);
+    const taken = [], times = [];
+    const gapFor = c => c.kind === 'n' ? gapMin * (1.15 - 0.3 * (c.loud || 0)) : gapMin;
+    const free = c => { const g = gapFor(c); let lo = 0, hi = times.length; while (lo < hi) { const m = (lo + hi) >> 1; if (times[m] < c.t - g) lo = m + 1; else hi = m; } return !(lo < times.length && times[lo] < c.t + g); };
+    for (const c of cands) if (free(c)) { taken.push(c); let i = 0; while (i < times.length && times[i] < c.t) i++; times.splice(i, 0, c.t); }
+    taken.sort((a, b) => a.t - b.t);
+    // 5. Lange Töne: Nach einem kräftigen Ton klingt die Musik weiter, aber bis zum nächsten Stein kommt
+    //    kein neuer Anschlag → Halte-Stein (höchstens 2 Schläge).
+    if (opts.holds && level >= 2) {
+      for (let j = 0; j + 1 < taken.length; j++) {
+        const ev = taken[j], nx = taken[j + 1], bi = Math.floor(ev.beat);
+        if (!Number.isInteger(ev.beat) || ev.s < 0.6 || bi % 3) continue;
+        const gap = nx.t - ev.t, bl = (B[bi + 1] ? B[bi + 1].t - B[bi].t : an.beatLen);
+        if (gap < bl * 1.6 || gap > bl * 2.6) continue;
+        const mid = B[bi + 1];
+        if (!mid || mid.e < 0.25) continue;
+        ev.end = ev.t + Math.min(gap - gapMin, bl * 2) * 0.85;
+      }
+    }
+    return taken.map(({ prio, loud, ...o }) => o);
+  }
+
   function events(an, level, duration, opts = {}) {
     if (!an.beats) return [];
+    if (an.engine === 'v2') return eventsV2(an, level, duration, opts);
     if (!an.kicks) return eventsGrid(an, level, duration, opts);
     const tempo = opts.tempo || 1;
     const B = an.beats, bl = an.beatLen;
@@ -668,5 +848,7 @@ const SongLib = (() => {
     return `Music: ${meta.title || 'Unbekannt'} by ${meta.artist || 'Unbekannt'}` + (meta.link ? `. Quelle: ${meta.link}` : '');
   }
 
-  return { refresh, add, remove, loadBuffer, analyze, events, rateInfo, stretch, creditOf, tier, list: () => metas, get: id => metas.find(m => m.id === id) };
+  return { refresh, add, attach, update, remove, loadBuffer, analyze, events, rateInfo, stretch, creditOf, tier, uses, engineFor, globalEngine, engineChanged, ENGINES,
+    exportMetas, importMetas, enqueue, get job() { return job; }, get queued() { return queue.slice(); },
+    list: () => metas, playable: game => metas.filter(m => uses(m, game)), get: id => metas.find(m => m.id === id) };
 })();

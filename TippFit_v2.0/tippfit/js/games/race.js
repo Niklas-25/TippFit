@@ -148,7 +148,9 @@
 
   function onKey(key) {
     if (key === 'Escape') { pause(!s.paused); return; }
-    if (s.paused || s.over || s.phase !== 'race' || key.length !== 1) return;
+    if (s.paused || s.over || key.length !== 1) return;
+    if (s.phase === 'count') { warmKey(key); return; }
+    if (s.phase !== 'race') return;
     const expected = s.text[s.pos];
     KeyStats.key('race', expected, key);
     if (key !== expected) {
@@ -174,6 +176,22 @@
     showNext();
   }
 
+  // v2.4: Im Countdown darf man sich schon warm tippen. Fehler werden angezeigt, aber nichts zählt:
+  // Beim Start springt alles zurück an den Anfang.
+  function warmKey(key) {
+    const expected = s.text[s.pos];
+    if (expected === undefined) return;
+    s.warm = true;
+    if (key !== expected) {
+      s.spans[s.pos].className = 'current wrong';
+      if (cfg.kb) keyboard.flash(key, false);
+      return;
+    }
+    s.spans[s.pos].className = 'done';
+    if (cfg.kb) keyboard.flash(key, true);
+    if (s.pos < s.text.length - 1) { s.pos++; s.spans[s.pos].className = 'current'; showNext(); }
+  }
+
   function finishRace(won) {
     s.phase = won ? 'won' : 'lost';
     s.phaseUntil = performance.now() + 1800;
@@ -197,7 +215,10 @@
       s.playTime += dt;
       if (s.phase === 'count') {
         s.countdown -= dt;
-        if (s.countdown <= 0) { s.phase = 'race'; Sound.click(); }
+        if (s.countdown <= 0) {
+          s.phase = 'race'; Sound.click();
+          if (s.warm) { s.warm = false; s.pos = 0; renderText(); }   // zurück an den Anfang
+        }
       } else if (s.phase === 'race') {
         s.raceTime += dt;
         s.typeTime += dt;
@@ -301,7 +322,7 @@
     // Ansagen
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     let big = '', sub = '';
-    if (s.phase === 'count') { big = String(Math.ceil(s.countdown)); sub = `Rennen ${s.level} – Finger auf die Grundreihe!`; }
+    if (s.phase === 'count') { big = String(Math.ceil(s.countdown)); sub = `Rennen ${s.level} – Finger auf die Grundreihe!` + (s.warm ? ' (Warmtippen zählt nicht)' : ''); }
     if (s.phase === 'won') { big = '🏁 Gewonnen!'; sub = 'Nächstes Rennen: Gegner wird schneller'; }
     if (s.phase === 'lost') { big = 'Knapp verloren'; sub = s.lives > 0 ? 'Ein Herz weniger – nächstes Rennen!' : ''; }
     if (big) {

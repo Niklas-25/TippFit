@@ -24,6 +24,7 @@
   <link rel="stylesheet" href="css/v22.css">
   <link rel="stylesheet" href="css/v23.css">
   <link rel="stylesheet" href="css/app-2-2.css">
+  <link rel="stylesheet" href="css/v24.css">
 </head>
 <body data-screen="home">
   <div id="theme-fx" aria-hidden="true"></div>
@@ -639,8 +640,14 @@
           </section>
 
           <section class="panel set-sec" id="set-songs">
-            <h3>🎵 Eigene Lieder für Takt-Tasten <button type="button" class="info-i" data-info="i-songs" aria-expanded="false" title="Mehr Infos">i</button></h3>
-            <div class="info-txt" id="i-songs">Füge eigene Musikdateien (MP3, OGG, WAV) hinzu, z. B. Lieder, für die du eine Erlaubnis hast. Takt und Schwierigkeit werden automatisch erkannt. Die Quellenangabe wird vor jedem Start angezeigt. Die Datei bleibt nur in diesem Browser. <b>⚠️ Beim Konto-Umzug („Fortschritt sichern“) werden eigene Lieder nicht mitgenommen</b> – die Musikdateien bitte selbst mitnehmen und auf dem neuen Rechner hier wieder hinzufügen.</div>
+            <h3>🎵 Eigene Lieder für Takt-Tasten und Planeten-Tanz <button type="button" class="info-i" data-info="i-songs" aria-expanded="false" title="Mehr Infos">i</button></h3>
+            <div class="info-txt" id="i-songs">Füge eigene Musikdateien (MP3, OGG, WAV) hinzu, z. B. Lieder, für die du eine Erlaubnis hast. Takt und Schwierigkeit werden automatisch erkannt – im Hintergrund, du kannst währenddessen weitermachen. Die Quellenangabe wird vor jedem Start angezeigt. Die Musikdatei bleibt nur in diesem Browser. Beim Konto-Umzug („Fortschritt sichern“) werden Titel, Quelle und Einstellungen der Lieder mitgenommen – die Musikdatei wählst du auf dem neuen Rechner einfach noch einmal aus.</div>
+            <div class="set-row" role="radiogroup" aria-labelledby="beat-engine-l">
+              <span id="beat-engine-l"><b>Takt-Erkennung:</b></span>
+              <label><input type="radio" name="beat-engine" value="v2"> ✨ Version 2 – neu, genauer (Standard)</label>
+              <label><input type="radio" name="beat-engine" value="v1"> Version 1 – bisherige</label>
+            </div>
+            <p class="hint">Version 2 erkennt Tempo-Wechsel und leise Stellen besser und folgt dem Bass. Passt ein Lied mit einer Version besser, stellst du das bei dem Lied unter „⚙️ erweitert“ ein – das wird gemerkt.</p>
             <ul class="song-list" id="song-list"></ul>
             <details class="add-box"><summary>➕ Lied hinzufügen</summary>
           <div class="field-col">
@@ -740,7 +747,9 @@
   <script src="js/achievements.js"></script>
   <script src="js/cosmetics.js"></script>
   <script src="js/skinart.js"></script>
+  <script src="js/beat2.js"></script>
   <script src="js/songlib.js"></script>
+  <script src="js/songjobs.js"></script>
   <script src="js/setup.js"></script>
   <script src="js/results.js"></script>
   <script src="js/pdf.js"></script>

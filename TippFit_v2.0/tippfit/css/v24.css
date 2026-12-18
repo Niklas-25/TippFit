@@ -1,0 +1,49 @@
+/* =====================================================================
+   TippFit 2.4
+   ===================================================================== */
+
+/* ---------- Fehlerfarben: auf dunklen Designs ein dunkles, zum Stil passendes Rot ----------
+   Vorher fehlte bei diesen Designs --danger-soft: Ein Tippfehler färbte das Feld hellrosa,
+   die helle Schrift war darauf kaum zu sehen. */
+:root[data-theme="aurora"]     { --danger: #ff7a9c; --danger-soft: #3b1630; }
+:root[data-theme="arcade"]     { --danger: #ff4d6d; --danger-soft: #45102a; }
+:root[data-theme="blackhole"]  { --danger: #ff7a5c; --danger-soft: #3d1a10; }
+:root[data-theme="citynight"]  { --danger: #ff5e8a; --danger-soft: #3d1230; }
+:root[data-theme="jprain"]     { --danger: #ff6b6b; --danger-soft: #45161c; }
+:root[data-theme="library"]    { --danger: #ff8a70; --danger-soft: #4a1c14; }
+:root[data-theme="pixelspace"] { --danger: #ff5ca8; --danger-soft: #3d1040; }
+:root[data-theme="atlantis"]   { --danger: #ff7a95; --danger-soft: #3b1a36; }
+:root[data-theme="fluid"]      { --danger: #ff6bb5; --danger-soft: #3a1540; }
+:root[data-theme="solar"]      { --danger: #ff7a5c; --danger-soft: #3d1a1c; }
+
+/* Fehlerschrift etwas näher an der Textfarbe: auf hellen Designs dunkler, auf dunklen heller */
+.type-text .wrong { color: color-mix(in srgb, var(--danger) 72%, var(--text)); }
+.words-text .w.bad { color: color-mix(in srgb, var(--danger) 78%, var(--text)); }
+.words-input.bad { color: var(--text); }
+:root[data-theme="gameboy"] { --danger: #7a1010; --danger-soft: #e8b49a; }
+
+/* ---------- Eigene Lieder: Verwaltung ---------- */
+.song-item { align-items: flex-start !important; }
+.song-item .song-main { flex: 1; min-width: 0; }
+.song-item .song-btns { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.song-item.missing .song-main > b { opacity: .75; }
+.song-use { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 6px; }
+.chip-check { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid var(--border); border-radius: 999px; font-size: .88rem; cursor: pointer; background: var(--panel-2); }
+.chip-check input { margin: 0; }
+.song-adv { margin-top: 6px; font-size: .9rem; }
+.song-adv summary { cursor: pointer; color: var(--muted); }
+.song-adv label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+.badge.warn { background: var(--danger-soft); color: var(--text); border-color: var(--danger); }
+#set-songs .set-row { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin: 6px 0 2px; }
+#set-songs .set-row label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+
+/* Fortschritt der Takt-Erkennung am Rand (unten links) */
+.song-job { position: fixed; left: calc(12px + var(--nav-l, 0px)); bottom: calc(12px + var(--nav-b, 0px)); z-index: 60; display: flex; flex-direction: column; gap: 5px; max-width: min(360px, 70vw);
+  padding: 8px 12px; border-radius: 12px; background: var(--panel); color: var(--text); border: 1px solid var(--border);
+  box-shadow: 0 6px 20px rgba(0,0,0,.18); font-size: .85rem; cursor: pointer; }
+.song-job:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.song-job .sj-txt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.song-job .sj-bar { display: block; height: 6px; border-radius: 4px; background: var(--primary-soft); overflow: hidden; }
+.song-job .sj-bar i { display: block; height: 100%; width: 0; background: var(--primary); transition: width .3s; }
+.song-job.hidden { display: none; }
+.song-toast { z-index: 70; }
