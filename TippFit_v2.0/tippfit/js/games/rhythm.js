@@ -18,7 +18,7 @@
   function allSongs() {
     const built = SONGS.map(x => ({ value: x.id, title: x.title, tier: songTier(x), nps: songNps(x), custom: false }));
     const own = SongLib.playable('rhythm').map(m => ({ value: 'custom:' + m.id, title: (m.title || 'Eigenes Lied') + (m.artist ? ' – ' + m.artist : ''),
-      tier: SongLib.tier(m), nps: typeof m.nps === 'number' ? m.nps : 99, bpm: SongLib.tier(m) ? m.bpm : 0, custom: true }));
+      tier: SongLib.tier(m, 'rhythm'), nps: (SongLib.rate(m, 'rhythm') || { nps: 99 }).nps, bpm: (SongLib.rate(m, 'rhythm') || { bpm: 0 }).bpm, custom: true }));
     return built.concat(own).sort((a, b) => a.nps - b.nps);
   }
 
@@ -70,6 +70,12 @@
       { id: 'chords', type: 'seg', label: 'Zwei Tasten gleichzeitig', short: 'Zwei Tasten', def: 'off',
         choices: [['off', '1️⃣ aus'], ['hands', '🙌 ja – linke + rechte Hand'], ['any', '✌️ ja – auch gleiche Hand']],
         note: 'Bei kräftigen Schlägen kommen zwei Steine auf einmal. Es sind immer zwei verschiedene Finger (z. B. f + j), nie derselbe Finger (z. B. d + e). „Linke + rechte Hand“ ist leichter. Beide Steine getroffen = ✌️ Extrapunkte.' },
+      { id: 'engine', type: 'select', label: 'Takt-Erkennung für eigene Lieder', short: 'Erkennung', def: 'auto', choices: () => SongLib.engineChoices('rhythm'),
+        note: 'Nur für hochgeladene Lieder, nur für diese Runde. Passen die Steine nicht ganz genau zur Musik, hilft der Feinabgleich unter ⚙️ Einstellungen → 🎧 Ton-Abgleich (für alle Lieder) oder beim Lied unter „erweitert“ (nur dieses Lied). „Wie eingestellt“ nimmt die Version aus ⚙️ Einstellungen → Eigene Lieder (oder die beim Lied unter „erweitert“ gewählte). 🌟 Pulsar = erste Erkennung, 💫 Nova 4.1 = wenig Zwischentöne, ✨ Nova 4.2 = mehr Zwischentöne (Standard), 🌠 Nova 4.3 = sehr voll mit Melodie und Gesang, gleichzeitige Töne auf beide Hände.' },
+      { id: 'practice', type: 'select', label: '🧪 Übungsabschnitt (Test)', short: 'Übungsabschnitt', def: 'off', showIf: st => String(st.song).startsWith('custom:'),
+        choices: [['off', 'aus – das ganze Lied, Level für Level'], ['drop', '🔥 die Stelle mit dem meisten Schwung (Drop)'], ['q1', '1. Viertel des Lieds'], ['q2', '2. Viertel'], ['q3', '3. Viertel'], ['q4', '4. Viertel']],
+        note: '🧪 <b>Testfunktion</b> – noch nicht perfekt: Die Stelle wird automatisch aus der Musik gesucht und liegt vielleicht nicht genau da, wo du sie erwartest. Ein Abschnitt (höchstens 30 Sekunden) läuft immer wieder hintereinander (Schleife), mit denselben Steinen. So kannst du eine schwere Stelle in Ruhe üben. Nur für eigene Lieder.' },
+      { id: 'pfaster', type: 'check', label: '⏩ Übungsabschnitt bei jeder Wiederholung 5 % schneller', short: 'Schleife schneller', def: false, showIf: st => String(st.song).startsWith('custom:') && st.practice && st.practice !== 'off' },
       { id: 'skin', type: 'select', label: 'Hintergrund', def: 'standard', choices: () => Cosmetics.choices('rhythm'),
         note: 'Weitere Hintergründe schaltest du mit guten Ergebnissen in diesem Spiel frei – oder kaufst sie im 🪙 Münz-Shop.' },
       'capitals', 'kb', 'finger'
@@ -103,7 +109,8 @@
   function songEntry(id) {
     if (id.startsWith('custom:')) {
       const m = SongLib.get(id.slice(7));
-      return m && !m.missing ? { custom: true, id: m.id, title: m.title || 'Eigenes Lied', credit: SongLib.creditOf(m), meta: m, tier: SongLib.tier(m) } : null;
+      return m && !m.missing ? { custom: true, id: m.id, title: m.title || 'Eigenes Lied', credit: SongLib.creditOf(m), meta: m, tier: SongLib.tier(m, 'rhythm', cfg && cfg.engine),
+        engine: SongLib.engineFor(m, 'rhythm', cfg && cfg.engine) } : null;
     }
     const x = SONGS.find(y => y.id === id);
     return x ? { custom: false, id: x.id, title: x.title, credit: `Melodie: ${x.title} – ${x.source}`, song: x, tier: songTier(x) } : null;
@@ -131,7 +138,9 @@
     const key = s.lanes[lane];
     if (cfg.capitals && key.toUpperCase() !== key && key !== 'ß' && Math.random() < 0.25) upper = true;
     // Ton-Abgleich: Lautsprecher/Kopfhörer verzögern den Ton – die Steine kommen dann genauso viel später
-    const lat = (Settings.get().latency || 0) / 1000;
+    // v2.5: bei eigenen Liedern zusätzlich der Lied-Feinabgleich (alle Lieder + dieses Lied)
+    const set = Settings.get(), own = s.entry && s.entry.custom ? (set.syncSong || 0) + ((s.entry.meta && s.entry.meta.offset) || 0) : 0;
+    const lat = ((set.latency || 0) + own) / 1000;
     return { time: time + lat, end: end + lat, hold: end > time, lane, upper, state: 'open' };
   }
 
@@ -155,7 +164,9 @@
 
   // Steine für eigene Lieder: liegen genau auf dem erkannten Beat-Raster (siehe js/songlib.js)
   function tilesForAudio(analysis, t0, level, duration, tempo = 1) {
-    const picked = SongLib.events(analysis, level, duration, { holds: cfg.holds, tempo, rich: !!cfg.rich });
+    const render = s.entry && s.entry.engine;
+    const picked = SongLib.events(analysis, level, duration, { holds: cfg.holds, tempo, rich: !!cfg.rich, render });
+    const n43 = render === 'nova43';
     const zs = picked.map(o => o.z).sort((a, b) => a - b);
     const n = s.lanes.length;
     let prevLane = -1, same = 0, prevT = -9;
@@ -167,8 +178,8 @@
       let lane = Math.min(n - 1, Math.floor((zs.indexOf(o.z) / zs.length) * n));
       if (lane === prevLane && ++same >= 2) { lane = (lane + 1 + Math.floor(Math.random() * (n - 1))) % n; same = 0; }
       else if (lane !== prevLane) same = 0;
-      // schnelle Folge (unter 0,32 s): Handwechsel – so bleibt es spielbar
-      if (twoHands && prevLane >= 0 && (o.t - prevT) / tempo < 0.32 && hand(lane) === hand(prevLane)) {
+      // schnelle Folge (unter 0,32 s, bei Nova 4.3 unter 0,4 s): Handwechsel – so bleibt es spielbar
+      if (twoHands && prevLane >= 0 && (o.t - prevT) / tempo < (n43 ? 0.4 : 0.32) && hand(lane) === hand(prevLane)) {
         const other = s.lanes.map((k, i) => i).filter(i => hand(i) !== hand(prevLane));
         lane = other.reduce((a, b) => Math.abs(b - lane) < Math.abs(a - lane) ? b : a, other[0]);
       } else if (!twoHands && prevLane >= 0 && (o.t - prevT) / tempo < 0.32 && fingerOf(s.lanes[lane]) === fingerOf(s.lanes[prevLane])) {
@@ -177,6 +188,15 @@
       prevLane = lane; prevT = o.t;
       const time = t0 + o.t / tempo, end = t0 + (o.end || o.t) / tempo;
       out.push(makeTile(time, end, lane));
+      // v2.5 (Nova 4.3): Bass und heller Ton gleichzeitig → Doppel-Ton auf beide Hände (leichter als schnell hintereinander)
+      if (o.pair && !o.end) {
+        const other = s.lanes.map((k, i) => i).filter(i => twoHands ? hand(i) !== hand(lane) : fingerOf(s.lanes[i]) !== fingerOf(s.lanes[lane]));
+        if (other.length) {
+          const l2 = other[Math.min(other.length - 1, Math.floor((zs.filter(z => z < o.pair.z).length / zs.length) * other.length))];
+          out.push(Object.assign(makeTile(time, time, l2), { chord: true }));
+          return;
+        }
+      }
       // Doppel-Steine auf kräftigen Schlägen (nicht bei halben Schlägen, nicht bei Halte-Steinen)
       if (cfg.chords !== 'off' && !o.end && Number.isInteger(o.beat) && o.s >= analysis.median * (level >= 4 ? 1.1 : 1.4) && idx % 2 === 0) {
         const l2 = chordPartner(lane);
@@ -284,6 +304,7 @@
     const maxLives = parseInt(cfg.lives, 10) || 5;
     s = {
       lanes: [...cfg.keys], list: playlist(), listPos: 0, level: 0,
+      practice: String(cfg.song).startsWith('custom:') && cfg.practice && cfg.practice !== 'off' ? { part: cfg.practice, loop: 0 } : null,
       tiles: [], channel: null, pressed: {}, laneFlash: {}, judgements: [],
       score: 0, combo: 0, maxCombo: 0, lives: maxLives, maxLives,
       counts: { perfect: 0, good: 0, ok: 0, miss: 0, stray: 0, holdOk: 0, holdBroken: 0, chordOk: 0 },
@@ -310,8 +331,18 @@
     return escapeHTML(text).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
   }
 
+  // v2.5: Bestwerte je eigenem Lied (Treffer-Quote und Punkte eines ganz gespielten Levels)
+  function recordSong() {
+    const e = s.entry, a = s.lvSnap;
+    if (!e || !e.custom || !a || s.practice || typeof SongLib === 'undefined' || !SongLib.recordBest) return;
+    const c = s.counts, hits = c.perfect + c.good + c.ok - a.hits, miss = c.miss - a.miss;
+    if (hits + miss < 8) return;
+    SongLib.recordBest(e.id, 'rhythm', { pct: Math.round(hits / (hits + miss) * 100), score: s.score - a.score, tempo: Math.round((s.tempo || 1) * 100) });
+  }
+
   async function nextLevel() {
     const ac = Sound.audio();
+    s.lvSnap = { hits: s.counts.perfect + s.counts.good + s.counts.ok, miss: s.counts.miss, score: s.score };
     s.level++;
     const entry = s.list[s.listPos % s.list.length];
     s.listPos++;
@@ -332,22 +363,38 @@
         s.level--; setTimeout(nextLevel, 1500); return;
       }
       s.banner = { text: `Level ${s.level}`, sub: 'Takt wird erkannt … (frei tippen zum Einspielen, zählt nicht)', until: ac.currentTime + 60 };
-      const onsets = await SongLib.analyze(entry.id, entry.buffer, { progress: p => { if (s.banner) s.banner.sub = `Takt wird erkannt … ${Math.round(p * 100)} % (frei tippen zum Einspielen, zählt nicht)`; } });
+      const onsets = await SongLib.analyze(entry.id, entry.buffer, { engine: entry.engine, progress: p => { if (s.banner) s.banner.sub = `Takt wird erkannt … ${Math.round(p * 100)} % (frei tippen zum Einspielen, zählt nicht)`; } });
       // Tempo wie bei den eingebauten Liedern (45 % … 100 %, danach bis 120 %).
       // v12: Die Aufnahme wird einfach langsamer abgespielt (wie eine langsamere Platte) – ohne Bearbeitung, also ohne Störgeräusche.
       // v16: ohne Obergrenze; über 120 % steigt die Abspielgeschwindigkeit nur noch halb so stark (sonst klingt es zu hoch)
-      { const tp = tempoFor(s.level); s.tempo = Math.round((tp <= 1.2 ? tp : 1.2 + (tp - 1.2) * 0.5) * 100) / 100; }
+      const P = s.practice;
+      { const tp = P ? tempoFor(1) * (cfg.pfaster ? Math.pow(1.05, P.loop) : 1) : tempoFor(s.level); s.tempo = Math.round((tp <= 1.2 ? tp : 1.2 + (tp - 1.2) * 0.5) * 100) / 100; }
       if (s.over) return;
       const t0 = Sound.now() + pause + 1.5;
       const src = ac.createBufferSource();
       src.buffer = entry.buffer;
       src.playbackRate.value = s.tempo;
       src.connect(s.channel);
-      src.start(t0);
       s.levelStart = t0;
-      const newTiles = mergeClose(tilesForAudio(onsets, t0, s.level, entry.buffer.duration, s.tempo));
-      s.tiles.push(...newTiles);
-      s.levelEnd = t0 + entry.buffer.duration / s.tempo + 0.5;
+      if (P) {
+        // v2.5 (Test): Übungsabschnitt in der Schleife – immer dieselbe Stelle, dieselben Steine (mittlere Stufe)
+        const dur = entry.buffer.duration;
+        if (!P.a && P.a !== 0) {
+          if (P.part === 'drop') Object.assign(P, SongLib.dropAt(onsets, dur, 16));
+          else { const q = +P.part.slice(1) - 1; P.a = dur * q / 4; P.b = Math.min(dur * (q + 1) / 4, P.a + 30); }
+        }
+        P.loop++;
+        src.start(t0, P.a, P.b - P.a);
+        const len = (P.b - P.a) / s.tempo;
+        const newTiles = mergeClose(tilesForAudio(onsets, t0 - P.a / s.tempo, 5, dur, s.tempo)).filter(t => t.time >= t0 - 0.01 && t.end < t0 + len);
+        s.tiles.push(...newTiles);
+        s.levelEnd = t0 + len + 0.3;
+      } else {
+        src.start(t0);
+        const newTiles = mergeClose(tilesForAudio(onsets, t0, s.level, entry.buffer.duration, s.tempo));
+        s.tiles.push(...newTiles);
+        s.levelEnd = t0 + entry.buffer.duration / s.tempo + 0.5;
+      }
       s.spb = onsets.beatLen / s.tempo;
     } else {
       const song = entry.song;
@@ -362,10 +409,13 @@
       s.levelEnd = Math.max(...newTiles.map(t => t.end)) + 1.0;
     }
     s.levelNotes = s.tiles.filter(t => t.time >= s.levelStart).length;
-    s.banner = { text: `Level ${s.level}`, sub: `${entry.title} (${entry.tier ? entry.tier.label : '?'}) · Tempo ${Math.round(s.tempo * 100)} %`, until: s.levelStart };
+    s.banner = s.practice && entry.custom
+      ? { text: `🧪 Übung · ${s.practice.loop}. Durchgang`, sub: `${entry.title} · Abschnitt ${fmtT(s.practice.a)}–${fmtT(s.practice.b)} · Tempo ${Math.round(s.tempo * 100)} %`, until: s.levelStart }
+      : { text: `Level ${s.level}`, sub: `${entry.title} (${entry.tier ? entry.tier.label : '?'}) · Tempo ${Math.round(s.tempo * 100)} %`, until: s.levelStart };
     updateHud();
   }
 
+  const fmtT = x => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, '0')}`;
   function now() { return Sound.now(); }
   function judge(text, color, lane) { s.judgements.push({ text, color, lane, life: 0.7 }); }
 
@@ -481,9 +531,10 @@
       if (cfg.kb) keyboard.setTarget(nk);
       if (cfg.finger) $('rhythm-finger').innerHTML = nk ? fingerHintHTML(nk) : '';
       const frac = (t - s.levelStart) / Math.max(1, s.levelEnd - s.levelStart);
-      App.setLevel('rhythm', s.level, frac, `${s.entry ? s.entry.title : ''} · noch ${Math.max(0, Math.ceil(s.levelEnd - t))} s bis Level ${s.level + 1}`);
+      App.setLevel('rhythm', s.level, frac, `${s.entry ? s.entry.title : ''} · noch ${Math.max(0, Math.ceil(s.levelEnd - t))} s bis ${s.practice ? 'zur Wiederholung' : 'Level ' + (s.level + 1)}`);
       if (t > s.levelEnd && !s.loadingNext) {
         s.loadingNext = true;
+        recordSong();
         Sound.level();
         Promise.resolve(nextLevel()).then(() => { s.loadingNext = false; });
       }
@@ -998,16 +1049,16 @@
     Results.show({
       aborted: quit,
       mode: 'rhythm',
-      title: quit ? 'Spiel beendet' : `Alle Herzen weg – Level ${s.level} erreicht! 🎵`,
+      title: s.practice ? `🧪 Übung beendet – ${s.practice.loop} ${s.practice.loop === 1 ? "Durchgang" : "Durchgänge"}` : quit ? 'Spiel beendet' : `Alle Herzen weg – Level ${s.level} erreicht! 🎵`,
       detail: `Level ${s.level}`,
       stats: [
         ['Punkte', s.score, 'score'], ['Level erreicht', s.level], ['Treffer', hitRate + ' %', 'hitRate'],
         ['Perfekt', `${c.perfect} (${pct(c.perfect, total)})`], ['Gut', `${c.good} (${pct(c.good, total)})`], ['Knapp', `${c.ok} (${pct(c.ok, total)})`],
         ['Verpasst', `${c.miss} (${pct(c.miss, total)})`], ['Daneben gedrückt', c.stray], ['Beste Kombo', s.maxCombo],
         ['Steine insgesamt', total], ['Tasten-Faktor', `${s.lanes.length} Tasten · ×${String(keyFactor()).replace('.', ',')}`]
-      ].concat(cfg.holds ? [['Lange Töne gehalten', c.holdOk], ['Zu früh losgelassen', c.holdBroken]] : []).concat(cfg.chords && cfg.chords !== 'off' ? [['Doppel-Töne getroffen', c.chordOk]] : []),
+      ].concat(cfg.holds ? [['Lange Töne gehalten', c.holdOk], ['Zu früh losgelassen', c.holdBroken]] : []).concat((cfg.chords && cfg.chords !== 'off') || c.chordOk ? [['Doppel-Töne getroffen', c.chordOk]] : []),
       metrics: { score: s.score, hitRate },
-      extra: { level: s.level, perfect: c.perfect, keys: hits },
+      extra: { level: s.practice ? 0 : s.level, perfect: c.perfect, keys: hits },
       problems: Results.problemList(s.problems, n => n + '× verpasst'),
       settings: cfg.summary.concat([['Gespielte Lieder', songs.join(', ')], ['Musik', s.list.filter(e => songs.includes(e.title)).map(e => e.credit).join(' | ')]]),
       seconds: played,

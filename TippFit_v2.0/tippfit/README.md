@@ -1,4 +1,4 @@
-# TippFit – 10-Finger-Training für die Schule (Version 2.4)
+# TippFit – 10-Finger-Training für die Schule (Version 2.5)
 
 Ein Tippspiel im Browser. **Starten: Doppelklick auf `index.html`.** Es braucht kein Internet, keine Installation und keine Adminrechte (Chrome, Edge oder Firefox).
 
@@ -80,7 +80,7 @@ Unter ⚙️ Einstellungen → **Eigene Lieder** kann man eine MP3/OGG/WAV-Datei
 
 Die Steine werden am **Takt** ausgerichtet (seit Version 19 deutlich genauer): TippFit zerlegt das Lied in Frequenzbänder (Bass, Mitten, Höhen), findet darin die Anschläge und prüft mehrere mögliche Tempi. Gewählt wird das Tempo, bei dem die Schläge am besten auf echten Anschlägen liegen und Bass, Snare und Hi-Hat sauber ins Raster aus Achteln, Sechzehnteln oder Triolen (Swing, Shuffle) fallen. Das Schlag-Raster läuft lückenlos über das ganze Lied und folgt kleinen Tempo-Schwankungen; jeder Schlag wird auf die Millisekunde an den nächsten echten Anschlag gezogen. **Auf jeden Schlag kommt ein Stein** (nur wenn im gespielten Tempo mehr als 150 Schläge pro Minute kommen, jeder zweite). Ab Level 3 kommen deutlich hörbare Achtel dazu, ab Level 5 mehr, ab Level 8 kräftige Sechzehntel. Wo die Musik weiterklingt, ohne neuen Anschlag, entstehen lange Halte-Steine. Nur echte Stille (z. B. Pausen am Anfang/Ende) bleibt frei. Am besten geeignet: MP3, OGG oder WAV mit gleichmäßigem Takt (Pop, Rock, Elektro, Hip-Hop); Lieder mit freiem Tempo (z. B. Klassik, Balladen ohne Schlagzeug) sind schwieriger. Dieser Hinweis wird **vor dem Start** angezeigt.
 
-**🎧 Ton-Abgleich:** Unter ⚙️ Einstellungen gibt es einen Abgleich für Lautsprecher/Bluetooth mit Verzögerung: Bei „Abgleich starten“ zur Klick-Spur die Leertaste drücken, mit „Prüfen“ sieht und hört man, ob Blinken und Klick zusammenpassen. Für maximale Genauigkeit gibt es darunter den **🎯 Profi-Abgleich** (siehe „Neu in Version 15“). Der Wert gilt für Takt-Tasten.
+**🎧 Ton-Abgleich:** Unter ⚙️ Einstellungen gibt es einen Abgleich für Lautsprecher/Bluetooth mit Verzögerung: Bei „Abgleich starten“ zur Klick-Spur die Leertaste drücken, mit „Prüfen“ sieht und hört man, ob Blinken und Klick zusammenpassen. Für maximale Genauigkeit gibt es darunter den **🎯 Profi-Abgleich** (siehe „Neu in Version 15“). Der Wert gilt für Takt-Tasten und für eigene Lieder im Planeten-Tanz. Darunter gibt es seit 2.5 einen **Feinabgleich für eigene Lieder** (alle und je Lied).
 
 **Takt-Tasten-Auswertung:** Perfekt, Gut, Knapp, Verpasst (jeweils mit %), daneben gedrückt, Kombo und gehaltene Töne. Faire Punkte: Mit wenigen Tasten zählt ein Treffer weniger als mit allen 10 (Tasten-Faktor seit Version 17: 0,1 je Taste, also 0,2 bei 2 Tasten bis 1,0 bei 10 Tasten). Beim Hinzufügen bekommt das Lied automatisch eine **Schwierigkeit** und wird zwischen den eingebauten Liedern einsortiert. Bewertet werden: wie viel in der Musik passiert (Steine pro Sekunde im hohen Level), das **Tempo** (schneller = schwerer, über 150 BPM deutlich schwerer) und ob das Tempo schwankt (live gespielt, Rubato). Das Tempo (BPM) steht in der Liederliste und in der Auswahl bei Takt-Tasten. Lieder, die mit einer älteren Version hinzugefügt wurden, werden beim nächsten Öffnen automatisch neu erkannt und bewertet (anfangs steht dort kurz „⚪ wird berechnet“). Die Dateien bleiben nur im Browser des jeweiligen Rechners.
 
@@ -88,7 +88,7 @@ Filmmusik wie *Interstellar* (Hans Zimmer) ist urheberrechtlich geschützt und d
 
 **Lizenz-Hinweis:** NCS erlaubt die freie Nutzung nach eigenen Angaben für Videos und Streams (YouTube, Twitch …). Für Spiele/Apps ist eine eigene Lizenz nötig. Deshalb sind keine NCS-Lieder eingebaut. Vor dem Einbinden bitte bei NCS nachfragen (ncs.io → Licensing) oder eigene/CC0-Musik verwenden.
 
-**Takt-Erkennung „Neu (2.4)“ (Standard):** Rechnet gründlicher und läuft im Hintergrund. Man kann währenddessen alles andere machen, auch spielen. Der Fortschritt steht in den Einstellungen und sonst unten am Rand. Ist ein Lied fertig, kommt ein kleiner Hinweis, sobald man wieder im Menü ist. Die alte Erkennung („Klassisch“) bleibt wählbar: global unter ⚙️ Einstellungen → Eigene Lieder, für einzelne Lieder unter „⚙️ erweitert“ (wird gemerkt). Mehr dazu unter „Neu in Version 2.4“.
+**Takt-Erkennung:** Es gibt vier Versionen: 🌟 Pulsar, 💫 Nova 4.1, ✨ Nova 4.2 (Standard) und 🌠 Nova 4.3. Sie lassen sich für Takt-Tasten und Planeten-Tanz getrennt wählen (⚙️ Einstellungen → Eigene Lieder), pro Lied unter „⚙️ erweitert“ und für eine Runde im Spielmenü. Die Erkennung läuft im Hintergrund, man kann währenddessen spielen. Schon erkannte Lieder bleiben gespeichert, Umschalten geht sofort. Mehr dazu unter „Neu in Version 2.5“.
 
 **Tempo bei eigenen Liedern:** Seit Version 12 wird die Aufnahme bei weniger Tempo einfach langsamer abgespielt (wie eine langsamer gedrehte Platte). Dadurch klingt sie etwas tiefer, aber ohne Störgeräusche, und es gibt keine Wartezeit mehr. Über 100 % klingt sie entsprechend etwas höher.
 
@@ -111,6 +111,28 @@ Filmmusik wie *Interstellar* (Hans Zimmer) ist urheberrechtlich geschützt und d
   - Extras einzelner Designs: 🌌 Galaxie (Größe, Neigung von „von oben“ bis „von der Seite“, Drehung), Magic Fluid (Maus-Stärke, Zufall, **Größe der Farbwolken**, Lebensdauer der Farbe), Pixel-Weltraum (eigene Pixel-Figuren malen), Tageszeit (Ort, Wetter, Uhrzeit vorspulen).
 - **Tageszeit (live):** Himmel, Sonne, Mond und sogar Kacheln und Menüband folgen dem echten Sonnenstand (ohne Internet, nur über die Uhrzeit). Wer möchte, schaltet **echtes Wetter** dazu: Dann wird nur der ungefähre Ort (Koordinaten, gerundet) an open-meteo.com geschickt.
 - Bei „Animationen aus“ steht jeder Hintergrund still.
+
+## Neu in Version 2.5
+
+- **🎧 Vier Versionen der Takt-Erkennung, mit Namen:**
+  - 🌟 **Pulsar**: die erste Erkennung (früher „Klassisch“).
+  - 💫 **Nova 4.1**: die Erkennung aus Version 2.4, wenig Zwischentöne.
+  - ✨ **Nova 4.2** (neuer Standard): mehr Zwischentöne, nach Level gestaffelt. Level 1–2: einzelne Achtel. Ab Level 4: alle hörbaren Achtel. Ab Level 7: Sechzehntel. Neu erkannt werden dafür auch Melodie-Töne zwischen den Schlägen.
+  - 🌠 **Nova 4.3**: sehr voll. Auch Melodie, Gesang, Synthie und Schlagzeug bekommen Steine, Sechzehntel schon ab Level 4. Kommen zwei verschiedene Töne gleichzeitig (z. B. Bass und Gesang), gibt es einen Doppel-Ton auf **beide Hände**. Bei schnellen Folgen wechselt die Hand. Beides ist leichter als schnell hintereinander mit einer Hand.
+  - Gemessen (Steine je Schlag in Level 8): The Fall 1,35 → 1,54 (4.2) → 1,78 (4.3); Karissa Hobbs 1,91 → 2,96 → 3,28. Alle Steine liegen zu 85–100 % im Takt-Raster.
+- **Getrennt je Spiel:** Unter ⚙️ Einstellungen → Eigene Lieder gibt es eine Auswahl für 🎵 Takt-Tasten und eine für 🪐 Planeten-Tanz. Jedes Lied kann unter „⚙️ erweitert“ eigene Werte haben. Im Spielmenü lässt sich die Version auch nur für eine Runde ändern.
+- **Erkannte Lieder bleiben gespeichert:** Wer zwischen den Versionen hin- und herschaltet, muss nicht warten. Die Nova-Versionen teilen sich eine Analyse, Pulsar hat eine eigene. Jede wird nur einmal berechnet.
+- **🪐 Planeten-Tanz mit eigenen Liedern:**
+  - Mit Pulsar und Nova 4.1 bleibt die Strecke wie bisher.
+  - Mit **Nova 4.2** wechseln schnelle Abschnitte (viele Felder hintereinander, wo die Musik voll ist) mit ruhigen Phasen, in denen der Planet langsamer kreist und mehr Kurven fliegt. Richtungswechsel kommen doppelt so oft.
+  - **Nova 4.3** ist noch verspielter: Dazu kommen schräge Schritte, die Strecke schlängelt sich.
+  - **⚡ Schneller als 100 %:** Wer ein Lied mit mindestens ⭐⭐ schafft, schaltet die nächste Tempo-Stufe frei: 110, 120, 130, 140, 150, 165, 180 und 200 %. Langsamere Stufen bleiben wählbar (Spielmenü → „Tempo des Lieds“). Das Lied klingt dabei etwas höher. Sehr schnelle Felder werden ausgedünnt, damit es spielbar bleibt. Die Level-Liste zeigt „⚡ bis …“.
+- **▶ Vorhören:** Jedes Lied in der Liste hat einen Knopf „Vorhören“. Er spielt 12 Sekunden aus der Stelle mit dem meisten Schwung (dem „Drop“), nicht den Anfang. Dazu fallen die Steine, wie sie im Spiel kämen. Man muss dabei nichts drücken; Esc oder „Schließen“ beendet die Vorschau.
+- **⏱️ Feinabgleich für eigene Lieder:** Unter ⚙️ Einstellungen → 🎧 Ton-Abgleich gibt es einen Regler für alle eigenen Lieder (±150 ms), mit Info-Feld. Pro Lied gibt es unter „⚙️ erweitert“ einen eigenen Regler, der dazukommt. Beides gilt für Takt-Tasten und Planeten-Tanz. Im Planeten-Tanz zählt bei eigenen Liedern jetzt auch der Ton-Abgleich der Lautsprecher.
+- **🧪 Übungsabschnitt (Testfunktion):** Bei Takt-Tasten lässt sich für ein eigenes Lied ein Abschnitt wählen: die Stelle mit dem meisten Schwung (Drop) oder ein Viertel des Lieds (höchstens 30 Sekunden). Er läuft in einer Schleife immer wieder, mit denselben Steinen. Auf Wunsch wird er jedes Mal 5 % schneller. Übungsrunden zählen nicht für Takt-Level-Erfolge.
+- **🏆 Bestwerte je Lied:** In der Liederliste stehen die beste Treffer-Quote bei Takt-Tasten (für ein ganz gespieltes Lied-Level), die Sterne im Planeten-Tanz und die höchste geschaffte Tempo-Stufe. Alles wandert mit in die Sicherung.
+- **🐞 Behoben:** Wurde ein zweites Lied hinzugefügt, während das erste noch erkannt wurde, ging das Ergebnis des ersten verloren. Es wurde erst nach dem nächsten Neuladen noch einmal erkannt.
+- **🎖️ Neue Erfolge „Eigene Lieder“** (eigenes Register): verschiedene Lieder gespielt (1–20), Lieder mit ⭐⭐⭐ (1–10), Tempo-Stufen geschafft (110–200 %), Treffer-Quote in einem ganzen Lied (80–100 %).
 
 ## Neu in Version 2.4
 

@@ -38,7 +38,7 @@ const SongLib = (() => {
   function refresh() {
     return open().then(d => new Promise(resolve => {
       const r = d.transaction('meta').objectStore('meta').getAll();
-      r.onsuccess = () => { metas = r.result.sort((a, b) => a.created.localeCompare(b.created)); resolve(metas); rateMissing(); };
+      r.onsuccess = () => { metas = r.result.sort((a, b) => a.created.localeCompare(b.created)); metas.forEach(migrate); resolve(metas); rateMissing(); };
       r.onerror = () => resolve(metas);
     })).catch(() => metas);
   }
@@ -49,11 +49,11 @@ const SongLib = (() => {
   //  • Tempo: schnellere Lieder sind schwerer (√-Kurve), über 150 BPM deutlich schwerer,
   //    bei „halb erkanntem“ Tempo (kräftige Zwischenschläge unter 92 BPM) zählt das doppelte Tempo,
   //  • Wackelndes Tempo (live gespielt, Rubato) macht das Treffen schwerer.
-  function rateInfo(an, duration) {
+  function rateInfo(an, duration, render) {
     if (!an || !an.beats || an.beats.length < 4) return { nps: 1.6, bpm: 0 };
     const active = an.beats.filter(b => b.e >= 0.015 && b.t > 0.25 && b.t < duration - 0.25).length;
     const span = Math.max(4, active * an.beatLen);
-    const dens = events(an, 8, duration, { holds: false }).length / span;
+    const dens = events(an, 8, duration, { holds: false, render }).length / span;
     const bpm = 60 / an.beatLen;
     const feel = an.engine !== 'v2' && bpm < 92 && an.halfMedian >= an.median * 0.5 ? bpm * 2 : bpm;
     const speed = Math.pow(Math.max(50, Math.min(220, feel)) / 110, 0.55) * (feel > 150 ? Math.pow(feel / 150, 1.5) : 1);
@@ -64,17 +64,62 @@ const SongLib = (() => {
     return { nps: Math.round(0.81 * dens * speed * wobble * 100) / 100, bpm: Math.round(bpm), orbit };
   }
 
-  // ---------- v2.4: welche Takt-Erkennung? ----------
-  // Global in den Einstellungen (Standard: Version 2), je Lied änderbar („erweitert“).
-  const ENGINES = { v1: 'Version 1 (bisher)', v2: 'Version 2 (neu, genauer)' };
-  const RATE_V = 5;   // Version der Bewertung für Erkennung 1
-  const RATE_V2 = 'b2-1';   // … und für Erkennung 2
-  function globalEngine() { const e = typeof Settings !== 'undefined' ? Settings.get().beatEngine : 'v2'; return e === 'v1' ? 'v1' : 'v2'; }
-  function engineFor(meta) { return meta && (meta.engine === 'v1' || meta.engine === 'v2') ? meta.engine : globalEngine(); }
-  const rateKey = meta => engineFor(meta) === 'v2' ? RATE_V2 : RATE_V;
-  // „wird berechnet“, solange die Bewertung fehlt oder aus einer anderen Erkennung stammt
-  function tier(meta) { return meta && !meta.missing && typeof meta.nps === 'number' && meta.rv === rateKey(meta) ? tierOf(meta.nps) : null; }
+  // ---------- v2.5: Versionen der Takt-Erkennung ----------
+  // 🌟 Pulsar = die erste Erkennung (bis 2.3). 💫 Nova = die gründliche Erkennung aus 2.4;
+  // die Nova-Versionen teilen sich dieselbe Analyse und setzen nur die Steine anders:
+  //   4.1 = wie in 2.4 (Bass + Schläge, wenig Zwischentöne), 4.2 = mehr Zwischentöne (Standard),
+  //   4.3 = sehr voll: auch Melodie, Gesang, Synthie; viele Steine, gleichzeitige Töne auf beide Hände.
+  // Gewählt wird je Spiel (Takt-Tasten / Planeten-Tanz): global in den Einstellungen,
+  // je Lied unter „erweitert“, und für eine Runde im Spielmenü.
+  const ENGINES = { pulsar: '🌟 Pulsar', nova41: '💫 Nova 4.1', nova42: '✨ Nova 4.2', nova43: '🌠 Nova 4.3' };
+  const ENGINE_INFO = {
+    pulsar: 'die erste Erkennung (bis Version 2.3), schnell und einfach',
+    nova41: 'gründlich, folgt Tempo-Wechseln und dem Bass, wenig Zwischentöne',
+    nova42: 'wie Nova 4.1, aber mit deutlich mehr Zwischentönen (Standard)',
+    nova43: 'sehr voll: auch Melodie, Gesang und Synthie – viele Steine, gleichzeitige Töne auf beide Hände verteilt'
+  };
+  const DEFAULT_ENGINE = 'nova42';
+  const GAMES_E = ['rhythm', 'orbit'];
+  const anaOf = e => e === 'pulsar' ? 'v1' : 'v2';
+  const RATE_V = 5;   // Version der Bewertung für Pulsar
+  const RV = e => e === 'pulsar' ? RATE_V : 'b2-2-' + e;   // … und für die Nova-Versionen
+  const norm = e => e === 'v1' ? 'pulsar' : e === 'v2' ? 'nova41' : ENGINES[e] ? e : null;
+  function globalEngine(game = 'rhythm') {
+    const st = typeof Settings !== 'undefined' ? Settings.get() : {};
+    const e = game === 'orbit' ? st.beatEngineOrbit : st.beatEngine;
+    return e === 'v2' ? DEFAULT_ENGINE : norm(e) || DEFAULT_ENGINE;   // „v2“ war bis 2.4 der Standard
+  }
+  // override: Wahl im Spielmenü für eine Runde ('auto' = wie eingestellt)
+  function engineFor(meta, game = 'rhythm', override) {
+    if (override && ENGINES[override]) return override;
+    const own = meta && meta.eng && norm(meta.eng[game]);
+    return own || globalEngine(game);
+  }
+  // alte Angaben (bis 2.4) übernehmen: engine 'v1'/'v2' gilt für beide Spiele; Bewertung → rates
+  function migrate(m) {
+    if (!m.eng && (m.engine === 'v1' || m.engine === 'v2')) m.eng = { rhythm: norm(m.engine), orbit: norm(m.engine) };
+    delete m.engine;
+    if (!m.rates) m.rates = {};
+    if (typeof m.nps === 'number' && (m.rv === 'b2-1' || m.rv === RATE_V)) {
+      const e = m.rv === RATE_V ? 'pulsar' : 'nova41';
+      if (!m.rates[e]) m.rates[e] = { nps: m.nps, bpm: m.bpm, orbit: m.orbit, rv: RV(e) };
+    }
+    delete m.nps; delete m.rv; delete m.bpm; delete m.orbit;
+    return m;
+  }
+  // Bewertung (Schwierigkeit, BPM, Planeten-Stufe) für ein Spiel – null, solange sie fehlt
+  function rate(meta, game = 'rhythm', override) {
+    if (!meta || meta.missing || !meta.rates) return null;
+    const e = engineFor(meta, game, override), r = meta.rates[e];
+    return r && r.rv === RV(e) && typeof r.nps === 'number' ? r : null;
+  }
+  function tier(meta, game, override) { const r = rate(meta, game, override); return r ? tierOf(r.nps) : null; }
   function uses(meta, game) { return !meta.missing && (!meta.use || meta.use[game] !== false); }
+  // Auswahl fürs Spielmenü
+  const engineChoices = game => [['auto', `wie eingestellt (${ENGINES[globalEngine(game)]})`]].concat(Object.keys(ENGINES).map(e => [e, ENGINES[e]]));
+  // Welche Versionen braucht ein Lied (je Spiel die eingestellte)?
+  const needed = m => [...new Set(GAMES_E.map(g => engineFor(m, g)))];
+  const missingRates = m => needed(m).filter(e => !(m.rates && m.rates[e] && m.rates[e].rv === RV(e)));
 
   // ---------- v2.4: Takt-Erkennung im Hintergrund (Warteschlange) ----------
   // Man kann währenddessen alles andere machen, auch spielen. Fortschritt: SongLib.job,
@@ -86,15 +131,27 @@ const SongLib = (() => {
     if (job || !queue.length) return;
     const id = queue.shift(), m = metas.find(x => x.id === id);
     if (!m || m.missing) { runQueue(); return; }
-    job = { id, title: m.title || 'Eigenes Lied', p: 0, engine: engineFor(m) };
+    const want = missingRates(m), anas = [...new Set(want.map(anaOf))];
+    if (!anas.length) { runQueue(); return; }
+    job = { id, title: m.title || 'Eigenes Lied', p: 0, engine: want[0] };
     const tell = () => window.dispatchEvent(new CustomEvent('songlib-progress', { detail: job }));
     tell();
     try {
       const buf = await loadBuffer(id);
-      const an = await analyze(id, buf, { engine: job.engine, progress: p => { if (job) { job.p = p; tell(); } } });
-      Object.assign(m, rateInfo(an, buf.duration), { rv: rateKey(m) });
-      await tx('meta', 'readwrite', st => st.put(m));
-      window.dispatchEvent(new CustomEvent('songlib-done', { detail: { meta: m, engine: job.engine } }));
+      const got = {};
+      for (let k = 0; k < anas.length; k++) {
+        const an = await analyze(id, buf, { engine: anas[k] === 'v1' ? 'pulsar' : 'nova42', progress: p => { if (job) { job.p = (k + p) / anas.length; tell(); } } });
+        // alle Versionen, die diese Analyse nutzen, gleich mit bewerten (dann geht Umschalten sofort)
+        for (const e of Object.keys(ENGINES).filter(x => anaOf(x) === anas[k])) got[e] = Object.assign(rateInfo(an, buf.duration, e), { rv: RV(e) });
+      }
+      // v2.5: in die aktuelle Angabe schreiben – wurde inzwischen ein anderes Lied hinzugefügt, ist die Liste neu geladen
+      // (sonst ging die Bewertung verloren); wurde das Lied entfernt, nichts mehr speichern
+      const live = metas.find(x => x.id === id);
+      if (live) {
+        live.rates = Object.assign({}, live.rates, got);
+        await tx('meta', 'readwrite', st => st.put(live));
+      }
+      window.dispatchEvent(new CustomEvent('songlib-done', { detail: { meta: live || m, engine: job.engine } }));
       window.dispatchEvent(new Event('songlib-rated'));
     } catch (e) {
       window.dispatchEvent(new CustomEvent('songlib-done', { detail: { meta: m, error: String(e.message || e) } }));
@@ -103,7 +160,7 @@ const SongLib = (() => {
     runQueue();
   }
   // Lieder ohne (passende) Bewertung im Hintergrund neu bewerten
-  function rateMissing() { metas.filter(x => !x.missing && (typeof x.nps !== 'number' || x.rv !== rateKey(x))).forEach(x => enqueue(x.id)); }
+  function rateMissing() { metas.filter(x => !x.missing && missingRates(x).length).forEach(x => enqueue(x.id)); }
 
   async function add(file, info) {
     const ac = Sound.audio();
@@ -124,17 +181,16 @@ const SongLib = (() => {
     const audio = await Sound.audio().decodeAudioData(buf.slice(0));
     await tx('files', 'readwrite', s => s.put(new Blob([buf], { type: file.type || 'audio/mpeg' }), id));
     await dropAnalyses(id);
-    delete m.missing; m.duration = Math.round(audio.duration); m.size = file.size; delete m.nps; delete m.rv;
+    delete m.missing; m.duration = Math.round(audio.duration); m.size = file.size; m.rates = {};
     await tx('meta', 'readwrite', s => s.put(m));
     await refresh();
     return m;
   }
   async function update(id, patch) {
     const m = metas.find(x => x.id === id); if (!m) return;
-    const before = rateKey(m);
     Object.assign(m, patch);
     await tx('meta', 'readwrite', s => s.put(m));
-    if (rateKey(m) !== before) rateMissing();
+    rateMissing();
     window.dispatchEvent(new Event('songlib-rated'));
   }
   // Einstellung „Takt-Erkennung“ geändert → alle betroffenen Lieder neu bewerten (im Hintergrund)
@@ -158,10 +214,43 @@ const SongLib = (() => {
     await refresh();
   }
 
+  // ---------- v2.5: „Drop“ finden – die Stelle, an der die Musik am stärksten einsetzt ----------
+  // Lautstärke je Schlag (e, sonst Stärke s), 8 Schläge danach minus 8 davor (+ etwas Lautstärke danach).
+  // Rückgabe: Abschnitt {a, b} in Sekunden, beginnt 2 Schläge vor dem Einsatz.
+  function dropAt(an, duration, len = 12) {
+    const B = (an && an.beats) || [], bl = (an && an.beatLen) || 0.5, n = B.length;
+    const dur = duration || (n ? B[n - 1].t + 1 : 0);
+    const clamp = a => { a = Math.max(0, Math.min(a, dur - len)); return { a, b: Math.min(dur, a + len) }; };
+    if (n < 24) return clamp(dur * 0.35);
+    const v = B.map(x => typeof x.e === 'number' ? x.e : x.s || 0);
+    const cs = [0]; v.forEach(x => cs.push(cs[cs.length - 1] + x));
+    const mean = (i, j) => (cs[j] - cs[i]) / Math.max(1, j - i);
+    let best = -1e9, bi = Math.floor(n * 0.35);
+    for (let i = 8; i <= n - 12; i++) {
+      if (B[i].t < 6 || B[i].t > dur - len) continue;
+      const after = mean(i, Math.min(n, i + 8)), before = mean(i - 8, i);
+      const sc = after - before + 0.5 * after - (B[i].t / dur > 0.85 ? 0.1 : 0);
+      if (sc > best) { best = sc; bi = i; }
+    }
+    return clamp(B[bi].t - 2 * bl);
+  }
+
+  // ---------- v2.5: Bestwerte je Lied ----------
+  // Takt-Tasten: beste Treffer-Quote eines ganz gespielten Lied-Levels; Planeten-Tanz: Sterne (orbit_songprog)
+  function recordBest(id, game, r) {
+    const all = Store.get('song_best', {}), e = all[id] = Object.assign({}, all[id]), cur = e[game];
+    if (!cur || r.pct > cur.pct || (r.pct === cur.pct && r.score > cur.score)) { e[game] = Object.assign({}, r, { date: new Date().toISOString() }); Store.set('song_best', all); return true; }
+    return false;
+  }
+  function bestOf(id) {
+    const b = Store.get('song_best', {})[id] || {}, o = Store.get('orbit_songprog', {})[id] || null;
+    return { rhythm: b.rhythm || null, orbit: o };
+  }
+
   // ---------- v2.4: Lieder in der Sicherung („Fortschritt sichern“) ----------
   // Mitgenommen werden nur die Angaben (Titel, Quelle, Einstellungen) – nicht die Musikdatei.
   // Beim Einspielen erscheinen fehlende Lieder mit „Datei neu wählen“.
-  const META_KEYS = ['id', 'created', 'title', 'artist', 'link', 'credit', 'duration', 'size', 'engine', 'use'];
+  const META_KEYS = ['id', 'created', 'title', 'artist', 'link', 'credit', 'duration', 'size', 'eng', 'use', 'offset'];
   function exportMetas() { return metas.map(m => Object.fromEntries(META_KEYS.filter(k => m[k] !== undefined).map(k => [k, m[k]]))); }
   async function importMetas(list) {
     if (!Array.isArray(list)) return 0;
@@ -174,7 +263,9 @@ const SongLib = (() => {
       const m = { id: raw.id, created: typeof raw.created === 'string' && !isNaN(Date.parse(raw.created)) ? raw.created : new Date().toISOString(),
         title: str(raw.title, 120) || 'Eigenes Lied', artist: str(raw.artist, 120) || '', link: str(raw.link, 400) || '', credit: str(raw.credit, 600) || '',
         duration: Number.isFinite(raw.duration) ? Math.max(0, Math.min(36000, Math.round(raw.duration))) : 0,
-        size: Number.isFinite(raw.size) ? raw.size : 0, engine: raw.engine === 'v1' || raw.engine === 'v2' ? raw.engine : undefined,
+        size: Number.isFinite(raw.size) ? raw.size : 0,
+        eng: (() => { const o = {}; for (const g of GAMES_E) { const e = norm(raw.eng && raw.eng[g]) || norm(raw.engine); if (e) o[g] = e; } return Object.keys(o).length ? o : undefined; })(),
+        offset: Number.isFinite(raw.offset) ? Math.max(-150, Math.min(150, Math.round(raw.offset))) : undefined, rates: {},
         use: { rhythm: !(raw.use && raw.use.rhythm === false), orbit: !(raw.use && raw.use.orbit === false) }, missing: true };
       await tx('meta', 'readwrite', s => s.put(m));
       n++;
@@ -372,9 +463,11 @@ const SongLib = (() => {
   }
 
   // v2.4: Analyse holen – aus dem Speicher (sofort) oder neu berechnen (Version 1 oder 2)
-  const anaKey = (id, engine) => id + '|' + engine + '|' + (engine === 'v2' ? RATE_V2 : 'v' + RATE_V);
+  // Analysen je Erkennung (Pulsar „v1“ / Nova „v2“) – bleiben beim Umschalten gespeichert
+  // (Nova-Analyse b2-2: wie b2-1, dazu die Melodie-Stärke an jedem Rasterpunkt)
+  const anaKey = (id, a) => id + '|' + a + '|' + (a === 'v2' ? 'b2-2' : 'v' + RATE_V);
   async function analyze(id, buffer, opts = {}) {
-    const engine = opts.engine || engineFor(metas.find(m => m.id === id));
+    const engine = anaOf(opts.engine || engineFor(metas.find(m => m.id === id), opts.game || 'rhythm'));
     const key = anaKey(id, engine);
     if (analysisCache[key]) return analysisCache[key];
     try { const saved = await tx('ana', 'readonly', st => st.get(key)); if (saved && saved.beats) { analysisCache[key] = saved; return saved; } } catch (e) { /* kein Speicher */ }
@@ -569,7 +662,11 @@ const SongLib = (() => {
   function eventsV2(an, level, duration, opts = {}) {
     const tempo = opts.tempo || 1, B = an.beats;
     if (!B || B.length < 2) return [];
-    const gapMin = (level <= 1 ? 0.36 : level === 2 ? 0.3 : level === 3 ? 0.25 : level === 4 ? 0.21 : level <= 6 ? 0.17 : level <= 8 ? 0.14 : 0.12) * tempo;
+    // v2.5: Nova 4.1 (wie 2.4), 4.2 (mehr Zwischentöne), 4.3 (sehr voll, Melodie/Gesang, Doppel-Töne)
+    const R = opts.render === 'nova42' || opts.render === 'nova43' ? opts.render : 'nova41';
+    const n43 = R === 'nova43';
+    const gapMin = (level <= 1 ? 0.36 : level === 2 ? 0.3 : level === 3 ? 0.25 : level === 4 ? 0.21 : level <= 6 ? 0.17 : level <= 8 ? 0.14 : 0.12) * tempo
+      * (n43 ? 0.85 : R === 'nova42' && level === 2 ? 0.88 : 1);
     const beatAt = t => { let lo = 0, hi = B.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (B[m].t <= t) lo = m; else hi = m - 1; } return lo; };
     // Dreier-Gefühl (Shuffle/Triolen)?
     let nTri = 0, nBin = 0;
@@ -607,16 +704,45 @@ const SongLib = (() => {
     // 3. Zwischentöne (Einstellung „Zwischentöne“): echte Töne auf halben/viertel Schlägen.
     //    Wie viele, hängt von der Lautstärke ab; in leisen Stellen braucht ein Ton mehr echte Kraft (a).
     const richSubs = tri ? [1 / 3, 2 / 3] : (level >= 4 ? [0.25, 0.5, 0.75] : [0.5]);
-    const pool = opts.rich ? an.hits.concat(an.notes) : an.hits;
+    // Raster und Schwellen je Version:
+    //  4.1: wenig (nur mit „Zwischentöne“ mehr)
+    //  4.2: Level 1–2 einige Achtel, ab 4 alle gut hörbaren Achtel, ab 7 Sechzehntel
+    //  4.3: alle Töne (auch Melodie/Gesang), ab Level 4 Sechzehntel, leise Töne zählen eher
+    const sixteenth = tri ? [1 / 3, 2 / 3] : [0.25, 0.5, 0.75], eighth = tri ? [2 / 3] : [0.5];
+    const subsN = R === 'nova41' ? (opts.rich ? richSubs : (level >= 3 ? [0.5] : []))
+      : R === 'nova42' ? (level >= 7 || (opts.rich && level >= 4) ? sixteenth : eighth)
+      : (level >= 4 ? sixteenth : eighth);
+    const pool = R === 'nova41' && !opts.rich ? an.hits : an.hits.concat(an.notes);
     for (const o of pool) {
-      if (!inSong(o.t) || o.e < 0.04) continue;
-      const pl = place(o.t, opts.rich ? richSubs : (level >= 3 ? [0.5] : []), 0.035);
+      if (!inSong(o.t) || o.e < (n43 ? 0.03 : 0.04)) continue;
+      const pl = place(o.t, subsN, 0.035);
       if (!pl || Number.isInteger(pl.pos)) continue;
       const loud = Math.min(1, o.e);
-      const needS = opts.rich ? Math.max(0.32, 0.8 - 0.45 * loud - 0.02 * (level - 1)) : 0.7;
-      const needA = opts.rich ? 0.22 + 0.25 * (1 - loud) : 0.3;
+      let needS, needA;
+      if (R === 'nova41') { needS = opts.rich ? Math.max(0.32, 0.8 - 0.45 * loud - 0.02 * (level - 1)) : 0.7; needA = opts.rich ? 0.22 + 0.25 * (1 - loud) : 0.3; }
+      else if (R === 'nova42') {
+        const melody = an.notes.includes(o);   // Melodie-Töne nur, wenn sie deutlich sind
+        needS = (level <= 2 ? Math.max(0.45, 0.68 - 0.25 * loud) : Math.max(0.3, 0.62 - 0.3 * loud - 0.02 * level)) + (melody && !opts.rich ? 0.15 : 0);
+        needA = 0.2 + 0.2 * (1 - loud) + (melody && !opts.rich ? 0.08 : 0);
+      } else { needS = Math.max(0.24, 0.55 - 0.3 * loud - 0.02 * level); needA = 0.16 + 0.16 * (1 - loud); }
       if (o.s < needS || o.a < needA) continue;
       cands.push({ t: pl.t, z: o.z, s: o.s, beat: pl.pos, kind: 'n', prio: 1 + o.s * 0.5 + loud * 0.5 + (pl.pos % 0.5 === 0 ? 0.4 : 0), loud });
+    }
+    // 3b. v2.5 (Nova 4.2/4.3): auch Rasterpunkte, an denen die Musik hörbar neu ansetzt, ohne dass ein
+    //     einzelner Anschlag gefunden wurde (z. B. Synthie-Flächen, Gesang, gebundene Melodie).
+    if (R !== 'nova41') {
+      B.forEach((b, i) => {
+        if (!inSong(b.t) || b.e < 0.03 || !b.sub) return;
+        const loud = Math.min(1, b.e);
+        const thr = n43 ? Math.max(0.12, 0.36 - 0.22 * loud - 0.01 * level) : (level <= 2 ? 0.6 : Math.max(0.24, 0.5 - 0.25 * loud - 0.01 * level));
+        // Melodie-Stärke m (ab Analyse b2-2): 4.2 nur deutliche Ansätze, 4.3 auch leisere
+        const thrM = n43 ? Math.max(0.16, 0.38 - 0.15 * loud) : (level <= 2 ? 0.9 : Math.max(0.36, 0.6 - 0.2 * loud));
+        for (const x of b.sub) {
+          if (!subsN.some(q => Math.abs(q - x.q) < 0.01) || (x.s < thr && !((x.m || 0) >= thrM))) continue;
+          const st = Math.max(x.s, (x.m || 0) * 0.6);
+          cands.push({ t: x.t, z: x.z, s: st, beat: i + x.q, kind: 'n', prio: 0.8 + st * 0.5 + loud * 0.4 + (x.q === 0.5 ? 0.3 : 0), loud });
+        }
+      });
     }
     // 4. Mindestabstand – das Wichtigste zuerst (Bass auf dem Schlag > Bass > Schlag > Zwischenton).
     //    Laute Stellen dürfen etwas dichter sein, leise etwas lockerer.
@@ -624,8 +750,19 @@ const SongLib = (() => {
     const taken = [], times = [];
     const gapFor = c => c.kind === 'n' ? gapMin * (1.15 - 0.3 * (c.loud || 0)) : gapMin;
     const free = c => { const g = gapFor(c); let lo = 0, hi = times.length; while (lo < hi) { const m = (lo + hi) >> 1; if (times[m] < c.t - g) lo = m + 1; else hi = m; } return !(lo < times.length && times[lo] < c.t + g); };
-    for (const c of cands) if (free(c)) { taken.push(c); let i = 0; while (i < times.length && times[i] < c.t) i++; times.splice(i, 0, c.t); }
+    const rejected = [];
+    for (const c of cands) if (free(c)) { taken.push(c); let i = 0; while (i < times.length && times[i] < c.t) i++; times.splice(i, 0, c.t); } else rejected.push(c);
     taken.sort((a, b) => a.t - b.t);
+    // 4.3: Klingen Bass und ein heller Ton gleichzeitig, wird daraus ein Doppel-Ton (links + rechts) –
+    // das ist leichter als zwei Steine schnell hintereinander. Nicht zwei Doppel-Töne direkt nacheinander.
+    if (n43 && level >= 2) {
+      let lastPair = -9;
+      for (const c of taken) {
+        if (c.end || c.t - lastPair < 0.45 * tempo) continue;
+        const d = rejected.find(x => Math.abs(x.t - c.t) <= 0.03 && x.kind !== c.kind && Math.abs((x.z || 0) - (c.z || 0)) > 0.8 && x.s >= 0.4);
+        if (d) { c.pair = { z: d.z }; lastPair = c.t; }
+      }
+    }
     // 5. Lange Töne: Nach einem kräftigen Ton klingt die Musik weiter, aber bis zum nächsten Stein kommt
     //    kein neuer Anschlag → Halte-Stein (höchstens 2 Schläge).
     if (opts.holds && level >= 2) {
@@ -848,7 +985,7 @@ const SongLib = (() => {
     return `Music: ${meta.title || 'Unbekannt'} by ${meta.artist || 'Unbekannt'}` + (meta.link ? `. Quelle: ${meta.link}` : '');
   }
 
-  return { refresh, add, attach, update, remove, loadBuffer, analyze, events, rateInfo, stretch, creditOf, tier, uses, engineFor, globalEngine, engineChanged, ENGINES,
+  return { dropAt, recordBest, bestOf, refresh, add, attach, update, remove, loadBuffer, analyze, events, rateInfo, stretch, creditOf, tier, rate, uses, engineFor, globalEngine, engineChanged, ENGINES, ENGINE_INFO, DEFAULT_ENGINE, engineChoices,
     exportMetas, importMetas, enqueue, get job() { return job; }, get queued() { return queue.slice(); },
     list: () => metas, playable: game => metas.filter(m => uses(m, game)), get: id => metas.find(m => m.id === id) };
 })();

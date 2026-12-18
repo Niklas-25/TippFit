@@ -25,6 +25,7 @@
   <link rel="stylesheet" href="css/v23.css">
   <link rel="stylesheet" href="css/app-2-2.css">
   <link rel="stylesheet" href="css/v24.css">
+  <link rel="stylesheet" href="css/v25.css">
 </head>
 <body data-screen="home">
   <div id="theme-fx" aria-hidden="true"></div>
@@ -642,19 +643,19 @@
           <section class="panel set-sec" id="set-songs">
             <h3>🎵 Eigene Lieder für Takt-Tasten und Planeten-Tanz <button type="button" class="info-i" data-info="i-songs" aria-expanded="false" title="Mehr Infos">i</button></h3>
             <div class="info-txt" id="i-songs">Füge eigene Musikdateien (MP3, OGG, WAV) hinzu, z. B. Lieder, für die du eine Erlaubnis hast. Takt und Schwierigkeit werden automatisch erkannt – im Hintergrund, du kannst währenddessen weitermachen. Die Quellenangabe wird vor jedem Start angezeigt. Die Musikdatei bleibt nur in diesem Browser. Beim Konto-Umzug („Fortschritt sichern“) werden Titel, Quelle und Einstellungen der Lieder mitgenommen – die Musikdatei wählst du auf dem neuen Rechner einfach noch einmal aus.</div>
-            <div class="set-row" role="radiogroup" aria-labelledby="beat-engine-l">
-              <span id="beat-engine-l"><b>Takt-Erkennung:</b></span>
-              <label><input type="radio" name="beat-engine" value="v2"> ✨ Version 2 – neu, genauer (Standard)</label>
-              <label><input type="radio" name="beat-engine" value="v1"> Version 1 – bisherige</label>
+            <div class="set-row engine-row">
+              <label><b>Takt-Erkennung für 🎵 Takt-Tasten:</b> <select class="field" id="beat-engine-rhythm"></select></label>
+              <label><b>Takt-Erkennung für 🪐 Planeten-Tanz:</b> <select class="field" id="beat-engine-orbit"></select></label>
             </div>
-            <p class="hint">Version 2 erkennt Tempo-Wechsel und leise Stellen besser und folgt dem Bass. Passt ein Lied mit einer Version besser, stellst du das bei dem Lied unter „⚙️ erweitert“ ein – das wird gemerkt.</p>
+            <ul class="hint engine-info" id="engine-info"></ul>
+            <p class="hint">Jedes Spiel hat seine eigene Version. Passt bei einem Lied eine andere besser, stellst du das beim Lied unter „⚙️ erweitert“ ein – das wird gemerkt. Schon erkannte Lieder bleiben gespeichert: Zurückschalten geht sofort.</p>
             <ul class="song-list" id="song-list"></ul>
             <details class="add-box"><summary>➕ Lied hinzufügen</summary>
           <div class="field-col">
             <input type="file" id="song-file" accept="audio/*">
-            <input type="text" id="song-title" placeholder="Titel des Liedes">
-            <input type="text" id="song-artist" placeholder="Künstler:in">
-            <input type="url" id="song-link" placeholder="Link (z. B. zum Video oder zur Lizenz)">
+            <input type="text" id="song-title" placeholder="Titel des Liedes" aria-label="Titel des Liedes">
+            <input type="text" id="song-artist" placeholder="Künstler:in" aria-label="Künstler:in">
+            <input type="url" id="song-link" placeholder="Link (z. B. zum Video oder zur Lizenz)" aria-label="Link zum Video oder zur Lizenz">
             <textarea id="song-credit" rows="2" placeholder="Quellenangabe, z. B.: Music: [Titel] by [Künstler] provided by NoCopyrightSounds. Watch: [Link]"></textarea>
             <div><button class="btn small primary" id="song-add">➕ Lied hinzufügen</button> <span id="song-msg" class="picker-info"></span></div>
           </div>
@@ -684,12 +685,12 @@
           </section>
 
           <section class="panel set-sec" id="set-calib">
-            <h3>🎧 Ton-Abgleich (für Takt-Tasten) <button type="button" class="info-i" data-info="i-calib" aria-expanded="false" title="Mehr Infos">i</button></h3>
+            <h3>🎧 Ton-Abgleich (für Takt-Tasten und eigene Lieder) <button type="button" class="info-i" data-info="i-calib" aria-expanded="false" title="Mehr Infos">i</button></h3>
             <div class="info-txt" id="i-calib">Manche Lautsprecher oder Bluetooth-Kopfhörer spielen den Ton etwas verzögert. Dann wirkt es, als kämen die Steine zu früh. So stellst du es ein: <b>Abgleich starten</b> und bei jedem Klick die <b>Leertaste</b> drücken. Mit <b>Prüfen</b> siehst und hörst du, ob Blinken und Klick zusammenpassen.</div>
           <div class="calib">
             <div class="calib-dot" id="calib-dot"></div>
             <div class="calib-controls">
-              <div class="slider-row"><span>⏱️ Verzögerung</span><input type="range" id="set-latency" min="-150" max="400" step="1"><b id="set-latency-v">0 ms</b></div>
+              <div class="slider-row"><span>⏱️ Verzögerung</span><input type="range" id="set-latency" aria-label="Verzögerung in Millisekunden" min="-150" max="400" step="1"><b id="set-latency-v">0 ms</b></div>
               <div class="btn-row">
                 <button class="btn primary" id="calib-start">▶ Abgleich starten</button>
                 <button class="btn secondary" id="calib-check">🔁 Prüfen</button>
@@ -715,6 +716,12 @@
               <button class="btn secondary" id="cpro-visual">👀 Sicht-Test</button>
               <button class="btn secondary" id="cpro-apply" disabled>✅ Vorschlag übernehmen</button>
             </div>
+          </div>
+          <!-- v2.5: Feinabgleich für eigene Lieder -->
+          <div class="syncsong">
+            <h4>🎧 Feinabgleich für eigene Lieder <button type="button" class="info-i" data-info="i-syncsong" aria-expanded="false" title="Mehr Infos">i</button></h4>
+            <div class="info-txt" id="i-syncsong">Der Ton-Abgleich oben gleicht deine Lautsprecher aus. Bei eigenen Liedern kann die Takt-Erkennung zusätzlich ein paar Millisekunden danebenliegen – dann passen die Steine (Takt-Tasten) oder Felder (Planeten-Tanz) nicht ganz genau zur Musik. <b>Kommen sie immer etwas zu früh, schieb den Regler nach rechts (+)</b>, kommen sie zu spät, nach links (−). Der Wert gilt für alle eigenen Lieder. Für ein einzelnes Lied gibt es unter <b>Eigene Lieder → ⚙️ erweitert</b> einen eigenen Regler, der hier noch dazukommt.</div>
+            <div class="slider-row"><label for="set-syncsong">⏱️ alle eigenen Lieder</label><input type="range" id="set-syncsong" min="-150" max="150" step="5"><b id="set-syncsong-v">0 ms</b><button class="btn small secondary" type="button" id="syncsong-reset">↺ 0 ms</button></div>
           </div>
 
           </section>
@@ -750,6 +757,7 @@
   <script src="js/beat2.js"></script>
   <script src="js/songlib.js"></script>
   <script src="js/songjobs.js"></script>
+  <script src="js/songpreview.js"></script>
   <script src="js/setup.js"></script>
   <script src="js/results.js"></script>
   <script src="js/pdf.js"></script>

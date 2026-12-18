@@ -46,7 +46,7 @@ const Store = {
 
 // ---------- Einstellungen ----------
 const Settings = {
-  defaults: { theme: 'system', music: 50, sfx: 70, sfxPack: 'classic', latency: 0, dailyGoal: 20, bgm: 'off', motion: 'on', perf: 'off', perfDetail: 50, perfFps: 30, bgInGame: 'off', liveSky: 'off', beatEngine: 'v2' },
+  defaults: { theme: 'system', music: 50, sfx: 70, sfxPack: 'classic', latency: 0, dailyGoal: 20, bgm: 'off', motion: 'on', perf: 'off', perfDetail: 50, perfFps: 30, bgInGame: 'off', liveSky: 'off', beatEngine: 'nova42', beatEngineOrbit: 'nova42', syncSong: 0 },
   // Animationen im Menü: 'on' (Standard), 'off' oder 'system' (wie „Bewegung reduzieren“ im Betriebssystem)
   motionOff() { const m = this.get().motion; return m === 'off' || (m === 'system' && matchMedia('(prefers-reduced-motion: reduce)').matches); },
   get() {
@@ -329,9 +329,10 @@ const History = {
       // v2.4: Angaben der eigenen Lieder (ohne Musikdatei) – auf dem neuen Rechner nur noch die Datei neu wählen
       songMetas: typeof SongLib !== 'undefined' ? SongLib.exportMetas() : [],
       orbitSongs: Store.get('orbit_songprog', {}),
+      songBest: Store.get('song_best', {}),
       purchases: Store.get('purchases', {}), seenAch: Store.get('seenAch', ''), garage: Store.get('garage', null), keystats: Store.get('keystats', null), letterCount: (typeof KeyStats !== 'undefined' ? (KeyStats.save(), Store.get('letterCount', null)) : null),
       // Einstellungen (ohne Ton-Verzögerung – die hängt vom Gerät ab)
-      settings: (() => { const st = Settings.get(); return { theme: st.theme, sfxPack: st.sfxPack, music: st.music, sfx: st.sfx, dailyGoal: st.dailyGoal, beatEngine: st.beatEngine }; })(),
+      settings: (() => { const st = Settings.get(); return { theme: st.theme, sfxPack: st.sfxPack, music: st.music, sfx: st.sfx, dailyGoal: st.dailyGoal, beatEngine: st.beatEngine, beatEngineOrbit: st.beatEngineOrbit, syncSong: st.syncSong }; })(),
       // v22: Sterne im Planeten-Tanz und eigene Strecken
       orbitProgress: Store.get('orbit_progress', {}), orbitTracks: typeof Orbit !== 'undefined' ? Orbit.tracks() : Store.get('orbit_tracks', []),
       // v23: eigenes Buch aus der Bibliothek
@@ -400,9 +401,28 @@ const History = {
       for (const k in os) {
         const v = S.obj(os[k]);
         if (!/^c[a-z0-9]{3,16}$/.test(k) || !v || !Number.isInteger(v.stars) || v.stars < 1 || v.stars > 3) continue;
-        if (!here[k] || here[k].stars < v.stars) here[k] = { stars: v.stars, date: S.validDate(v.date) ? v.date : new Date().toISOString() };
+        const SP = [100, 110, 120, 130, 140, 150, 165, 180, 200], old = here[k] || { stars: 0 };
+        const e = here[k] = Object.assign({}, old);
+        if (old.stars < v.stars) { e.stars = v.stars; e.date = S.validDate(v.date) ? v.date : new Date().toISOString(); }
+        // v2.5: Tempo-Stufen und Sterne je Tempo
+        if (SP.includes(v.max)) e.max = Math.max(e.max || 100, v.max);
+        if (SP.includes(v.topSpeed)) e.topSpeed = Math.max(e.topSpeed || 0, v.topSpeed);
+        const b = S.obj(v.best);
+        if (b) { e.best = Object.assign({}, e.best); for (const sp of SP) if (Number.isInteger(b[sp]) && b[sp] >= 1 && b[sp] <= 3 && (e.best[sp] || 0) < b[sp]) e.best[sp] = b[sp]; }
       }
       Store.set('orbit_songprog', here);
+    }
+    // v2.5: Bestwerte je eigenem Lied (Takt-Tasten)
+    const sb = S.obj(data.songBest);
+    if (sb) {
+      const here = mode === 'replace' ? {} : Store.get('song_best', {});
+      for (const k in sb) {
+        const v = S.obj(sb[k]), r = v && S.obj(v.rhythm);
+        if (!/^c[a-z0-9]{3,16}$/.test(k) || !r || !Number.isFinite(r.pct) || r.pct < 0 || r.pct > 100) continue;
+        const cur = here[k] && here[k].rhythm;
+        if (!cur || cur.pct < r.pct) here[k] = Object.assign({}, here[k], { rhythm: { pct: Math.round(r.pct), score: Math.max(0, Math.min(1e7, Math.round(+r.score || 0))), tempo: Math.max(10, Math.min(400, Math.round(+r.tempo || 100))), date: S.validDate(r.date) ? r.date : new Date().toISOString() } });
+      }
+      Store.set('song_best', here);
     }
     // v23: eigene Strecken aus dem Baukasten (alte Winkel-Strecke aus Version 22 wird umgewandelt)
     const inTracks = (Array.isArray(data.orbitTracks) ? data.orbitTracks.slice(0, 30) : []).concat(S.obj(data.orbitCustom) ? [data.orbitCustom] : []);
@@ -453,7 +473,10 @@ const History = {
         if (S.num(st.music, 0, 100)) ok.music = st.music;
         if (S.num(st.sfx, 0, 100)) ok.sfx = st.sfx;
         if (S.num(st.dailyGoal, 10, 120)) ok.dailyGoal = st.dailyGoal;
-        if (st.beatEngine === 'v1' || st.beatEngine === 'v2') ok.beatEngine = st.beatEngine;
+        const ENG = ['v1', 'v2', 'pulsar', 'nova41', 'nova42', 'nova43'];
+        if (ENG.includes(st.beatEngine)) ok.beatEngine = st.beatEngine;
+        if (ENG.includes(st.beatEngineOrbit)) ok.beatEngineOrbit = st.beatEngineOrbit;
+        if (Number.isFinite(st.syncSong) && Math.abs(st.syncSong) <= 150) ok.syncSong = Math.round(st.syncSong);
         Settings.set(ok);
       }
       const gs = S.obj(data.gameSettings);

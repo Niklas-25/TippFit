@@ -202,32 +202,42 @@
   // v2.4: je Lied – für welche Spiele, welche Takt-Erkennung (erweitert), fehlende Datei neu wählen
   function renderSongs() {
     const list = SongLib.list(), job = SongLib.job, queued = SongLib.queued;
-    const eng = SongLib.globalEngine();
-    document.querySelectorAll('input[name="beat-engine"]').forEach(r => { r.checked = r.value === eng; });
+    const E = SongLib.ENGINES, opts = sel => Object.keys(E).map(e => `<option value="${e}"${e === sel ? ' selected' : ''}>${E[e]}${e === SongLib.DEFAULT_ENGINE ? ' (Standard)' : ''}</option>`).join('');
+    for (const g of ['rhythm', 'orbit']) { const el = $('beat-engine-' + g); if (el) el.innerHTML = opts(SongLib.globalEngine(g)); }
+    if ($('engine-info')) $('engine-info').innerHTML = Object.keys(E).map(e => `<li><b>${E[e]}:</b> ${escapeHTML(SongLib.ENGINE_INFO[e])}</li>`).join('');
     const state = m => {
       if (m.missing) return '<span class="badge warn">📂 Musikdatei fehlt</span>';
       if (job && job.id === m.id) return `<span class="badge">⏳ Takt wird erkannt … ${Math.round(job.p * 100)} %</span>`;
-      const t = SongLib.tier(m);
-      if (!t) return `<span class="badge">⏳ ${queued.includes(m.id) ? 'wartet auf die Takt-Erkennung' : 'wird bewertet'}</span>`;
-      return `<span class="badge">${tierBadge(t)}${m.bpm ? ' · ' + m.bpm + ' BPM' : ''}</span>`;
+      const r = SongLib.rate(m, 'rhythm'), ro = SongLib.rate(m, 'orbit');
+      if (!r && !ro) return `<span class="badge">⏳ ${queued.includes(m.id) ? 'wartet auf die Takt-Erkennung' : 'wird bewertet'}</span>`;
+      return `<span class="badge">${r ? '🎵 ' + tierBadge(tierOf(r.nps)) + ' · ' : ''}${(r || ro).bpm ? (r || ro).bpm + ' BPM' : ''}${ro && ro.orbit ? ' · 🪐 Stufe ' + ro.orbit : ''}</span>`;
     };
+    // v2.5: Bestwerte je Lied
+    const best = m => {
+      const b = SongLib.bestOf(m.id), out = [];
+      if (b.rhythm) out.push(`🎵 bestes Lied-Level: ${b.rhythm.pct} % getroffen · ${b.rhythm.score.toLocaleString('de-DE')} Punkte`);
+      if (b.orbit) out.push(`🪐 ${'⭐'.repeat(b.orbit.stars || 0)}${b.orbit.max > 100 ? ` · ⚡ frei bis ${b.orbit.max} %` : ''}${b.orbit.topSpeed > 100 ? ` · geschafft mit ${b.orbit.topSpeed} %` : ''}`);
+      return out.length ? `<small class="song-best">🏆 ${out.join(' &nbsp;·&nbsp; ')}</small>` : '';
+    };
+    const off = m => { const v = m.offset || 0; return (v > 0 ? '+' : '') + v + ' ms'; };
     $('song-list').innerHTML = list.length ? list.map(m => {
       const use = m.use || {}, id = escapeHTML(m.id);
       return `<li class="song-item${m.missing ? ' missing' : ''}"><div class="song-main"><b>${escapeHTML(m.title || 'Ohne Titel')}</b>${m.artist ? ' – ' + escapeHTML(m.artist) : ''} ${state(m)}
-      <small>${escapeHTML(SongLib.creditOf(m))}</small>
+      <small>${escapeHTML(SongLib.creditOf(m))}</small>${best(m)}
       <div class="song-use" role="group" aria-label="Spiele für ${escapeHTML(m.title || 'dieses Lied')}">
         <label class="chip-check"><input type="checkbox" data-use="rhythm" data-id="${id}"${use.rhythm === false ? '' : ' checked'}> 🎵 Takt-Tasten</label>
         <label class="chip-check"><input type="checkbox" data-use="orbit" data-id="${id}"${use.orbit === false ? '' : ' checked'}> 🪐 Planeten-Tanz</label>
       </div>
       ${m.missing ? `<p class="hint">Dieses Lied kommt aus einer Sicherung. Wähle die Musikdatei noch einmal aus – oder entferne das Lied.</p>` : `<details class="song-adv"><summary>⚙️ erweitert</summary>
-        <label>Takt-Erkennung für dieses Lied:
-          <select class="field" data-engine="${id}">
-            <option value="auto"${!m.engine ? ' selected' : ''}>wie oben eingestellt (${SongLib.ENGINES[eng]})</option>
-            <option value="v2"${m.engine === 'v2' ? ' selected' : ''}>${SongLib.ENGINES.v2}</option>
-            <option value="v1"${m.engine === 'v1' ? ' selected' : ''}>${SongLib.ENGINES.v1}</option>
-          </select></label>
-        <p class="hint">Tipp: Spiel das Lied mit beiden Versionen in Takt-Tasten und nimm die, bei der die Steine besser zur Musik passen.</p></details>`}
-      </div><div class="song-btns">${m.missing ? `<button class="btn small primary" data-attach="${id}">📂 Datei neu wählen</button>` : ''}<button class="btn small danger" data-del="${id}">Entfernen</button></div></li>`;
+        ${['rhythm', 'orbit'].map(g => { const cur = m.eng && m.eng[g]; return `<label>Takt-Erkennung für ${g === 'rhythm' ? '🎵 Takt-Tasten' : '🪐 Planeten-Tanz'}:
+          <select class="field" data-engine="${id}" data-game="${g}">
+            <option value="auto"${!cur ? ' selected' : ''}>wie oben eingestellt (${E[SongLib.globalEngine(g)]})</option>
+            ${Object.keys(E).map(e => `<option value="${e}"${cur === e ? ' selected' : ''}>${E[e]}</option>`).join('')}
+          </select></label>`; }).join('')}
+        <p class="hint">Tipp: Spiel das Lied mit mehreren Versionen und nimm die, bei der es am besten zur Musik passt.</p>
+        <div class="slider-row song-off"><label for="off-${id}">⏱️ Feinabgleich nur für dieses Lied</label><input type="range" id="off-${id}" data-off="${id}" min="-150" max="150" step="5" value="${m.offset || 0}" aria-describedby="offh-${id}"><b data-offv="${id}">${off(m)}</b></div>
+        <p class="hint" id="offh-${id}">Kommen die Steine bei diesem Lied immer etwas zu früh? Dann nach rechts (+), sonst nach links (−). Gilt für Takt-Tasten und Planeten-Tanz und kommt zum Feinabgleich für alle Lieder (unter 🎧 Ton-Abgleich) dazu.</p></details>`}
+      </div><div class="song-btns">${m.missing ? `<button class="btn small primary" data-attach="${id}">📂 Datei neu wählen</button>` : `<button class="btn small secondary" data-prev="${id}" aria-label="${escapeHTML(m.title || 'Lied')} vorhören">▶ Vorhören</button>`}<button class="btn small danger" data-del="${id}">Entfernen</button></div></li>`;
     }).join('') : '<li><small>Noch keine eigenen Lieder.</small></li>';
     const L = $('song-list');
     L.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
@@ -235,13 +245,20 @@
       await SongLib.remove(b.dataset.del);
       renderSongs();
     });
+    L.querySelectorAll('[data-prev]').forEach(b => b.onclick = () => SongPreview.open(b.dataset.prev));
+    L.querySelectorAll('[data-off]').forEach(r => {
+      r.oninput = () => { const v = +r.value; L.querySelector(`[data-offv="${r.dataset.off}"]`).textContent = (v > 0 ? '+' : '') + v + ' ms'; };
+      r.onchange = async () => { const m = SongLib.get(r.dataset.off); if (m) await SongLib.update(m.id, { offset: +r.value || undefined }); };
+    });
     L.querySelectorAll('[data-use]').forEach(c => c.onchange = async () => {
       const m = SongLib.get(c.dataset.id); if (!m) return;
       const use = Object.assign({ rhythm: true, orbit: true }, m.use, { [c.dataset.use]: c.checked });
       await SongLib.update(m.id, { use });
     });
     L.querySelectorAll('[data-engine]').forEach(sel => sel.onchange = async () => {
-      await SongLib.update(sel.dataset.engine, { engine: sel.value === 'auto' ? undefined : sel.value });
+      const m = SongLib.get(sel.dataset.engine); if (!m) return;
+      const eng = Object.assign({}, m.eng); if (sel.value === 'auto') delete eng[sel.dataset.game]; else eng[sel.dataset.game] = sel.value;
+      await SongLib.update(m.id, { eng: Object.keys(eng).length ? eng : undefined });
       renderSongs();
     });
     L.querySelectorAll('[data-attach]').forEach(b => b.onclick = () => {
@@ -256,12 +273,16 @@
     });
   }
   function initSongs() {
-    document.querySelectorAll('input[name="beat-engine"]').forEach(r => r.addEventListener('change', () => {
-      if (!r.checked) return;
-      Settings.set({ beatEngine: r.value });
+    // v2.5: Feinabgleich für alle eigenen Lieder (im Ton-Abgleich)
+    const sv = () => { const v = Settings.get().syncSong || 0; $('set-syncsong').value = v; $('set-syncsong-v').textContent = (v > 0 ? '+' : '') + v + ' ms'; };
+    sv();
+    $('set-syncsong').addEventListener('input', e => { Settings.set({ syncSong: Math.round(+e.target.value) }); sv(); });
+    $('syncsong-reset').addEventListener('click', () => { Settings.set({ syncSong: 0 }); sv(); });
+    for (const g of ['rhythm', 'orbit']) $('beat-engine-' + g).addEventListener('change', e => {
+      Settings.set({ [g === 'rhythm' ? 'beatEngine' : 'beatEngineOrbit']: e.target.value });
       SongLib.engineChanged();
       renderSongs();
-    }));
+    });
     window.addEventListener('songlib-progress', () => { if (document.body.dataset.screen === 'settings') renderSongs(); });
     $('song-add').addEventListener('click', async () => {
       const f = $('song-file').files[0];

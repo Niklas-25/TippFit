@@ -157,6 +157,12 @@ const BEAT2_SRC = function () {
     const base = movMean(sm, 30), odf0 = new Float32Array(nF);
     for (let i = 0; i < nF; i++) odf0[i] = audible(i) ? Math.max(0, sm[i] - base[i]) : 0;
     const odf = agc(odf0, 300, (pct(odf0, 0.9) || 1e-3) * 0.15);
+    // v2.5: Melodie-Kurve (Mitten/Höhen, ausgeglichen) mit kurzer Grundlinie (±60 ms) – zeigt auch
+    // Ansätze von Gesang, Synthie und gebundener Melodie zwischen den Schlägen (für Nova 4.2/4.3)
+    const mel0 = new Float32Array(nF); for (let i = 0; i < nF; i++) mel0[i] = audible(i) ? 0.5 * wLM[i] + wMid[i] + 0.8 * wHigh[i] : 0;
+    const melB = movMean(mel0, 6), mel = new Float32Array(nF);
+    for (let i = 0; i < nF; i++) mel[i] = Math.max(0, mel0[i] - melB[i]);
+    { const r = pct(mel, 0.95) || 1; for (let i = 0; i < nF; i++) mel[i] = Math.min(2, mel[i] / r); }
     // Bass allein (für die Takt-Ebene und für Planeten-Tanz)
     const bassOdf = agc(Float32Array.from(wLow, (v, i) => audible(i) ? Math.max(0, v - 0.05) : 0), 300, 0.05);
 
@@ -364,8 +370,8 @@ const BEAT2_SRC = function () {
     const beats = frames.map((f, i) => {
       const nx = frames[i + 1];
       return {
-        t: snapT(frameTime(f)), s: r3(at(f, odf) / 3), bass: r3(at(f, bassOdf) / 3), e: lvl(f), z: cen[Math.round(f)] || 0, i,
-        sub: nx !== undefined ? [0.25, 0.5, 0.75].map(q => { const g = f + (nx - f) * q; return { t: snapT(frameTime(g), 0.025), q, s: r3(at(g, odf, 1) / 3), z: cen[Math.round(g)] || 0 }; }) : []
+        t: snapT(frameTime(f)), s: r3(at(f, odf) / 3), bass: r3(at(f, bassOdf) / 3), m: r3(at(f, mel, 1)), e: lvl(f), z: cen[Math.round(f)] || 0, i,
+        sub: nx !== undefined ? [0.25, 0.5, 0.75].map(q => { const g = f + (nx - f) * q; return { t: snapT(frameTime(g), 0.025), q, s: r3(at(g, odf, 1) / 3), m: r3(at(g, mel, 1)), z: cen[Math.round(g)] || 0 }; }) : []
       };
     });
     for (let i = 1; i < beats.length; i++) if (beats[i].t <= beats[i - 1].t + 0.05) beats[i].t = frameTime(frames[i]);

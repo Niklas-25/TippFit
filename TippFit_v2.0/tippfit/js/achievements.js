@@ -82,6 +82,17 @@ const Achievements = (() => {
       orbitLevel: max(by('orbit').map(s => ex(s, 'level'))),
       orbitPerfect: by('orbit').reduce((a, s) => a + ex(s, 'perfect'), 0),
       orbitStars: (() => { const p = Store.get('orbit_progress', {}); return Object.values(p).reduce((a, x) => a + (x.stars || 0), 0); })(),
+      // v2.5: eigene Lieder
+      ...(() => {
+        const op = Store.get('orbit_songprog', {}), sb = Store.get('song_best', {});
+        const ids = new Set(Object.keys(op).concat(Object.keys(sb).filter(k => sb[k] && sb[k].rhythm)));
+        return {
+          songsPlayed: ids.size,
+          songs3: Object.values(op).filter(x => x.stars >= 3).length,
+          songSpeed: Math.max(0, ...Object.values(op).map(x => x.topSpeed || (x.stars ? 100 : 0))),
+          songPct: Math.max(0, ...Object.values(sb).map(x => (x.rhythm && x.rhythm.pct) || 0))
+        };
+      })(),
       // allgemeine Ziele (auch gut erreichbar, wenn man noch langsam tippt)
       accRounds: P => H.filter(s => (s.seconds || 0) >= 30 && accOf(s) >= P).length,
       avgAcc: (() => { const v = H.filter(s => (s.seconds || 0) >= 30).map(accOf).filter(x => x !== null).slice(-20); return v.length >= 10 ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : 0; })(),
@@ -193,6 +204,16 @@ const Achievements = (() => {
   tiers('Planeten-Sterne', '⭐', [3, 10, 20, 35, 50, 70, 90, 105],
     v => v === 105 ? 'Alle Planeten-Sterne' : `${v} Planeten-Sterne`, v => `Sammle ${v} Sterne in den Leveln des Planeten-Tanzes (höchstens 3 pro Level).`, st => st.orbitStars);
 
+  // v2.5: eigene Lieder (Takt-Tasten und Planeten-Tanz)
+  tiers('Eigene Lieder', '🎧', [1, 3, 5, 10, 20],
+    v => v === 1 ? 'Erstes eigenes Lied' : `${v} eigene Lieder gespielt`, v => `Spiele ${v === 1 ? 'ein eigenes Lied' : v + ' verschiedene eigene Lieder'} ganz durch (Takt-Tasten: ein ganzes Lied-Level, oder Planeten-Tanz geschafft).`, st => st.songsPlayed);
+  tiers('Lieder-Sterne', '🌟', [1, 3, 5, 10],
+    v => v === 1 ? 'Eigenes Lied mit ⭐⭐⭐' : `${v} eigene Lieder mit ⭐⭐⭐`, v => `Schaffe ${v === 1 ? 'ein eigenes Lied' : v + ' eigene Lieder'} im Planeten-Tanz mit drei Sternen.`, st => st.songs3);
+  tiers('Lieder-Tempo', '⚡', [110, 130, 150, 180, 200],
+    v => `${v} % geschafft`, v => `Schaffe ein eigenes Lied im Planeten-Tanz mit ${v} % Tempo (oder schneller).`, st => st.songSpeed);
+  tiers('Lieder-Treffer', '🎯', [80, 90, 95, 100],
+    v => v === 100 ? 'Ein Lied ohne Fehler' : `Lied mit ${v} % getroffen`, v => `Triff bei Takt-Tasten in einem ganzen eigenen Lied mindestens ${v} % der Steine.`, st => st.songPct);
+
   // v16: Legenden-Erfolge – die neuen, sehr großen Ziele für Dauer-Spieler (eigene Diamant-Medaille)
   const OLD_COUNT = { 'Fleiß': 10, 'Übungszeit': 13, 'Anschläge': 10, 'Dranbleiben': 8, 'Übungstage': 7, 'Sorgfalt': 7, 'Fehlerfrei': 4, 'Münzen': 6,
     'Ballon-Punkte': 8, 'Ballon-Profi': 5, 'Ballon-Level': 7, 'Reaktion': 8, 'Reaktion-Level': 7, 'Reaktion-Treffer': 5, 'Takt-Level': 7, 'Takt-Perfekt': 7,
@@ -211,7 +232,8 @@ const Achievements = (() => {
     { id: 'race', icon: '🏎️', label: 'Tipp-Rennen', cats: ['Rennen-Level', 'Rennen-Siege'] },
     { id: 'speed', icon: '⏱️', label: 'Tempo-Test', cats: ['Tempo', 'Genauigkeit', 'Tempo-Tests'] },
     { id: 'words', icon: '🔤', label: 'Wort-Sprint', cats: ['Wort-Sprint', 'Wörter', 'Wort-Sprints'] },
-    { id: 'orbit', icon: '🪐', label: 'Planeten-Tanz', cats: ['Planeten-Level', 'Planeten-Perfekt', 'Planeten-Sterne'] }
+    { id: 'orbit', icon: '🪐', label: 'Planeten-Tanz', cats: ['Planeten-Level', 'Planeten-Perfekt', 'Planeten-Sterne'] },
+    { id: 'songs', icon: '🎧', label: 'Eigene Lieder', cats: ['Eigene Lieder', 'Lieder-Sterne', 'Lieder-Tempo', 'Lieder-Treffer'] }
   ];
   const groupOf = a => GROUPS.find(g => g.cats.includes(a.cat)) || GROUPS[0];
 

@@ -319,19 +319,42 @@ const Orbit = (() => {
   // Ein Schritt ist ½, 1 oder 1½ „Planeten-Schläge“ (90°, 180°, 270°); welcher, wählt eine kleine Optimierung so,
   // dass der Planet möglichst gleichmäßig läuft. Wird das Lied schneller oder langsamer, wird es der Planet auch (🐇/🐢).
   const songProg = () => Store.get('orbit_songprog', {});
+  const songRate = m => (typeof SongLib !== 'undefined' && SongLib.rate(m, 'orbit')) || null;
   function songChoices() {
     if (typeof SongLib === 'undefined') return [];
-    return SongLib.playable('orbit').slice().sort((a, b) => (a.orbit || 9) - (b.orbit || 9) || String(a.title).localeCompare(String(b.title), 'de'));
+    const st = m => (songRate(m) || {}).orbit || 9;
+    return SongLib.playable('orbit').slice().sort((a, b) => st(a) - st(b) || String(a.title).localeCompare(String(b.title), 'de'));
   }
-  function songLevel(meta, an, duration, c) {
+  // v2.5: Tempo-Stufen für eigene Lieder. Die nächste Stufe wird frei, wenn die höchste freie mit mindestens ⭐⭐ geschafft ist.
+  const SPEEDS = [100, 110, 120, 130, 140, 150, 165, 180, 200];
+  const maxSpeed = id => { const p = songProg()[id]; return p && SPEEDS.includes(p.max) ? p.max : 100; };
+  const speedOf = c => { const v = +c.speed; return SPEEDS.includes(v) ? v : 100; };
+  // v2.5: opts.render = Version der Takt-Erkennung (Pulsar/Nova 4.1 wie bisher; Nova 4.2/4.3 mit Phasen und mehr Kurven),
+  //       opts.rate = Tempo (1 = 100 %, bis 2 = 200 %; das Lied läuft entsprechend schneller)
+  function songLevel(meta, an, duration, c, opts = {}) {
     const Bt = an.beats || [];
     if (Bt.length < 8) throw new Error('Im Lied wurde kein Takt gefunden.');
+    const R = opts.render || 'nova41', nova = R === 'nova42' || R === 'nova43', rate = Math.max(0.5, Math.min(2, opts.rate || 1));
     const T = i => i < 0 ? Bt[0].t + i * an.beatLen : i < Bt.length ? Bt[i].t : Bt[Bt.length - 1].t + (i - Bt.length + 1) * an.beatLen;
     const tAt = p => { const i = Math.floor(p), f = p - i; return T(i) + (T(i + 1) - T(i)) * f; };
+    const tG = p => tAt(p) / rate;   // Spielzeit (bei mehr Tempo kürzer)
+    // Nova 4.2/4.3: Abschnitte nach Lautstärke – 'dense' (voll: schnelle Folgen), 'mid', 'calm' (ruhig: langsamer Planet, Kurven)
+    let secOf = () => 'mid';
+    if (nova) {
+      const E = Bt.map((b, i) => { let sum = 0, k = 0; for (let j = i - 4; j <= i + 4; j++) if (Bt[j]) { sum += Bt[j].e || 0; k++; } return sum / k; });
+      const srt = E.slice().sort((a, b) => a - b), q = x => srt[Math.floor((srt.length - 1) * x)];
+      const lo = q(0.3), hi = q(0.7);
+      if (hi - lo > 0.06) {
+        let cls = E.map(e => e >= hi ? 2 : e <= lo ? 0 : 1);
+        cls = cls.map((v, i) => { const w = cls.slice(Math.max(0, i - 4), i + 5).sort((a, b) => a - b); return w[w.length >> 1]; });
+        secOf = p => ['calm', 'mid', 'dense'][cls[Math.max(0, Math.min(cls.length - 1, Math.floor(p)))]];
+      }
+    }
     const beatAt = t => { let lo = 0, hi = Bt.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (Bt[m].t <= t) lo = m; else hi = m - 1; } return lo; };
     const halves = c.diff !== 'easy', end = duration - 0.4;
     // „locker“ bei schnellen Liedern (Schlag unter 0,42 s): nur jeder 2. Schlag (der mit dem kräftigeren Bass)
-    const unit = !halves && an.beatLen < 0.42 ? 2 : 1;
+    // (mit mehr Tempo zählt die gespielte Schlagdauer; bei sehr schnellem Spiel auch auf „normal“)
+    const bl = an.beatLen / rate, unit = (!halves && bl < 0.42) || bl < 0.27 ? 2 : 1;
     let par = 0;
     if (unit === 2) { let ev = 0, od = 0; for (const k of an.kicks || []) { const i = beatAt(k.t); if (Math.abs(k.t - T(i)) < 0.05) { if (i % 2) od += k.s; else ev += k.s; } } par = od > ev ? 1 : 0; }
     const okPos = p => unit === 1 || (p % 1 === 0 && p % 2 === par);
@@ -341,7 +364,15 @@ const Orbit = (() => {
     for (const k of an.kicks || []) {
       if (k.e < 0.02 || k.s < 0.3) continue;
       const i = beatAt(k.t), L = T(i + 1) - T(i), f = (k.t - T(i)) / L, tol = Math.min(0.05, L * 0.15);
-      for (const q of halves && k.s >= 0.45 ? [0, 0.5, 1] : [0, 1]) if (Math.abs(f - q) * L < tol) { put(i + q, 1 + k.s); break; }
+      const sec = secOf(i);
+      const halfOk = nova ? (sec === 'dense' ? (c.diff === 'easy' ? k.s >= 0.6 : k.s >= 0.35) : sec === 'mid' && halves && k.s >= 0.45) : halves && k.s >= 0.45;
+      for (const q of halfOk ? [0, 0.5, 1] : [0, 1]) if (Math.abs(f - q) * L < tol) { put(i + q, 1 + k.s); break; }
+    }
+    // Nova 4.2/4.3: in vollen Abschnitten auch kräftige Schläge (Snare, Klatschen) auf der halben Zählzeit
+    if (nova && c.diff !== 'easy') for (const h of an.hits || []) {
+      if ((h.e || 0) < 0.03 || h.s < (R === 'nova43' ? 0.5 : 0.65)) continue;
+      const i = beatAt(h.t), L = T(i + 1) - T(i), f = (h.t - T(i)) / L;
+      if (secOf(i) === 'dense' && Math.abs(f - 0.5) * L < Math.min(0.04, L * 0.12)) put(i + 0.5, 0.8 + h.s * 0.5);
     }
     // 2. Lücken ab 2 Schlägen (bzw. 4 bei jedem 2. Schlag): hörbare Töne genau auf dem Schlag (keine Zwischentöne)
     {
@@ -359,14 +390,18 @@ const Orbit = (() => {
     }
     let P = [...pos.keys()].sort((a, b) => a - b);
     // zu dicht (schnelle Lieder): halbe Zählzeiten unter 0,24 s Abstand weglassen
-    P = P.filter((p, i) => !(p % 1) || ((i === 0 || tAt(p) - tAt(P[i - 1]) >= 0.24) && (i === P.length - 1 || tAt(P[i + 1]) - tAt(p) >= 0.24)));
+    P = P.filter((p, i) => !(p % 1) || ((i === 0 || tG(p) - tG(P[i - 1]) >= 0.24) && (i === P.length - 1 || tG(P[i + 1]) - tG(p) >= 0.24)));
     // halbe Zählzeiten: „normal“ höchstens eine je 2 Schläge, „Profi“ höchstens zwei Halbe hintereinander
     // (sonst läuft der Weg im Kreis über alte Felder)
     { const out = []; let lastHalf = -9, run = 0;
       for (const p of P) {
         if (p % 1) {
           const prev = out[out.length - 1], g = prev === undefined ? 1 : p - prev;
-          if (c.diff === 'hard' ? (g === 0.5 && run >= 1) : p - lastHalf < 2) continue;
+          if (nova) {
+            // volle Abschnitte: schnelle Folgen erlaubt (bis 3 Halbe hintereinander, Profi 5), sonst sparsam, ruhig: keine
+            const sec = secOf(p), mr = sec === 'dense' ? (c.diff === 'hard' ? 5 : c.diff === 'easy' ? 1 : 3) : sec === 'mid' ? (c.diff === 'hard' ? 2 : 1) : 0;
+            if (!mr || (g === 0.5 && run >= mr) || (mr === 1 && p - lastHalf < 2)) continue;
+          } else if (c.diff === 'hard' ? (g === 0.5 && run >= 1) : p - lastHalf < 2) continue;
           lastHalf = p;
         }
         const prev = out[out.length - 1];
@@ -376,9 +411,10 @@ const Orbit = (() => {
       P = out; }
     if (P.length < 6) throw new Error('Im Lied wurden zu wenige Bass-Töne gefunden.');
     // Feld 0 (Start) einen Schlag vor dem ersten Ton
-    const p0 = P[0] - 1, times = [tAt(p0)].concat(P.map(tAt)), gaps = [P[0] - p0].concat(P.slice(1).map((p, i) => p - P[i]));
+    const p0 = P[0] - 1, times = [tG(p0)].concat(P.map(tG)), gaps = [P[0] - p0].concat(P.slice(1).map((p, i) => p - P[i]));
     // 3. Schritt-Längen wählen (½, 1, 1½), Tempo des Planeten d = Sekunden / Schritt möglichst gleichmäßig
-    const A = [0.5, 1, 1.5], n = gaps.length, lg = Math.log;
+    // Nova 4.3: dazu schräge Schritte (¾, 1¼) – in mittleren Abschnitten schlängelt sich der Weg
+    const A = R === 'nova43' ? [0.5, 0.75, 1, 1.25, 1.5] : [0.5, 1, 1.5], n = gaps.length, lg = Math.log;
     const cost = [], from = [];
     for (let i = 0; i < n; i++) {
       const G = times[i + 1] - times[i], L = G / gaps[i] * unit;   // Sekunden pro Planeten-Grundschlag hier
@@ -386,7 +422,12 @@ const Orbit = (() => {
       A.forEach((a, ai) => {
         const d = G / a;
         // bevorzugt: Planeten-Schlag = Musik-Schlag (oder 2 Schläge); zu schnell/zu langsam ist teuer
-        let own = Math.min(Math.abs(lg(d / L)), Math.abs(lg(d / (2 * L))) + 0.3) * 0.8 + (d < 0.24 ? 3 : 0) + (d > 1.5 ? 2 : 0) + (a !== 1 ? 0.25 : 0);
+        let own;
+        if (nova) {
+          // Ziel-Tempo des Planeten je Abschnitt: voll = Musik-Schlag, ruhig = halb so schnell (Kurven), 4.3 mittel = ¾ (schräg)
+          const sec = secOf(i ? P[i - 1] : p0), tgt = sec === 'calm' ? 2 : R === 'nova43' && sec === 'mid' ? 4 / 3 : 1;
+          own = Math.abs(lg(d / (tgt * L))) * 0.9 + (d < 0.24 ? 3 : 0) + (d > 1.5 ? 2 : 0);
+        } else own = Math.min(Math.abs(lg(d / L)), Math.abs(lg(d / (2 * L))) + 0.3) * 0.8 + (d < 0.24 ? 3 : 0) + (d > 1.5 ? 2 : 0) + (a !== 1 ? 0.25 : 0);
         if (!i) { cost[i][ai] = own; from[i][ai] = -1; return; }
         let best = Infinity, bj = 0;
         A.forEach((b, bi) => {
@@ -404,7 +445,7 @@ const Orbit = (() => {
     ds.push(ds[ds.length - 1]);
     // 4. Sonderfelder: 🐇/🐢 bei Tempo-Wechsel des Planeten, ↻/🔀 alle 32 Schläge (neuer Abschnitt)
     const at = {}, many = keyList(c).length > 2;
-    let lastPhrase = Math.floor(P[0] / 32), flip = 0;
+    let lastPhrase = Math.floor(P[0] / (nova ? 16 : 32)), flip = 0;
     // Tempo des Planeten geglättet (Median über ±3 Felder) – nur echte Wechsel bekommen 🐇/🐢
     const sm = ds.map((v, i) => { const w = ds.slice(Math.max(0, i - 3), i + 4).sort((a, b) => a - b); return w[w.length >> 1]; });
     let ref = sm[0];
@@ -412,10 +453,13 @@ const Orbit = (() => {
       const ch = sm[i] / ref;
       if (ch < 1 / 1.12) { at[i] = 'fast'; ref = sm[i]; }
       else if (ch > 1.12) { at[i] = 'slow'; ref = sm[i]; }
-      else { const ph = Math.floor(P[i - 1] / 32); if (ph !== lastPhrase && i > 4 && i < n - 2) { lastPhrase = ph; at[i] = many && flip++ % 2 ? 'swap' : 'swirl'; } }
+      else {
+        const ph = Math.floor(P[i - 1] / (nova ? 16 : 32));   // Nova 4.2/4.3: öfter neue Richtung
+        if (ph !== lastPhrase && i > 4 && i < n - 2) { lastPhrase = ph; at[i] = many && flip++ % 2 ? 'swap' : 'swirl'; }
+      }
     }
     const bpm = Math.round(60 / an.beatLen);
-    return { name: meta.title || 'Eigenes Lied', bpm, w: 'jhj hjh', r, n, ds, at, offset: times[0], songId: meta.id, meta, badge: '🎧',
+    return { name: meta.title || 'Eigenes Lied', bpm: Math.round(bpm * rate), w: 'jhj hjh', r, n, ds, at, offset: times[0], songId: meta.id, meta, badge: '🎧', rate, render: R,
       world: { id: 'song', icon: '🎧', name: 'Eigenes Lied', style: 'sonne' }, no: 0 };
   }
 
@@ -434,8 +478,8 @@ const Orbit = (() => {
     if (songs.length) {
       out.push(['group', '🎧 Eigene Lieder']);
       songs.forEach(m => {
-        const st = sp[m.id], rated = m.orbit && SongLib.tier(m);
-        out.push(['song:' + m.id, `🎧 ${m.title || 'Eigenes Lied'} · ${rated ? `Stufe ${m.orbit} von 5 · ${m.bpm} BPM` : '⏳ Takt wird noch erkannt'}${st ? ' · ' + '⭐'.repeat(st.stars) : ''}`]);
+        const st = sp[m.id], r = songRate(m), mx = maxSpeed(m.id);
+        out.push(['song:' + m.id, `🎧 ${m.title || 'Eigenes Lied'} · ${r ? `Stufe ${r.orbit} von 5 · ${r.bpm} BPM` : '⏳ Takt wird noch erkannt'}${st ? ' · ' + '⭐'.repeat(st.stars) : ''}${mx > 100 ? ` · ⚡ bis ${mx} %` : ''}`]);
       });
     }
     return out;
@@ -487,6 +531,10 @@ const Orbit = (() => {
     if (n < 2) return 'Bitte wähle auf der Tastatur mindestens 2 Tasten (höchstens 4).';
     if (n > 4) return 'Höchstens 4 Tasten, bitte.';
     if (/^\d+$/.test(String(st.level)) && !unlocked(+st.level)) return `Level ${st.level} ist noch gesperrt – schaffe zuerst Level ${+st.level - 1}.`;
+    if (String(st.level).startsWith('song:')) {
+      const mx = maxSpeed(String(st.level).slice(5)), sp = speedOf(st);
+      if (sp > mx) return `${sp} % ist für dieses Lied noch gesperrt. Frei bis ${mx} % – schaffe ${mx} % mit mindestens ⭐⭐, dann kommt die nächste Stufe.`;
+    }
     return null;
   }
   const PRESETS = [['jh', 'j + h (rechter Zeigefinger)'], ['fg', 'f + g (linker Zeigefinger)'], ['jhfg', 'j h · f g (beide Zeigefinger)'], ['ju', 'u ← j (Griff nach oben)'], ['fr', 'r ← f (Griff nach oben)'],
@@ -506,6 +554,12 @@ const Orbit = (() => {
     options: [
       { id: 'level', type: 'select', label: 'Level', def: '1', choices: OPT_LEVEL,
         note: '35 Level in 6 Welten. Die Level bauen aufeinander auf: Ein Level wird frei, sobald du das davor einmal geschafft hast – egal mit welchen Tasten. Jedes Level ist eine eigene Runde mit eigener Auswertung. Eigene Strecken baust du im Baukasten. Ganz unten stehen deine eigenen Lieder (hinzufügen unter Einstellungen → Eigene Lieder): Dort drückst du immer auf dem Bass, der Planet folgt dem Tempo des Lieds.' },
+      { id: 'engine', type: 'select', label: '🎧 Takt-Erkennung für eigene Lieder', short: 'Erkennung', def: 'auto', showIf: st => String(st.level).startsWith('song:'),
+        choices: () => typeof SongLib !== 'undefined' ? SongLib.engineChoices('orbit') : [['auto', 'wie eingestellt']],
+        note: 'Gilt nur für Planeten-Tanz (Takt-Tasten stellst du getrennt ein). „Wie eingestellt“ nimmt, was unter Einstellungen → Eigene Lieder gewählt ist (dort auch je Lied). Pulsar und Nova 4.1 bauen die Strecke wie bisher. Nova 4.2 wechselt zwischen schnellen Abschnitten (viele Felder hintereinander) und ruhigen Phasen mit mehr Kurven. Nova 4.3 ist noch verspielter: auch schräge Schritte, die Strecke schlängelt sich. Schon erkannte Lieder bleiben gespeichert – Umschalten geht sofort.' },
+      { id: 'speed', type: 'select', label: '⚡ Tempo des Lieds', short: 'Lied-Tempo', def: '100', showIf: st => String(st.level).startsWith('song:'),
+        choices: () => SPEEDS.map(v => [String(v), v === 100 ? '100 % (Original)' : `${v} %`]),
+        note: 'Ab 100 % geht es schneller: Hast du ein Lied mit mindestens ⭐⭐ geschafft, wird die nächste Stufe frei (110 %, 120 % … bis 200 %). Langsamere Stufen bleiben immer wählbar. Das Lied klingt dabei etwas höher. Wie weit du bist, steht in der Level-Liste (⚡ bis …).' },
       { id: 'tempo', type: 'seg', label: 'Tempo-Felder 🐇/🐢', short: 'Tempo-Felder', def: 'normal', choices: () => [['normal', '🙂 sanft (×1,25)'], ['turbo', turboOpen() ? '🔥 Turbo (×1,5)' : '🔒 Turbo (×1,5) – schaffe alle Level von „Hase und Schildkröte“', !turboOpen()]],
         note: 'So stark ändern die Hasen- und Schildkröten-Felder das Tempo. „Turbo“ wird frei, wenn du alle Level der Welt „Hase und Schildkröte“ geschafft hast.' },
       { id: 'diff', type: 'seg', label: 'Wie streng?', short: 'Strenge', def: 'normal',
@@ -619,9 +673,11 @@ const Orbit = (() => {
       if (loadTok !== tok) return;
       say(`🎧 ${escapeHTML(meta.title || 'Eigenes Lied')}`, '<p>Takt wird erkannt …</p>');
       let last = -1;
-      const an = await SongLib.analyze(id, buffer, { progress: p => { const q = Math.round(p * 10) * 10; if (q !== last) { last = q; say(`🎧 ${escapeHTML(meta.title || 'Eigenes Lied')}`, `<p>Takt wird erkannt … ${q} %</p>`); } } });
+      const engine = SongLib.engineFor(meta, 'orbit', c.engine), rate = Math.min(speedOf(c), maxSpeed(id)) / 100;
+      const an = await SongLib.analyze(id, buffer, { engine, game: 'orbit', progress: p => { const q = Math.round(p * 10) * 10; if (q !== last) { last = q; say(`🎧 ${escapeHTML(meta.title || 'Eigenes Lied')}`, `<p>Takt wird erkannt … ${q} %</p>`); } } });
       if (loadTok !== tok || document.body.dataset.screen !== 'orbit') return;
-      const lv = songLevel(meta, an, buffer.duration, c);
+      const lv = songLevel(meta, an, buffer.duration, c, { render: engine, rate });
+      if (rate > 1) lv.name += ` (${Math.round(rate * 100)} %)`;
       lv.buffer = buffer;
       loadTok = null;
       App.setKeyHandler(null);
@@ -697,9 +753,11 @@ const Orbit = (() => {
     if (s.level.songId && ac && s.channel && s.level.buffer) {
       // Audio-Stelle 0 liegt bei A; Feld 0 liegt im Lied bei „offset“ – mindestens 4 Schläge Vorlauf zum Zuschauen
       const off = s.level.offset, A = Sound.now() + 0.4 + Math.max(0, 4 * t.d - off);
-      s.t0 = A + off;
+      // Ton-Abgleich: Lautsprecher-Verzögerung + Feinabgleich für eigene Lieder (alle / dieses Lied), in ms
+      const set = Settings.get(), sync = ((set.latency || 0) + (set.syncSong || 0) + ((s.level.meta && s.level.meta.offset) || 0)) / 1000;
+      s.t0 = A + off + sync;
       const src = ac.createBufferSource();
-      src.buffer = s.level.buffer; src.connect(s.channel); src.start(A);
+      src.buffer = s.level.buffer; src.playbackRate.value = s.level.rate || 1; src.connect(s.channel); src.start(A);
       s.src = src;
       for (let k = 1; k <= 4; k++) { const at = s.t0 - k * t.d; if (at > Sound.now() + 0.05) Sound.tone({ freq: k === 4 ? 1320 : 990, dur: 0.035, type: 'square', vol: 0.05, at, dest: s.channel }); }
     } else {
@@ -877,8 +935,14 @@ const Orbit = (() => {
       if (!old || old.stars < stars) prog[lv.no] = { stars, date: new Date().toISOString() };
       Store.set('orbit_progress', prog);
     } else if (lv.songId) {   // v2.4: Sterne für eigene Lieder (eigene Liste, stört die Level nicht)
-      const prog = songProg(), old = prog[lv.songId];
-      if (!old || old.stars < stars) prog[lv.songId] = { stars, date: new Date().toISOString() };
+      const prog = songProg(), old = prog[lv.songId] || {}, sp = Math.round((lv.rate || 1) * 100);
+      const e = prog[lv.songId] = Object.assign({ stars: 0, max: 100, best: {} }, old);
+      if (e.stars < stars) { e.stars = stars; e.date = new Date().toISOString(); }
+      e.best = Object.assign({}, e.best); if ((e.best[sp] || 0) < stars) e.best[sp] = stars;
+      // v2.5: nächste Tempo-Stufe frei?
+      const nx = SPEEDS[SPEEDS.indexOf(e.max) + 1];
+      if (stars >= 2 && sp >= e.max && nx) { e.max = nx; s.speedUnlocked = nx; }
+      e.topSpeed = Math.max(e.topSpeed || 0, sp);
       Store.set('orbit_songprog', prog);
     }
     const last = s.tiles[s.tiles.length - 1];
@@ -893,6 +957,7 @@ const Orbit = (() => {
       if (!s || s.over) return;
       App.showOverlay('orbit', `🌀 ${lv.no ? 'Level ' + lv.no : lv.songId ? 'Lied' : 'Strecke'} geschafft!`,
         `<p class="orb-stars">${'⭐'.repeat(stars)}${'☆'.repeat(3 - stars)}</p><p>${Math.round(rate * 100)} % Rhythmus-Wertung · ${a.hits} Treffer${a.miss ? ` · ${a.miss} ${lv.songId ? 'verpasst' : 'Extra-Runden'}` : ''}${a.wrong ? ` · ${a.wrong} falsche Tasten` : ''}</p>
+         ${s.speedUnlocked ? `<p>⚡ Neue Tempo-Stufe frei: <b>${s.speedUnlocked} %</b> – wähle sie im Spielmenü unter „Tempo des Lieds“.</p>` : ''}
          ${next ? `<p>🔓 Freigeschaltet: <b>${next.world.icon} ${next.no}. ${escapeHTML(next.name)}</b> (${next.bpm} BPM) – starte es im Spielmenü.</p>` : lv.no ? '<p>🎉 Das war das letzte Level!</p>' : ''}`,
         () => finish(false), next ? () => finish(false, 'next') : () => finish(false, 'menu'), 'Auswertung ▶', next ? `Level ${next.no} im Spielmenü` : 'Zum Spielmenü');
     }, 900);

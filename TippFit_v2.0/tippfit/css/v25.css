@@ -1,0 +1,29 @@
+/* TippFit 2.5 – Takt-Erkennung je Spiel, Vorhören, Feinabgleich, Bestwerte */
+.engine-row { display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: center; }
+.engine-row label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.engine-row select { min-width: 180px; }
+.engine-info { margin: 8px 0 0; padding-left: 1.2em; display: grid; gap: 3px; text-align: left; }
+.engine-info + .hint, .song-adv .hint { text-align: left; }
+.song-adv select { max-width: 460px; }
+.engine-info li { line-height: 1.4; }
+
+.song-best { display: block; margin-top: 3px; color: var(--text); opacity: .85; }
+.song-off { display: grid !important; grid-template-columns: minmax(150px, auto) 1fr 64px; gap: 10px; margin: 10px 0 2px; }
+.song-off label { margin: 0 !important; }
+
+.syncsong { margin-top: 16px; padding-top: 12px; border-top: 1px solid color-mix(in srgb, var(--text, #222) 12%, transparent); }
+.syncsong h4 { margin: 0 0 6px; display: flex; align-items: center; gap: 8px; }
+.syncsong .slider-row { display: grid; grid-template-columns: minmax(150px, auto) 1fr 64px auto; gap: 10px; align-items: center; }
+
+.sp-cv { display: block; width: 100%; height: min(46vh, 340px); border-radius: 12px; background: color-mix(in srgb, var(--text, #222) 6%, transparent); }
+.sp-msg { margin: 8px 0 0; font-weight: 600; }
+
+.practice-tag { display: inline-block; padding: 1px 8px; border-radius: 999px; background: #f5a524; color: #1b1300; font-size: .8em; font-weight: 700; }
+
+@media (max-width: 560px) {
+  .song-off, .syncsong .slider-row { grid-template-columns: 1fr 64px; }
+  .song-off label, .syncsong .slider-row label { grid-column: 1 / -1; }
+}
+
+/* Hinweis „Lied ist bereit“: im Spielmenü über der Start-Leiste, damit „Los geht's“ frei bleibt */
+body[data-screen=setup] .song-toast { bottom: calc(100px + var(--nav-b, 0px)); }

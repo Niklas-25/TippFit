@@ -1,5 +1,27 @@
 # TippFit – Änderungen
 
+## Neu in Version 2.5
+
+- **🎧 Vier Versionen der Takt-Erkennung, mit Namen:**
+  - 🌟 **Pulsar**: die erste Erkennung (früher „Klassisch“).
+  - 💫 **Nova 4.1**: die Erkennung aus Version 2.4, wenig Zwischentöne.
+  - ✨ **Nova 4.2** (neuer Standard): mehr Zwischentöne, nach Level gestaffelt. Level 1–2: einzelne Achtel. Ab Level 4: alle hörbaren Achtel. Ab Level 7: Sechzehntel. Neu erkannt werden dafür auch Melodie-Töne zwischen den Schlägen.
+  - 🌠 **Nova 4.3**: sehr voll. Auch Melodie, Gesang, Synthie und Schlagzeug bekommen Steine, Sechzehntel schon ab Level 4. Kommen zwei verschiedene Töne gleichzeitig (z. B. Bass und Gesang), gibt es einen Doppel-Ton auf **beide Hände**. Bei schnellen Folgen wechselt die Hand. Beides ist leichter als schnell hintereinander mit einer Hand.
+  - Gemessen (Steine je Schlag in Level 8): The Fall 1,35 → 1,54 (4.2) → 1,78 (4.3); Karissa Hobbs 1,91 → 2,96 → 3,28. Alle Steine liegen zu 85–100 % im Takt-Raster.
+- **Getrennt je Spiel:** Unter ⚙️ Einstellungen → Eigene Lieder gibt es eine Auswahl für 🎵 Takt-Tasten und eine für 🪐 Planeten-Tanz. Jedes Lied kann unter „⚙️ erweitert“ eigene Werte haben. Im Spielmenü lässt sich die Version auch nur für eine Runde ändern.
+- **Erkannte Lieder bleiben gespeichert:** Wer zwischen den Versionen hin- und herschaltet, muss nicht warten. Die Nova-Versionen teilen sich eine Analyse, Pulsar hat eine eigene. Jede wird nur einmal berechnet.
+- **🪐 Planeten-Tanz mit eigenen Liedern:**
+  - Mit Pulsar und Nova 4.1 bleibt die Strecke wie bisher.
+  - Mit **Nova 4.2** wechseln schnelle Abschnitte (viele Felder hintereinander, wo die Musik voll ist) mit ruhigen Phasen, in denen der Planet langsamer kreist und mehr Kurven fliegt. Richtungswechsel kommen doppelt so oft.
+  - **Nova 4.3** ist noch verspielter: Dazu kommen schräge Schritte, die Strecke schlängelt sich.
+  - **⚡ Schneller als 100 %:** Wer ein Lied mit mindestens ⭐⭐ schafft, schaltet die nächste Tempo-Stufe frei: 110, 120, 130, 140, 150, 165, 180 und 200 %. Langsamere Stufen bleiben wählbar (Spielmenü → „Tempo des Lieds“). Das Lied klingt dabei etwas höher. Sehr schnelle Felder werden ausgedünnt, damit es spielbar bleibt. Die Level-Liste zeigt „⚡ bis …“.
+- **▶ Vorhören:** Jedes Lied in der Liste hat einen Knopf „Vorhören“. Er spielt 12 Sekunden aus der Stelle mit dem meisten Schwung (dem „Drop“), nicht den Anfang. Dazu fallen die Steine, wie sie im Spiel kämen. Man muss dabei nichts drücken; Esc oder „Schließen“ beendet die Vorschau.
+- **⏱️ Feinabgleich für eigene Lieder:** Unter ⚙️ Einstellungen → 🎧 Ton-Abgleich gibt es einen Regler für alle eigenen Lieder (±150 ms), mit Info-Feld. Pro Lied gibt es unter „⚙️ erweitert“ einen eigenen Regler, der dazukommt. Beides gilt für Takt-Tasten und Planeten-Tanz. Im Planeten-Tanz zählt bei eigenen Liedern jetzt auch der Ton-Abgleich der Lautsprecher.
+- **🧪 Übungsabschnitt (Testfunktion):** Bei Takt-Tasten lässt sich für ein eigenes Lied ein Abschnitt wählen: die Stelle mit dem meisten Schwung (Drop) oder ein Viertel des Lieds (höchstens 30 Sekunden). Er läuft in einer Schleife immer wieder, mit denselben Steinen. Auf Wunsch wird er jedes Mal 5 % schneller. Übungsrunden zählen nicht für Takt-Level-Erfolge.
+- **🏆 Bestwerte je Lied:** In der Liederliste stehen die beste Treffer-Quote bei Takt-Tasten (für ein ganz gespieltes Lied-Level), die Sterne im Planeten-Tanz und die höchste geschaffte Tempo-Stufe. Alles wandert mit in die Sicherung.
+- **🐞 Behoben:** Wurde ein zweites Lied hinzugefügt, während das erste noch erkannt wurde, ging das Ergebnis des ersten verloren. Es wurde erst nach dem nächsten Neuladen noch einmal erkannt.
+- **🎖️ Neue Erfolge „Eigene Lieder“** (eigenes Register): verschiedene Lieder gespielt (1–20), Lieder mit ⭐⭐⭐ (1–10), Tempo-Stufen geschafft (110–200 %), Treffer-Quote in einem ganzen Lied (80–100 %).
+
 ## Neu in Version 2.4
 
 - **🎧 Neue Takt-Erkennung für eigene Lieder** (Standard, die alte bleibt wählbar):

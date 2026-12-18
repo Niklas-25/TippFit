@@ -45,10 +45,10 @@
     toast = document.createElement('div');
     toast.className = 'bg-toast song-toast';
     toast.setAttribute('role', 'status');
-    const m = item.meta, t = SongLib.tier(m);
+    const m = item.meta, t = SongLib.tier(m, 'rhythm'), r = SongLib.rate(m, 'rhythm') || SongLib.rate(m, 'orbit') || {};
     toast.innerHTML = item.error
       ? `<b>⚠️ „${escapeHTML(m.title || 'Eigenes Lied')}“ konnte nicht untersucht werden</b><span>${escapeHTML(item.error)}</span><div><button class="btn small" data-a="ok">OK</button></div>`
-      : `<b>✅ „${escapeHTML(m.title || 'Eigenes Lied')}“ ist bereit</b><span>Takt erkannt${m.bpm ? `: ${m.bpm} BPM` : ''}${t ? ` · ${tierBadge(t)}` : ''}. ${m.use && m.use.rhythm === false ? '' : 'Du findest es bei Takt-Tasten'}${m.use && m.use.orbit === false ? '' : (m.use && m.use.rhythm === false ? 'Du findest es' : ' und') + ' im Planeten-Tanz (ganz unten)'}.</span>
+      : `<b>✅ „${escapeHTML(m.title || 'Eigenes Lied')}“ ist bereit</b><span>Takt erkannt${r.bpm ? `: ${r.bpm} BPM` : ''}${t ? ` · ${tierBadge(t)}` : ''}. ${m.use && m.use.rhythm === false ? '' : 'Du findest es bei Takt-Tasten'}${m.use && m.use.orbit === false ? '' : (m.use && m.use.rhythm === false ? 'Du findest es' : ' und') + ' im Planeten-Tanz (ganz unten)'}.</span>
          <div>${m.use && m.use.rhythm === false ? '' : '<button class="btn small primary" data-a="rhythm">🎵 Takt-Tasten</button>'}<button class="btn small secondary" data-a="ok">OK</button></div>`;
     document.body.appendChild(toast);
     toast.addEventListener('click', e => {
