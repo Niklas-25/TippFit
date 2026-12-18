@@ -76,6 +76,16 @@ const Games = (() => {
     // linke Spalte: Optionen
     const box = $('setup-options');
     box.innerHTML = '';
+    // v2.6: selten gebrauchte Optionen (advanced: true) eingeklappt unter „⚙️ Weitere Einstellungen“
+    let adv = null;
+    const advBox = () => {
+      if (adv) return adv;
+      const d = document.createElement('details');
+      d.className = 'opt-adv';
+      d.innerHTML = '<summary>⚙️ Weitere Einstellungen</summary><div class="opt-adv-body"></div>';
+      adv = d.querySelector('.opt-adv-body');
+      return adv;
+    };
     for (const o of optionDefs(game)) {
       const g = document.createElement('div');
       g.className = 'opt-group';
@@ -115,8 +125,9 @@ const Games = (() => {
         if (head) head.insertAdjacentHTML('beforeend', inf.btn); else g.insertAdjacentHTML('afterbegin', inf.btn);
         g.insertAdjacentHTML('beforeend', inf.box);
       }
-      box.appendChild(g);
+      (o.advanced ? advBox() : box).appendChild(g);
     }
+    if (adv) box.appendChild(adv.parentNode);
     refreshVisibility();
     barSummary();   // v2.2: auch Spiele ohne Tastenauswahl zeigen ihren eigenen Namen in der Leiste
 

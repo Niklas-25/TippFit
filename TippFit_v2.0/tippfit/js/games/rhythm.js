@@ -63,15 +63,18 @@
       { id: 'speed', type: 'seg', label: 'Start-Tempo', short: 'Start-Tempo', def: 'slow',
         choices: [['veryslow', '🐌 45 %'], ['slow', '🐢 60 %'], ['medium', '🐇 75 %'], ['fast', '🚀 90 %']] },
       { id: 'lives', type: 'seg', label: 'Herzen', def: '5', choices: [['3', '❤️ 3'], ['4', '❤️ 4'], ['5', '❤️ 5']] },
-      { id: 'regain', type: 'check', label: '💖 Herz zurückgewinnen (alle 30 Treffer in Folge)', short: 'Herz zurückgewinnen', def: true },
+      { id: 'regain', type: 'check', label: '💖 Herz zurückgewinnen (alle 30 Treffer in Folge)', short: 'Herz zurückgewinnen', def: true, advanced: true },
       { id: 'holds', type: 'check', label: 'Lange Töne gedrückt halten', short: 'Halten', def: true },
       { id: 'rich', type: 'check', label: '🎶 Zwischentöne bei eigenen Liedern', short: 'Zwischentöne', def: false,
         note: 'Nur für hochgeladene Lieder: Statt nur dem Takt (Bass) zu folgen, kommen zusätzlich Steine auf echte Töne aus der Musik – Melodie, Akkorde, Schlagzeug. Je lauter und voller die Musik, desto mehr Steine; leise Stellen bleiben ruhig. Fühlt sich an wie richtig mitspielen – ist aber schwerer.' },
       { id: 'chords', type: 'seg', label: 'Zwei Tasten gleichzeitig', short: 'Zwei Tasten', def: 'off',
-        choices: [['off', '1️⃣ aus'], ['hands', '🙌 ja – linke + rechte Hand'], ['any', '✌️ ja – auch gleiche Hand']],
+        choices: [['off', '1️⃣ aus'], ['hands', '🙌 ja – linke + rechte Hand'], ['any', '✌️ ja – auch gleiche Hand']], advanced: true,
         note: 'Bei kräftigen Schlägen kommen zwei Steine auf einmal. Es sind immer zwei verschiedene Finger (z. B. f + j), nie derselbe Finger (z. B. d + e). „Linke + rechte Hand“ ist leichter. Beide Steine getroffen = ✌️ Extrapunkte.' },
+      { id: 'lanemode', type: 'seg', label: '🎹 Spuren bei eigenen Liedern', short: 'Spuren', def: 'pitch', advanced: true,
+        choices: [['pitch', '🎼 nach Tonhöhe'], ['inst', '🥁 nach Instrument']],
+        note: 'Nach Tonhöhe (Standard): tiefe Töne links, helle rechts. Nach Instrument (nur mit 🌀 Quasar): Bassdrum und Bass links, Snare und Akkorde in der Mitte, Gesang/Melodie und Hi-Hat rechts.' },
       { id: 'engine', type: 'select', label: 'Takt-Erkennung für eigene Lieder', short: 'Erkennung', def: 'auto', choices: () => SongLib.engineChoices('rhythm'),
-        note: 'Nur für hochgeladene Lieder, nur für diese Runde. Passen die Steine nicht ganz genau zur Musik, hilft der Feinabgleich unter ⚙️ Einstellungen → 🎧 Ton-Abgleich (für alle Lieder) oder beim Lied unter „erweitert“ (nur dieses Lied). „Wie eingestellt“ nimmt die Version aus ⚙️ Einstellungen → Eigene Lieder (oder die beim Lied unter „erweitert“ gewählte). 🌟 Pulsar = erste Erkennung, 💫 Nova 4.1 = wenig Zwischentöne, ✨ Nova 4.2 = mehr Zwischentöne (Standard), 🌠 Nova 4.3 = sehr voll mit Melodie und Gesang, gleichzeitige Töne auf beide Hände.' },
+        note: 'Nur für hochgeladene Lieder, nur für diese Runde. Passen die Steine nicht ganz genau zur Musik, hilft der Feinabgleich unter ⚙️ Einstellungen → 🎧 Ton-Abgleich (für alle Lieder) oder beim Lied unter „erweitert“ (nur dieses Lied). „Wie eingestellt“ nimmt die Version aus ⚙️ Einstellungen → Eigene Lieder (oder die beim Lied unter „erweitert“ gewählte). 🌟 Pulsar = erste Erkennung, 💫 Nova 4.1 = wenig Zwischentöne, ✨ Nova 4.2 = mehr Zwischentöne (Standard), 🌠 Nova 4.3 = sehr voll mit Melodie und Gesang, gleichzeitige Töne auf beide Hände. 🌀 Quasar 5.1 (Standard) = hört einzeln auf Schlagzeug, Bass, Akkorde und Melodie – die meisten Steine, alle im Takt, schnelle Töne auf zwei Finger verteilt.' + (SongLib.ENGINES.quasar52 ? ' 🤖 Quasar 5.2 KI = wie 5.1, aber eine KI trennt die Spuren (genauer, dauert länger).' : '') },
       { id: 'practice', type: 'select', label: '🧪 Übungsabschnitt (Test)', short: 'Übungsabschnitt', def: 'off', showIf: st => String(st.song).startsWith('custom:'),
         choices: [['off', 'aus – das ganze Lied, Level für Level'], ['drop', '🔥 die Stelle mit dem meisten Schwung (Drop)'], ['q1', '1. Viertel des Lieds'], ['q2', '2. Viertel'], ['q3', '3. Viertel'], ['q4', '4. Viertel']],
         note: '🧪 <b>Testfunktion</b> – noch nicht perfekt: Die Stelle wird automatisch aus der Musik gesucht und liegt vielleicht nicht genau da, wo du sie erwartest. Ein Abschnitt (höchstens 30 Sekunden) läuft immer wieder hintereinander (Schleife), mit denselben Steinen. So kannst du eine schwere Stelle in Ruhe üben. Nur für eigene Lieder.' },
@@ -139,9 +142,13 @@
     if (cfg.capitals && key.toUpperCase() !== key && key !== 'ß' && Math.random() < 0.25) upper = true;
     // Ton-Abgleich: Lautsprecher/Kopfhörer verzögern den Ton – die Steine kommen dann genauso viel später
     // v2.5: bei eigenen Liedern zusätzlich der Lied-Feinabgleich (alle Lieder + dieses Lied)
-    const set = Settings.get(), own = s.entry && s.entry.custom ? (set.syncSong || 0) + ((s.entry.meta && s.entry.meta.offset) || 0) : 0;
-    const lat = ((set.latency || 0) + own) / 1000;
+    const lat = songLat();
     return { time: time + lat, end: end + lat, hold: end > time, lane, upper, state: 'open' };
+  }
+
+  function songLat() {
+    const set = Settings.get(), own = s.entry && s.entry.custom ? (set.syncSong || 0) + ((s.entry.meta && s.entry.meta.offset) || 0) : 0;
+    return ((set.latency || 0) + own) / 1000;
   }
 
   function tilesForSynth(song, spb, t0) {
@@ -163,11 +170,18 @@
   }
 
   // Steine für eigene Lieder: liegen genau auf dem erkannten Beat-Raster (siehe js/songlib.js)
-  function tilesForAudio(analysis, t0, level, duration, tempo = 1) {
+  // evTempo: Tempo, nach dem die Steine ausgewählt werden (Übungsabschnitt: immer dieselben Steine, auch wenn es schneller wird)
+  function tilesForAudio(analysis, t0, level, duration, tempo = 1, evTempo = tempo) {
     const render = s.entry && s.entry.engine;
-    const picked = SongLib.events(analysis, level, duration, { holds: cfg.holds, tempo, rich: !!cfg.rich, render });
-    const n43 = render === 'nova43';
-    const zs = picked.map(o => o.z).sort((a, b) => a - b);
+    const picked = SongLib.events(analysis, level, duration, { holds: cfg.holds, tempo: evTempo, rich: !!cfg.rich, render });
+    // v2.6: fester Zufall – dieselbe Stelle bekommt immer dieselben Spuren
+    let seed = 1234567 + level * 7919;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const quasar = String(render).startsWith('quasar'), n43 = render === 'nova43' || quasar;
+    // v2.6: Spuren nach Instrument (nur Quasar kennt die Instrumente)
+    const INST = { kick: 0, bass: 1, snare: 2, keys: 3, mix: 3, voc: 4, hat: 5 };
+    const byInst = quasar && cfg.lanemode === 'inst';
+    const zs = picked.map(o => byInst ? (INST[o.inst] ?? 3) + (o.z || 0) / 100 : o.z).sort((a, b) => a - b);
     const n = s.lanes.length;
     let prevLane = -1, same = 0, prevT = -9;
     const out = [];
@@ -175,8 +189,9 @@
     const twoHands = new Set(s.lanes.map((k, i) => hand(i))).size > 1;
     picked.forEach((o, idx) => {
       // Tonhöhe (hell/dunkel) bestimmt die Spur: tiefe Töne (Bass) links, helle rechts
-      let lane = Math.min(n - 1, Math.floor((zs.indexOf(o.z) / zs.length) * n));
-      if (lane === prevLane && ++same >= 2) { lane = (lane + 1 + Math.floor(Math.random() * (n - 1))) % n; same = 0; }
+      let lane = byInst ? Math.min(n - 1, Math.round(((INST[o.inst] ?? 3) / 5) * (n - 1)))
+        : Math.min(n - 1, Math.floor((zs.indexOf(o.z) / zs.length) * n));
+      if (lane === prevLane && ++same >= 2) { lane = (lane + 1 + Math.floor(rnd() * (n - 1))) % n; same = 0; }
       else if (lane !== prevLane) same = 0;
       // schnelle Folge (unter 0,32 s, bei Nova 4.3 unter 0,4 s): Handwechsel – so bleibt es spielbar
       if (twoHands && prevLane >= 0 && (o.t - prevT) / tempo < (n43 ? 0.4 : 0.32) && hand(lane) === hand(prevLane)) {
@@ -251,7 +266,7 @@
   }
 
   // für automatische Tests (ändert nichts am Spiel)
-  window.TF_RHYTHM_TEST = { tempoFor, travelFor, mergeClose, tilesForSynth, set(c, st) { cfg = c; s = st; } };
+  window.TF_RHYTHM_TEST = { tempoFor, travelFor, mergeClose, tilesForSynth, practiceSpan, set(c, st) { cfg = c; s = st; }, get state() { return s; } };
 
   // Zweite Spur für einen Doppel-Stein: nie derselbe Finger, je nach Einstellung andere Hand
   function chordPartner(lane) {
@@ -370,34 +385,46 @@
       const P = s.practice;
       { const tp = P ? tempoFor(1) * (cfg.pfaster ? Math.pow(1.05, P.loop) : 1) : tempoFor(s.level); s.tempo = Math.round((tp <= 1.2 ? tp : 1.2 + (tp - 1.2) * 0.5) * 100) / 100; }
       if (s.over) return;
-      const t0 = Sound.now() + pause + 1.5;
+      const t0 = Sound.now() + pause + 1.5;   // (Übungsabschnitt: eigener Start, siehe unten)
       const src = ac.createBufferSource();
       src.buffer = entry.buffer;
       src.playbackRate.value = s.tempo;
       src.connect(s.channel);
       s.levelStart = t0;
+      const lat = songLat();
+      // v2.6: Hilfslinien genau auf den erkannten Schlägen (vorher gleichmäßig ab Liedanfang – passte nicht zu den Steinen)
+      const lines = (t0, from, to) => onsets.beats.filter(b => b.t >= from - 0.001 && b.t <= to + 0.001).map(b => t0 + (b.t - from) / s.tempo + lat);
       if (P) {
-        // v2.5 (Test): Übungsabschnitt in der Schleife – immer dieselbe Stelle, dieselben Steine (mittlere Stufe)
+        // v2.6: Übungsabschnitt überarbeitet – beginnt und endet auf einem Taktanfang, ein Takt wird eingezählt,
+        // die Steine sind in jedem Durchgang dieselben (auch wenn es schneller wird)
         const dur = entry.buffer.duration;
-        if (!P.a && P.a !== 0) {
-          if (P.part === 'drop') Object.assign(P, SongLib.dropAt(onsets, dur, 16));
-          else { const q = +P.part.slice(1) - 1; P.a = dur * q / 4; P.b = Math.min(dur * (q + 1) / 4, P.a + 30); }
-        }
+        if (P.a === undefined) Object.assign(P, practiceSpan(onsets, dur, P.part));
+        if (!P.evTempo) P.evTempo = s.tempo;
         P.loop++;
-        src.start(t0, P.a, P.b - P.a);
-        const len = (P.b - P.a) / s.tempo;
-        const newTiles = mergeClose(tilesForAudio(onsets, t0 - P.a / s.tempo, 5, dur, s.tempo)).filter(t => t.time >= t0 - 0.01 && t.end < t0 + len);
+        const bl = P.bl / s.tempo, len = (P.b - P.a) / s.tempo;
+        const t0 = Sound.now() + (P.loop === 1 ? 0.8 : 0.4) + 4 * bl;
+        for (let i = 0; i < 4; i++) Sound.tone({ freq: i === 0 ? 1320 : 990, dur: 0.06, type: 'square', vol: 0.06, at: t0 - (4 - i) * bl, dest: s.channel });
+        src.start(t0, P.a);
+        src.stop(t0 + len + 0.08);
+        const newTiles = mergeClose(tilesForAudio(onsets, t0 - P.a / s.tempo, PRACTICE_LEVEL, dur, s.tempo, P.evTempo))
+          .filter(t => t.time - lat >= t0 - 0.01 && t.time - lat < t0 + len - 0.06 && t.end - lat < t0 + len);
+        newTiles.forEach(t => { if (t.hold && t.end - lat > t0 + len - 0.1) { t.end = t.time; t.hold = false; } });
         s.tiles.push(...newTiles);
+        s.levelStart = t0;
         s.levelEnd = t0 + len + 0.3;
+        s.beatLines = lines(t0, P.a, P.b);
+        s.spb = bl;
       } else {
         src.start(t0);
         const newTiles = mergeClose(tilesForAudio(onsets, t0, s.level, entry.buffer.duration, s.tempo));
         s.tiles.push(...newTiles);
         s.levelEnd = t0 + entry.buffer.duration / s.tempo + 0.5;
+        s.beatLines = lines(t0, 0, entry.buffer.duration);
+        s.spb = onsets.beatLen / s.tempo;
       }
-      s.spb = onsets.beatLen / s.tempo;
     } else {
       const song = entry.song;
+      s.beatLines = null;
       s.tempo = tempoFor(s.level);
       s.spb = 60 / (song.bpm * s.tempo);
       const countIn = song.beatsPerBar * (s.level === 1 ? 2 : 1);
@@ -413,6 +440,26 @@
       ? { text: `🧪 Übung · ${s.practice.loop}. Durchgang`, sub: `${entry.title} · Abschnitt ${fmtT(s.practice.a)}–${fmtT(s.practice.b)} · Tempo ${Math.round(s.tempo * 100)} %`, until: s.levelStart }
       : { text: `Level ${s.level}`, sub: `${entry.title} (${entry.tier ? entry.tier.label : '?'}) · Tempo ${Math.round(s.tempo * 100)} %`, until: s.levelStart };
     updateHud();
+  }
+
+  // v2.6: Übungsabschnitt – Start und Ende auf einem Taktanfang („Eins“), Länge in ganzen Takten (8–30 s)
+  const PRACTICE_LEVEL = 5;
+  function practiceSpan(an, dur, part) {
+    const B = an.beats || [];
+    let a, b;
+    if (part === 'drop') ({ a, b } = SongLib.dropAt(an, dur, 16));
+    else { const q = +String(part).slice(1) - 1; a = dur * q / 4; b = Math.min(dur * (q + 1) / 4, a + 30); }
+    if (B.length < 12) return { a, b, bl: an.beatLen || 0.5 };
+    // Wo ist die „Eins“? Die Lage im Vierer-Takt mit den kräftigsten Schlägen (Bass zählt doppelt)
+    const ph = [0, 1, 2, 3].map(p => B.reduce((sum, x, i) => sum + (i % 4 === p ? 2 * (x.bass || 0) + (x.s || 0) : 0), 0));
+    const phase = ph.indexOf(Math.max(...ph));
+    let ia = B.findIndex(x => x.t >= a - 0.05); if (ia < 0) ia = Math.max(0, B.length - 17);
+    while (ia > 0 && ((ia - phase) % 4 + 4) % 4 !== 0) ia--;
+    const want = Math.min(30, Math.max(8, b - a));
+    let ib = ia;
+    while (ib + 4 < B.length && B[ib + 4].t - B[ia].t <= want + 0.01) ib += 4;
+    if (ib === ia) ib = Math.min(B.length - 1, ia + 4);
+    return { a: B[ia].t, b: B[ib].t, bl: (B[ib].t - B[ia].t) / Math.max(1, ib - ia) };
   }
 
   const fmtT = x => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, '0')}`;
@@ -562,7 +609,17 @@
       ctx.fillRect(0, 0, W, H);
     }
 
-    if (s.levelStart && s.spb) {
+    if (s.beatLines) {
+      // v2.6: Linien genau auf den erkannten Schlägen (eigene Lieder)
+      ctx.strokeStyle = dark ? 'rgba(255,255,255,0.07)' : 'rgba(58,111,247,0.12)';
+      ctx.lineWidth = 1;
+      for (const bt of s.beatLines) {
+        const y = yOf(bt);
+        if (y < 0) break;
+        if (y > hitY) continue;
+        ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + laneW * n, y); ctx.stroke();
+      }
+    } else if (s.levelStart && s.spb) {
       ctx.strokeStyle = dark ? 'rgba(255,255,255,0.07)' : 'rgba(58,111,247,0.12)';
       const first = Math.floor((t - s.levelStart) / s.spb) - 1;
       for (let b = first; b < first + (s.travel || 1.8) / s.spb + 3; b++) {

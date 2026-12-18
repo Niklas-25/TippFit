@@ -197,7 +197,7 @@ const Orbit = (() => {
         dir = mod(start + sign * beats * 180, 360);
         // Würde der Weg bald über alte Felder laufen? Dann hier einen Wirbel setzen und anders herum abbiegen
         // (ein paar Felder vorausgedacht, damit die Strecke übersichtlich bleibt).
-        if (beats !== 1 && (!m || (level.ds && MODS[m].f)) && i > 0 && !(level.ds && i - (level.lastFlip || -9) < 2)) {
+        if (!level.noFlip && beats !== 1 && (!m || (level.ds && MODS[m].f)) && i > 0 && !(level.ds && i - (level.lastFlip || -9) < 2)) {
           // eigene Lieder (sehr lange Strecken): nur die letzten Felder zählen, die sieht man noch
           const pts = (level.ds ? tiles.slice(-40) : tiles).map(q => [q.x, q.y]);
           const cost = sg => {
@@ -334,6 +334,7 @@ const Orbit = (() => {
   function songLevel(meta, an, duration, c, opts = {}) {
     const Bt = an.beats || [];
     if (Bt.length < 8) throw new Error('Im Lied wurde kein Takt gefunden.');
+    if (String(opts.render).startsWith('quasar')) return songLevelQ(meta, an, duration, c, opts);
     const R = opts.render || 'nova41', nova = R === 'nova42' || R === 'nova43', rate = Math.max(0.5, Math.min(2, opts.rate || 1));
     const T = i => i < 0 ? Bt[0].t + i * an.beatLen : i < Bt.length ? Bt[i].t : Bt[Bt.length - 1].t + (i - Bt.length + 1) * an.beatLen;
     const tAt = p => { const i = Math.floor(p), f = p - i; return T(i) + (T(i + 1) - T(i)) * f; };
@@ -461,6 +462,140 @@ const Orbit = (() => {
     const bpm = Math.round(60 / an.beatLen);
     return { name: meta.title || 'Eigenes Lied', bpm: Math.round(bpm * rate), w: 'jhj hjh', r, n, ds, at, offset: times[0], songId: meta.id, meta, badge: '🎧', rate, render: R,
       world: { id: 'song', icon: '🎧', name: 'Eigenes Lied', style: 'sonne' }, no: 0 };
+  }
+
+  // ---------- v2.6: 🌀 Quasar – Strecke für eigene Lieder ----------
+  // Wünsche: Felder auf den Schlägen (BPM), in schnellen Phasen auch halbe/viertel Schläge; wenige Wirbel (↻),
+  // dafür viele Ecken – in ruhigen Stellen wenige, in schnellen viele; das Tempo des Planeten ändert sich fließend,
+  // 🐇/🐢 nur bei echten Sprüngen; der Weg läuft NIE über ein früheres Feld (kein Feld doppelt).
+  // Umsetzung: (1) Felder wählen, (2) Strecke mit einer Strahlsuche (beam search) planen: Jeder Schritt ist ein
+  // halber, ¾-, ganzer, 1¼- oder 1½-facher Umlauf (= Ecke rechts, leichte Biegung, gerade, …). Bewertet werden
+  // gleichmäßiges Planeten-Tempo, Ecken je nach Abschnitt, Abstand zu alten Feldern; Überlappung ist verboten.
+  function songLevelQ(meta, an, duration, c, opts = {}) {
+    const Bt = an.beats, nB = Bt.length, rate = Math.max(0.5, Math.min(2, opts.rate || 1)), R = opts.render;
+    const T = i => i < 0 ? Bt[0].t + i * an.beatLen : i < nB ? Bt[i].t : Bt[nB - 1].t + (i - nB + 1) * an.beatLen;
+    const tAt = p => { const i = Math.floor(p), f = p - i; return T(i) + (T(i + 1) - T(i)) * f; };
+    const tG = p => tAt(p) / rate;
+    const beatAt = t => { let lo = 0, hi = nB - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (Bt[m].t <= t) lo = m; else hi = m - 1; } return lo; };
+    const ST = an.streams || { kick: an.kicks || [], snare: an.hits || [] };
+    const diff = c.diff || 'normal', end = duration - 0.4;
+    // 1. Schlagzeug-Dichte je Schlag: Anteil der Achtel/Sechzehntel mit Bassdrum/Snare/Hi-Hat/Bass
+    const sl = Array.from({ length: nB }, () => new Float32Array(4));
+    for (const name of ['kick', 'snare', 'hat', 'bass']) for (const e of ST[name] || []) {
+      if (e.s < 0.4 || (e.a !== undefined && e.a < 0.03)) continue;
+      const i = beatAt(e.t), L = T(i + 1) - T(i), f = (e.t - T(i)) / L, q = Math.round(f * 4);
+      if (Math.abs(f - q / 4) * L > Math.min(0.04, L * 0.1)) continue;
+      const bi = q === 4 ? i + 1 : i; if (bi >= nB) continue;
+      sl[bi][q % 4] = Math.max(sl[bi][q % 4], (name === 'hat' ? 0.6 : 1) * Math.min(1, e.s));
+    }
+    const E = Bt.map((b, i) => { let sum = 0, k = 0; for (let j = i - 4; j <= i + 4; j++) if (Bt[j]) { sum += Bt[j].e || 0; k++; } return sum / k; });
+    const D8 = Bt.map((b, i) => { let sum = 0, k = 0; for (let j = i - 2; j <= i + 2; j++) if (sl[j]) { sum += sl[j][2]; k++; } return sum / k; });
+    const srt = E.slice().sort((a, b) => a - b), qE = x => srt[Math.floor((srt.length - 1) * x)];
+    let cls = Bt.map((b, i) => E[i] <= Math.max(qE(0.25), 0.05) ? 0 : E[i] >= qE(0.5) && D8[i] >= 0.45 ? 2 : 1);
+    cls = cls.map((v, i) => { const w = cls.slice(Math.max(0, i - 3), i + 4).sort((a, b) => a - b); return w[w.length >> 1]; });
+    const secOf = p => cls[Math.max(0, Math.min(nB - 1, Math.floor(p)))];   // 0 ruhig · 1 mittel · 2 schnell/voll
+    // 2. Felder: jeder hörbare Schlag; schnelle Phasen dazu halbe (Profi auch viertel) Schläge mit Schlagzeug
+    const bl = an.beatLen / rate, minGap = diff === 'easy' ? 0.33 : diff === 'hard' ? 0.16 : 0.2;
+    const every2 = bl < (diff === 'easy' ? 0.42 : 0.3);   // sehr schnelle Lieder: nur jeder 2. Schlag (in ruhigen Stellen)
+    const pos = [];
+    for (let i = 0; i < nB; i++) {
+      if ((Bt[i].e || 0) < 0.02 || tAt(i) < 1 || tAt(i) > end) continue;
+      if (every2 && (secOf(i) < 2 || diff === 'easy') && i % 2) continue;
+      pos.push(i);
+      if (diff === 'easy' || secOf(i) < 2) continue;
+      if (sl[i][2] >= 0.5) pos.push(i + 0.5);
+      if (diff === 'hard' && bl >= 0.5) { if (sl[i][1] >= 0.7) pos.push(i + 0.25); if (sl[i][3] >= 0.7) pos.push(i + 0.75); }
+    }
+    pos.sort((a, b) => a - b);
+    let P = [];
+    for (const p of pos) { if (P.length && tG(p) - tG(P[P.length - 1]) < minGap) { if (p % 1 === 0 && P[P.length - 1] % 1) P[P.length - 1] = p; continue; } P.push(p); }
+    // nicht zu lange schnell hintereinander: höchstens 3 (Profi 7) Zwischen-Felder in Folge
+    { const out = []; let run = 0; const mr = diff === 'hard' ? 7 : 3;
+      for (const p of P) { if (p % 1) { if (run >= mr) continue; run++; } else run = 0; out.push(p); }
+      P = out; }
+    if (P.length < 6) throw new Error('Im Lied wurden zu wenige Schläge gefunden.');
+    const p0 = P[0] - 1, times = [tG(p0)].concat(P.map(tG)), n = P.length;
+    const G = []; for (let i = 0; i < n; i++) G.push(times[i + 1] - times[i]);
+    const Lb = i => (tG((i ? P[i - 1] : p0) + 1) - tG(i ? P[i - 1] : p0));   // Sekunden je Musik-Schlag an dieser Stelle
+    // 3. Strecke planen (Strahlsuche)
+    const A = [0.5, 0.75, 1, 1.25, 1.5], lg = Math.log, RADq = Math.PI / 180;
+    let W = 32;
+    const conflict = (node, x, y) => {
+      let k = 0, soft = 0, crowd = 0;
+      for (let q = node; q; q = q.par, k++) {
+        const dx = q.x - x, dy = q.y - y, dd = dx * dx + dy * dy;
+        if (dd < 0.72) return 99;                 // zu nah an einem alten Feld (Überlappung) – verboten
+        if (k >= 2 && dd < 1.3) soft = 0.6;      // dicht neben einem alten Feld: unübersichtlich
+        if (k >= 3 && dd < 9) crowd++;           // viele alte Felder in der Nähe: der Weg könnte sich einsperren
+      }
+      return soft + 0.08 * crowd;
+    };
+    const beams = [[{ x: 0, y: 0, dir: 0, sign: 1, d: Lb(0), cost: 0, par: null, r: 1, sw: false, tw: 0 }]];
+    let retries = 0;
+    for (let i = 0; i < n; i++) {
+      let beam = beams[i];
+      const sec = secOf(i ? P[i - 1] : p0), L = Lb(i), next = [];
+      for (const nd of beam) {
+        for (const sw of [false, true]) {
+          if (sw && i < 2) continue;
+          const sign = sw ? -nd.sign : nd.sign;
+          for (const a of A) {
+            const d = G[i] / a;
+            if ((d < 0.13 && a !== 0.5) || (d > 1.7 && a !== 1.5)) continue;   // lange Pausen: langsamster Schritt erlaubt
+            const dir = ((nd.dir + 180 + sign * a * 180) % 360 + 360) % 360;
+            const x = nd.x + Math.cos(dir * RADq), y = nd.y + Math.sin(dir * RADq);
+            const cf = conflict(nd, x, y); if (cf >= 99) continue;
+            // gleichmäßiges Planeten-Tempo: kleine Änderungen fast gratis (fließend), Sprünge teuer
+            const ch = Math.abs(lg(d / nd.d));
+            let cst = ch < 0.08 ? ch : ch < 0.17 ? 0.1 + 3 * (ch - 0.08) : 1.2 + 5 * ch;
+            if (d < 0.17) cst += (0.17 - d) * 25;                       // sehr schneller Planet nur im Notfall
+            // Planet etwa im Takt (½ Umlauf = 1 Schlag); in schnellen Phasen darf er doppelt so schnell sein
+            const tg = Math.abs(lg(d / L)), tg2 = sec === 2 ? Math.abs(lg(d / (L / 2))) + 0.15 : 9;
+            cst += 0.45 * Math.min(tg, tg2);
+            // Ecken: schnell = erwünscht, mittel = gern, ruhig = lieber gerade; scharfe Ecken (½/1½) zählen mehr
+            const corner = a !== 1, sharp = a === 0.5 || a === 1.5;
+            cst += corner ? (sec === 2 ? (sharp ? -0.5 : -0.3) : sec === 1 ? (sharp ? -0.2 : -0.15) : (sharp ? 0.35 : 0.2)) : (sec === 2 ? 0.15 : 0);
+            if (corner && nd.r === a && sharp) cst += 0.15;           // nicht immer dieselbe Ecke (Kreis)
+            if (sw) cst += 4;                                          // Wirbel nur, wenn es wirklich hilft
+            // nicht im Kreis drehen: aufsummierte Drehung der letzten Schritte begrenzen
+            const turn = ((dir - nd.dir + 540) % 360) - 180, tw = nd.tw * 0.8 + turn;
+            // vorankommen: nicht zu lange in derselben Gegend bleiben (sonst sperrt sich der Weg selbst ein)
+            { let q = nd, k = 0, q24 = null; while (q.par && k < 48) { q = q.par; k++; if (k === 24) q24 = q; }
+              if (q24) { const far = Math.hypot(x - q24.x, y - q24.y); if (far < 6) cst += 0.07 * (6 - far); }
+              if (k === 48) { const far = Math.hypot(x - q.x, y - q.y); if (far < 9) cst += 0.05 * (9 - far); } }
+            if (Math.abs(tw) > 200) cst += (Math.abs(tw) - 200) / 80;
+            next.push({ x, y, dir, sign, d, cost: nd.cost + cst + cf, par: nd, r: a, sw, tw });
+          }
+        }
+      }
+      if (!next.length) {
+        // Sackgasse: ein Stück zurück und mit breiterer Suche neu planen
+        if (++retries > 30) throw new Error('Für dieses Lied ließ sich keine Strecke ohne Überschneidung bauen.');
+        W = Math.min(256, W * 2); const back = Math.max(0, i - 15 * Math.pow(2, Math.min(5, (retries - 1) % 6))); beams.length = back + 1; i = back - 1; continue;
+      }
+      next.sort((u, v) => u.cost - v.cost);
+      // Vielfalt: pro Lage/Richtung/Drehsinn nur den besten behalten, höchstens 3 je Gegend
+      const seen = new Set(), area = new Map(), nb = [];
+      for (const q of next) {
+        const key = Math.round(q.x * 4) + ',' + Math.round(q.y * 4) + ',' + Math.round(q.dir) + ',' + q.sign; if (seen.has(key)) continue;
+        const ak = Math.round(q.x / 2) + ',' + Math.round(q.y / 2), ac = area.get(ak) || 0; if (ac >= 3 && nb.length < W - 4) continue;
+        seen.add(key); area.set(ak, ac + 1); nb.push(q); if (nb.length >= W) break;
+      }
+      beams[i + 1] = nb;
+      if (W > 32 && i % 150 === 149) W = Math.max(32, W >> 1);
+    }
+    const path = []; for (let q = beams[n][0]; q && q.par; q = q.par) path.push(q);
+    path.reverse();
+    const r = path.map(q => q.r), ds = path.map(q => q.d); ds.push(ds[ds.length - 1]);
+    // 4. Sonderfelder: ↻ wo die Drehrichtung wechselt; 🐇/🐢 nur bei echten Sprüngen (über 18 %), nicht bei fließenden Änderungen
+    const at = {};
+    path.forEach((q, k) => {
+      if (q.sw) { at[k] = 'swirl'; return; }
+      if (k > 0) { const ch = ds[k] / ds[k - 1]; if (ch < 1 / 1.18) at[k] = 'fast'; else if (ch > 1.18) at[k] = 'slow'; }
+    });
+    const bpm = Math.round(60 / an.beatLen);
+    return { name: meta.title || 'Eigenes Lied', bpm: Math.round(bpm * rate), w: 'jhj hjh', r, n, ds, at, offset: times[0], songId: meta.id, meta, badge: '🎧', rate, render: R,
+      noFlip: true, world: { id: 'song', icon: '🎧', name: 'Eigenes Lied', style: 'sonne' }, no: 0 };
   }
 
   // ---------- Spiel-Einstellungen ----------

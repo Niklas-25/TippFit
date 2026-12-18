@@ -1,0 +1,7 @@
+/* ===== v2.6 ===== */
+/* „⚙️ Weitere Einstellungen“ im Spielmenü (eingeklappt, damit das Menü nicht überladen wirkt) */
+#setup-options .opt-adv { break-inside: avoid; margin: 4px 0 16px; border: 1px solid var(--border, rgba(127,127,127,.35)); border-radius: 12px; padding: 0 12px; background: var(--panel-2, transparent); color: var(--text, inherit); }
+#setup-options .opt-adv > summary { cursor: pointer; font-weight: 700; padding: 10px 2px; list-style-position: inside; border-radius: 8px; }
+#setup-options .opt-adv > summary:focus-visible { outline: 3px solid var(--primary, #3a6ff7); outline-offset: 2px; }
+#setup-options .opt-adv[open] > summary { margin-bottom: 6px; }
+#setup-options .opt-adv-body { padding-bottom: 8px; }

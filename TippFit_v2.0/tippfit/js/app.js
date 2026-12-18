@@ -103,6 +103,10 @@ const App = (() => {
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
     if (e.ctrlKey || e.metaKey || (e.altKey && !e.getModifierState('AltGraph'))) return;
     if (e.key === 'Dead' || e.isComposing) return;
+    // v2.6: Enter (und bei Aufklapp-Überschriften auch die Leertaste) auf Knöpfen/Links/„Weitere Einstellungen“ normal auslösen
+    const tg = e.target && e.target.tagName;
+    if (tg === 'SUMMARY' && (e.key === 'Enter' || e.key === ' ')) return;
+    if (e.key === 'Enter' && (tg === 'BUTTON' || tg === 'A')) return;
     if (e.key === 'Enter') { e.preventDefault(); return; }
     if (e.key.length === 1 || e.key === 'Escape' || e.key === 'Backspace') {
       e.preventDefault();       // verhindert z. B. Scrollen mit der Leertaste

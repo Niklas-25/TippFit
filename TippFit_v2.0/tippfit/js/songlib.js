@@ -53,15 +53,19 @@ const SongLib = (() => {
     if (!an || !an.beats || an.beats.length < 4) return { nps: 1.6, bpm: 0 };
     const active = an.beats.filter(b => b.e >= 0.015 && b.t > 0.25 && b.t < duration - 0.25).length;
     const span = Math.max(4, active * an.beatLen);
-    const dens = events(an, 8, duration, { holds: false, render }).length / span;
+    const evs = events(an, 8, duration, { holds: false, render });
+    const dens = evs.length / span;
     const bpm = 60 / an.beatLen;
-    const feel = an.engine !== 'v2' && bpm < 92 && an.halfMedian >= an.median * 0.5 ? bpm * 2 : bpm;
+    const feel = an.engine !== 'v2' && an.engine !== 'v3' && bpm < 92 && an.halfMedian >= an.median * 0.5 ? bpm * 2 : bpm;
     const speed = Math.pow(Math.max(50, Math.min(220, feel)) / 110, 0.55) * (feel > 150 ? Math.pow(feel / 150, 1.5) : 1);
     const wobble = 1 + Math.min(0.3, (an.stability || 0) * 3);
     // v2.4: Planeten-Tanz – Schwierigkeit nach Tempo und Tempo-Wechseln (eigene Skala 1–5)
     const bp = an.beats.map(b => b.bpm || bpm), chg = bp.filter((v, i) => i && Math.abs(v / bp[i - 1] - 1) > 0.06).length;
     const orbit = Math.max(1, Math.min(5, Math.round((bpm - 60) / 30 + Math.min(1.5, chg / 4) + (an.stability || 0) * 8)));
-    return { nps: Math.round(0.81 * dens * speed * wobble * 100) / 100, bpm: Math.round(bpm), orbit };
+    let nps = Math.round(0.81 * dens * speed * wobble * 100) / 100;
+    // v2.6: viele sehr schnelle Folgen (Abstand unter 0,16 s) → „extrem schwer“
+    if (an.engine === 'v3') { let fast = 0; for (let i = 1; i < evs.length; i++) if (evs[i].t - evs[i - 1].t < 0.16) fast++; if (fast > evs.length * 0.12) nps = Math.max(nps, 3.9); }
+    return { nps, bpm: Math.round(bpm), orbit };
   }
 
   // ---------- v2.5: Versionen der Takt-Erkennung ----------
@@ -71,23 +75,29 @@ const SongLib = (() => {
   //   4.3 = sehr voll: auch Melodie, Gesang, Synthie; viele Steine, gleichzeitige Töne auf beide Hände.
   // Gewählt wird je Spiel (Takt-Tasten / Planeten-Tanz): global in den Einstellungen,
   // je Lied unter „erweitert“, und für eine Runde im Spielmenü.
-  const ENGINES = { pulsar: '🌟 Pulsar', nova41: '💫 Nova 4.1', nova42: '✨ Nova 4.2', nova43: '🌠 Nova 4.3' };
+  // v2.6: 🌀 Quasar 5.1 (einzelne Spuren, viele Steine) und 🤖 Quasar 5.2 KI (Spuren-Trennung mit KI, nur im KI-Paket)
+  const ENGINES = { pulsar: '🌟 Pulsar', nova41: '💫 Nova 4.1', nova42: '✨ Nova 4.2', nova43: '🌠 Nova 4.3', quasar51: '🌀 Quasar 5.1' };
+  const KI_ON = typeof Quasar !== 'undefined' && Quasar.kiAvailable();
+  if (KI_ON) ENGINES.quasar52 = '🤖 Quasar 5.2 KI';
   const ENGINE_INFO = {
     pulsar: 'die erste Erkennung (bis Version 2.3), schnell und einfach',
     nova41: 'gründlich, folgt Tempo-Wechseln und dem Bass, wenig Zwischentöne',
     nova42: 'wie Nova 4.1, aber mit deutlich mehr Zwischentönen (Standard)',
-    nova43: 'sehr voll: auch Melodie, Gesang und Synthie – viele Steine, gleichzeitige Töne auf beide Hände verteilt'
+    nova43: 'sehr voll: auch Melodie, Gesang und Synthie – viele Steine, gleichzeitige Töne auf beide Hände verteilt',
+    quasar51: 'die beste ohne KI (Standard): hört einzeln auf Bassdrum, Snare, Hi-Hat, Bass, Akkorde und Melodie – viel mehr Steine, alle im Takt; Erkennung dauert etwas länger',
+    quasar52: 'wie Quasar 5.1, aber eine KI trennt Gesang, Schlagzeug, Bass und den Rest – am genauesten; läuft nur auf deinem Gerät (ohne Internet), dauert pro Lied etwa eine Minute'
   };
-  const DEFAULT_ENGINE = 'nova42';
+  const DEFAULT_ENGINE = 'quasar51';
   const GAMES_E = ['rhythm', 'orbit'];
-  const anaOf = e => e === 'pulsar' ? 'v1' : 'v2';
+  const anaOf = e => e === 'pulsar' ? 'v1' : e === 'quasar51' ? 'v3' : e === 'quasar52' ? 'v3k' : 'v2';
+  const engOfAna = a => a === 'v1' ? 'pulsar' : a === 'v3' ? 'quasar51' : a === 'v3k' ? 'quasar52' : 'nova42';
   const RATE_V = 5;   // Version der Bewertung für Pulsar
-  const RV = e => e === 'pulsar' ? RATE_V : 'b2-2-' + e;   // … und für die Nova-Versionen
+  const RV = e => e === 'pulsar' ? RATE_V : e.startsWith('quasar') ? 'q5-1-' + e : 'b2-2-' + e;   // … für Nova und Quasar
   const norm = e => e === 'v1' ? 'pulsar' : e === 'v2' ? 'nova41' : ENGINES[e] ? e : null;
   function globalEngine(game = 'rhythm') {
     const st = typeof Settings !== 'undefined' ? Settings.get() : {};
     const e = game === 'orbit' ? st.beatEngineOrbit : st.beatEngine;
-    return e === 'v2' ? DEFAULT_ENGINE : norm(e) || DEFAULT_ENGINE;   // „v2“ war bis 2.4 der Standard
+    return e === 'v2' ? DEFAULT_ENGINE : norm(e) || DEFAULT_ENGINE;   // „v2“ war bis 2.4 der Standard (ohne KI-Paket: Quasar 5.2 → Standard)
   }
   // override: Wahl im Spielmenü für eine Runde ('auto' = wie eingestellt)
   function engineFor(meta, game = 'rhythm', override) {
@@ -140,7 +150,7 @@ const SongLib = (() => {
       const buf = await loadBuffer(id);
       const got = {};
       for (let k = 0; k < anas.length; k++) {
-        const an = await analyze(id, buf, { engine: anas[k] === 'v1' ? 'pulsar' : 'nova42', progress: p => { if (job) { job.p = (k + p) / anas.length; tell(); } } });
+        const an = await analyze(id, buf, { engine: engOfAna(anas[k]), progress: p => { if (job) { job.p = (k + p) / anas.length; tell(); } } });
         // alle Versionen, die diese Analyse nutzen, gleich mit bewerten (dann geht Umschalten sofort)
         for (const e of Object.keys(ENGINES).filter(x => anaOf(x) === anas[k])) got[e] = Object.assign(rateInfo(an, buf.duration, e), { rv: RV(e) });
       }
@@ -465,16 +475,19 @@ const SongLib = (() => {
   // v2.4: Analyse holen – aus dem Speicher (sofort) oder neu berechnen (Version 1 oder 2)
   // Analysen je Erkennung (Pulsar „v1“ / Nova „v2“) – bleiben beim Umschalten gespeichert
   // (Nova-Analyse b2-2: wie b2-1, dazu die Melodie-Stärke an jedem Rasterpunkt)
-  const anaKey = (id, a) => id + '|' + a + '|' + (a === 'v2' ? 'b2-2' : 'v' + RATE_V);
+  const anaKey = (id, a) => id + '|' + a + '|' + (a === 'v2' ? 'b2-2' : a === 'v3' || a === 'v3k' ? 'q5-1' : 'v' + RATE_V);
   async function analyze(id, buffer, opts = {}) {
     const engine = anaOf(opts.engine || engineFor(metas.find(m => m.id === id), opts.game || 'rhythm'));
     const key = anaKey(id, engine);
     if (analysisCache[key]) return analysisCache[key];
     try { const saved = await tx('ana', 'readonly', st => st.get(key)); if (saved && saved.beats) { analysisCache[key] = saved; return saved; } } catch (e) { /* kein Speicher */ }
     if (!buffer) buffer = await loadBuffer(id);
-    const res = engine === 'v2' && typeof Beat2 !== 'undefined' ? await Beat2.analyze(buffer, opts.progress) : await analyzeV1(buffer);
+    const res = (engine === 'v3' || engine === 'v3k') && typeof Quasar !== 'undefined' ? await Quasar.analyze(buffer, { ki: engine === 'v3k', progress: opts.progress })
+      : engine === 'v2' && typeof Beat2 !== 'undefined' ? await Beat2.analyze(buffer, opts.progress) : await analyzeV1(buffer);
     if (res.dbg) delete res.dbg;
     analysisCache[key] = res;
+    // v2.6: Konnte die KI nicht rechnen (Ersatz ohne KI), nur für diesmal merken – beim nächsten Mal neu versuchen
+    if (res.kiErr) return res;
     try { await tx('ana', 'readwrite', st => st.put(res, key)); } catch (e) { /* zu groß o. Ä. – dann eben nur im Arbeitsspeicher */ }
     return res;
   }
@@ -779,9 +792,143 @@ const SongLib = (() => {
     return taken.map(({ prio, loud, ...o }) => o);
   }
 
+  // ---------- v2.6: Quasar 5.1 / 5.2 KI – Steine aus einzelnen Spuren ----------
+  // Grundregeln (Wünsche aus dem Unterricht):
+  //  • Viel mehr Steine als bei Nova – jede Spur (Bassdrum, Snare, Hi-Hat, Bass, Akkorde, Gesang/Melodie)
+  //    bringt ihre Anschläge mit. Aber jeder Stein bleibt IM TAKT: Er liegt auf dem Raster des Schlags
+  //    (Schlag, Achtel, Sechzehntel – oder Triolen, je nach Stelle im Lied). Töne neben dem Raster fallen weg.
+  //  • Mindestabstand im gespielten Tempo nie unter 0,1 s, und nicht dauernd schnell hintereinander:
+  //    nach ein paar sehr schnellen Steinen kommt eine kleine Lücke.
+  //  • Leise Stellen werden ruhiger (weniger Steine, größere Abstände), laute voller.
+  //  • „Zwischentöne“ aus: das Gerüst – Schläge und Achtel aus Bassdrum, Snare und Bass, Gesang/Melodie
+  //    nur auf dem Schlag. An: alle Spuren, auch Sechzehntel, Hi-Hats und Melodie dazwischen (deutlich mehr).
+  const Q_W = { kick: 1.0, snare: 1.0, bass: 0.9, voc: 0.9, keys: 0.75, hat: 0.5, mix: 0.55 };
+  const Q_GAP = [0.17, 0.17, 0.15, 0.14, 0.13, 0.12, 0.11, 0.1, 0.1, 0.1];   // Wunsch: nie unter 0,1 s – dafür gleich von Anfang an dicht
+  function eventsV3(an, level, duration, opts = {}) {
+    const tempo = opts.tempo || 1, B = an.beats, ST = an.streams;
+    if (!B || B.length < 2) return [];
+    if (!ST) return eventsV2(an, level, duration, Object.assign({}, opts, { render: 'nova43' }));
+    const rich = !!opts.rich, nB = B.length;
+    const gapP = Math.max(0.1, Q_GAP[Math.max(1, Math.min(9, level))] * (rich ? 0.94 : 1));   // gespielte Sekunden
+    const gapS = gapP * tempo;                                                                // Sekunden im Lied
+    const beatAt = t => { let lo = 0, hi = nB - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (B[m].t <= t) lo = m; else hi = m - 1; } return lo; };
+    const lenOf = i => (B[i + 1] ? B[i + 1].t - B[i].t : an.beatLen);
+    const inSong = t => t >= 0.25 && t <= duration - 0.25;
+    const all = [];
+    for (const name in ST) for (const e of ST[name]) if (inSong(e.t)) all.push({ e, name });
+    // Dazu die Anschläge aus dem ganzen Klang (wie bei Nova) – als Stütze, damit nichts Hörbares fehlt
+    for (const e of (an.hits || []).concat(an.notes || [])) if (inSong(e.t)) all.push({ e: { t: e.t, s: e.s, a: Math.min(1, (e.a || 0) * 0.6), z: Math.log2(30 * Math.pow(2, (e.z || 0) / 6)), d: 0 }, name: 'mix' });
+    // 1. Zweier- oder Dreier-Gefühl je Stelle (Triolen/Shuffle): Abstimmung der Anschläge über ±2 Schläge
+    const vb = new Float32Array(nB), vt = new Float32Array(nB);
+    for (const { e, name } of all) {
+      const i = beatAt(e.t), L = lenOf(i), f = (e.t - B[i].t) / L, w = Q_W[name] * Math.min(1.5, e.s);
+      const db = Math.min(...[0.25, 0.5, 0.75].map(q => Math.abs(f - q))) * L, dt = Math.min(Math.abs(f - 1 / 3), Math.abs(f - 2 / 3)) * L;
+      if (db < 0.03 && dt > 0.035) vb[i] += w; else if (dt < 0.03 && db > 0.035) vt[i] += w;
+    }
+    const tri = new Uint8Array(nB);
+    for (let i = 0; i < nB; i++) { let b = 0, t = 0; for (let k = Math.max(0, i - 2); k <= Math.min(nB - 1, i + 2); k++) { b += vb[k]; t += vt[k]; } tri[i] = t > 1.6 * b + 0.5 ? 1 : 0; }
+    // 2. Anschläge auf Rasterplätze legen (Platz = Schlag + Zwölftel)
+    const slots = new Map();
+    for (const { e, name } of all) {
+      let i = beatAt(e.t); const L = lenOf(i), f = (e.t - B[i].t) / L;
+      const grid = tri[i] ? [0, 4, 8, 12] : [0, 3, 6, 9, 12];
+      const sub = L / (tri[i] ? 3 : 4), tol = Math.min(0.04, sub * 0.3);
+      let q = -1, bd = 1e9; for (const g of grid) { const d = Math.abs(f - g / 12) * L; if (d < bd) { bd = d; q = g; } }
+      if (bd > tol) continue;                 // neben dem Raster → kein Stein
+      if (q === 12) { if (i + 1 >= nB) continue; i++; q = 0; }
+      const key = i * 12 + q;
+      let sl = slots.get(key);
+      if (!sl) { sl = { i, q, sal: 0, parts: {} }; slots.set(key, sl); }
+      const c = Q_W[name] * Math.min(1.5, e.s) * (0.35 + 0.65 * Math.min(1, e.a * 1.5));
+      sl.sal += c;
+      const p = sl.parts[name];
+      if (!p || c > p.c) sl.parts[name] = { c, z: e.z, s: e.s, a: e.a, d: e.d || 0 };
+    }
+    // 3. Auswahl: welche Plätze kommen in Frage?
+    const cands = [];
+    for (const sl of slots.values()) {
+      const b = B[sl.i], L = lenOf(sl.i), loud = Math.min(1, (b.e || 0) / 0.7);
+      if ((b.e || 0) < 0.02) continue;
+      const half = sl.q === 6 || (tri[sl.i] && sl.q === 8), onBeat = sl.q === 0;
+      let names = Object.keys(sl.parts);
+      if (!rich) {
+        // Gerüst: Schlag und Achtel; Hi-Hats nie; Gesang/Melodie/Akkorde nur auf dem Schlag (oder sehr deutlich)
+        //  (ab Level 5 auch Sechzehntel aus Bassdrum, Snare und Bass, wenn sie deutlich sind)
+        const s16 = !onBeat && !half && level >= 5;
+        if (!onBeat && !half && !s16) continue;
+        names = names.filter(n => n !== 'hat' && (s16 ? (n === 'kick' || n === 'snare' || n === 'bass') && sl.parts[n].s >= 0.9
+          : onBeat || n === 'kick' || n === 'snare' || n === 'bass' || n === 'mix' || sl.parts[n].s >= 0.45));
+        if (!names.length) continue;
+      } else if (level <= 2 && !onBeat && !half) {
+        // ganz am Anfang nur sehr deutliche Sechzehntel (Schlagzeug, Bass, Melodie), keine Hi-Hats
+        names = names.filter(n => n !== 'hat' && n !== 'mix' && sl.parts[n].s >= 0.8);
+        if (!names.length) continue;
+      }
+      const sal = names.reduce((a, n) => a + sl.parts[n].c, 0);
+      // Ohne Zwischentöne wächst die Dichte mit dem Level: Achtel müssen am Anfang deutlicher sein
+      const offNeed = rich || onBeat ? 0 : ([0, 0.45, 0.32, 0.2, 0.1][level] || 0);
+      const need = (rich ? 0.16 : 0.2) + 0.5 * (1 - loud) - 0.015 * Math.min(10, level) + offNeed;
+      if (sal < need) continue;
+      let dom = names[0]; for (const n of names) if (n !== 'mix' && (dom === 'mix' || sl.parts[n].c > sl.parts[dom].c)) dom = n;
+      const drum = names.some(n => n === 'kick' || n === 'snare');
+      cands.push({ t: b.t + sl.q / 12 * L, beat: sl.i + sl.q / 12, z: sl.parts[dom].z, s: Math.min(2, sal), inst: dom, names, parts: sl.parts, loud,
+        prio: sal + (onBeat ? 0.7 : half ? 0.35 : 0) + (drum ? 0.25 : 0) + 0.3 * loud, L });
+    }
+    if (opts.dbg) opts.dbg.push({ slots: slots.size, cands: cands.length });
+    // 4. Mindestabstand – das Wichtigste zuerst; leise Stellen bekommen größere Abstände (ruhigere Phasen)
+    cands.sort((a, b) => b.prio - a.prio);
+    const gapOf = c => gapS * (1 + 0.6 * (1 - c.loud));
+    const taken = [], times = [];
+    const free = (t, g) => { let lo = 0, hi = times.length; while (lo < hi) { const m = (lo + hi) >> 1; if (times[m] < t - g) lo = m + 1; else hi = m; } return !(lo < times.length && times[lo] < t + g - 1e-6); };
+    for (const c of cands) {
+      if (!free(c.t, gapOf(c))) continue;
+      taken.push(c); let lo = 0, hi = times.length; while (lo < hi) { const m = (lo + hi) >> 1; if (times[m] < c.t) lo = m + 1; else hi = m; } times.splice(lo, 0, c.t);
+    }
+    taken.sort((a, b) => a.t - b.t);
+    if (opts.dbg) opts.dbg.push({ afterGap: taken.length });
+    // 5. Nicht dauernd schnell: höchstens maxRun sehr kurze Abstände (unter 0,18 s gespielt) hintereinander –
+    //    sonst fällt der schwächste Zwischenton in der Folge weg
+    const short = 0.18 * tempo, maxRun = level <= 4 ? 2 : level <= 7 ? 3 : 4;
+    for (let guard = 0; guard < 2000; guard++) {
+      let run = 0, start = 0, hit = -1;
+      for (let k = 1; k < taken.length; k++) {
+        if (taken[k].t - taken[k - 1].t < short) { if (!run) start = k - 1; run++; if (run > maxRun) { hit = start; break; } } else run = 0;
+      }
+      if (hit < 0) break;
+      let wi = -1; for (let k = hit + 1; k <= hit + maxRun + 1 && k < taken.length; k++) if (!Number.isInteger(taken[k].beat) && (wi < 0 || taken[k].prio < taken[wi].prio)) wi = k;
+      if (wi < 0) wi = hit + 1;
+      taken.splice(wi, 1);
+    }
+    if (opts.dbg) opts.dbg.push({ afterRun: taken.length });
+    // 6. Lange Töne (Bass, Akkorde, Gesang klingen weiter, bis zum nächsten Stein kein Anschlag) → Halte-Stein
+    if (opts.holds && level >= 2) {
+      for (let j = 0; j + 1 < taken.length; j++) {
+        const c = taken[j], nx = taken[j + 1];
+        if (!Number.isInteger(c.beat)) continue;
+        const tone = ['voc', 'keys', 'bass'].map(n => c.parts[n]).filter(Boolean).sort((a, b) => b.d - a.d)[0];
+        if (!tone || tone.s < 0.5) continue;
+        const gap = nx.t - c.t;
+        if (gap < c.L * 1.45 || tone.d < Math.max(0.45 * tempo, c.L * 1.2)) continue;
+        c.end = c.t + Math.min(tone.d, gap - gapS * 1.5, c.L * 2.5) * 0.9;
+        if (c.end - c.t < 0.3 * tempo) delete c.end;
+      }
+    }
+    // 7. Mit „Zwischentönen“: Tief und hoch gleichzeitig kräftig → Doppel-Ton auf beide Hände (nicht zweimal direkt nacheinander)
+    if (rich && level >= 3) {
+      let lastPair = -9;
+      for (const c of taken) {
+        if (c.end || c.t - lastPair < 0.6 * tempo) continue;
+        const lowP = c.parts.kick || c.parts.bass, hi = ['voc', 'keys', 'snare'].map(n => c.parts[n]).filter(p => p && p.s >= 0.55 && p.a >= 0.15).sort((a, b) => b.c - a.c)[0];
+        if (lowP && hi && lowP.s >= 0.55 && Math.abs(hi.z - lowP.z) > 1.5) { c.pair = { z: c.inst === 'kick' || c.inst === 'bass' ? hi.z : lowP.z }; lastPair = c.t; }
+      }
+    }
+    return taken.map(c => { const o = { t: c.t, z: c.z, s: c.s, beat: c.beat, inst: c.inst }; if (c.end) o.end = c.end; if (c.pair) o.pair = c.pair; return o; });
+  }
+
   function events(an, level, duration, opts = {}) {
     if (!an.beats) return [];
     if (an.engine === 'v2') return eventsV2(an, level, duration, opts);
+    if (an.engine === 'v3') return eventsV3(an, level, duration, opts);
     if (!an.kicks) return eventsGrid(an, level, duration, opts);
     const tempo = opts.tempo || 1;
     const B = an.beats, bl = an.beatLen;

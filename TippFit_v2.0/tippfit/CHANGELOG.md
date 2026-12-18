@@ -1,5 +1,31 @@
 # TippFit – Änderungen
 
+## Neu in Version 2.6
+
+- **🌀 Quasar 5.1 – neue Takt-Erkennung (neuer Standard, ohne KI):**
+  - Zerlegt das Lied in einzelne Spuren: Bassdrum, Snare, Hi-Hat, Bass, Klavier/Akkorde/Synthie und Gesang. Jede Spur bekommt eigene Steine, das Schlagzeug ist deutlich spürbar.
+  - Viel mehr Steine, aber alle im Takt: Jeder Stein liegt auf einem Platz im Raster (Schlag, Achtel, Sechzehntel oder Triole). 93–100 % liegen genau im Raster der Vergleichs-Schläge.
+  - Gemessen (Steine je Schlag, The Fall, Start-Tempo wie im Spiel): Level 1 → 5 → 8 ohne Zwischentöne 1,12 → 1,55 → 1,58 (Nova 4.2: 0,91 in Level 1). Mit 🎶 Zwischentönen schon in Level 1 deutlich mehr: 1,65 statt 1,12 (+47 %), in Level 5 1,97 statt 1,55, dazu rund 90 Doppel-Töne für beide Hände.
+  - Mindestabstand zwischen zwei Steinen: 0,1 s (gespielt). Sehr schnelle Folgen (unter 0,18 s) kommen höchstens 2–4-mal hintereinander und wechseln die Hand.
+  - Wo das Lied leiser wird, kommen weniger Steine (ruhige Phasen).
+  - Lieder mit vielen sehr schnellen Folgen gelten als 🔴 „extrem schwer“.
+  - Die Erkennung dauert etwas länger (etwa 4–6 Sekunden je Lied) und wird gespeichert.
+- **🤖 Quasar 5.2 KI** (nur im KI-Paket `TippFit_v2.6_KI.zip`): Wie Quasar 5.1, aber eine KI trennt die Spuren vorher wirklich auf (Gesang, Schlagzeug, Bass, Rest). Läuft komplett auf dem eigenen Rechner, ohne Internet. Das Modell ist Spleeter (4 Spuren, MIT-Lizenz) im ONNX-Format, ausgeführt mit ONNX Runtime Web (MIT-Lizenz). Die Lizenzen liegen in `ki/LIZENZEN.txt`. Die Erkennung dauert länger (gemessen: etwa 40 Sekunden je Lied) und läuft im Hintergrund, man kann weiterspielen.
+- **🪐 Planeten-Tanz mit Quasar:**
+  - Die Felder liegen auf den Schlägen (BPM). In vollen, schnellen Teilen kommen halbe Schläge dazu (auf „schwer“ auch Viertel).
+  - Weniger Wirbel (↻), dafür viele Ecken: in ruhigen Teilen wenige, in schnellen viele.
+  - Fließende Tempo-Übergänge. 🐇/🐢 erscheinen nur bei einem Sprung im Tempo, nicht bei einem langsamen Anstieg.
+  - Kein Feld wird doppelt benutzt, keine Felder überlappen.
+- **🎹 Spuren bei eigenen Liedern:** Standard ist „nach Tonhöhe“ (tief links, hoch rechts). Neu wählbar: „nach Instrument“ (jedes Instrument hat seine Spur). Die Steine haben keine Instrument-Symbole oder -Farben.
+- **⚙️ Weitere Einstellungen:** Seltene Schalter im Takt-Tasten-Menü (Herz zurückgewinnen, Zwei Tasten gleichzeitig, Spuren) sind in einer aufklappbaren Gruppe. Sie lässt sich mit Tab und Enter/Leertaste öffnen.
+- **🧪 Übungsabschnitt überarbeitet:**
+  - Beginnt und endet auf ganzen Takten.
+  - Vorher ein Takt Einzähler.
+  - Die Takt-Linien liegen genau auf den erkannten Schlägen, die Steine darauf.
+  - In jedem Durchgang kommen dieselben Steine (fest Level 5).
+- **🐞 Behoben:** Die Takt-Linien bei eigenen Liedern wurden mit einem festen Abstand gezeichnet und liefen bei Tempo-Schwankungen neben den Steinen her.
+- Alte Erkennungen (Pulsar, Nova 4.1–4.3) sind unverändert. Wer bisher den Standard Nova 4.2 hatte, wird einmalig auf Quasar 5.1 umgestellt; die alte Version bleibt wählbar.
+
 ## Neu in Version 2.5
 
 - **🎧 Vier Versionen der Takt-Erkennung, mit Namen:**

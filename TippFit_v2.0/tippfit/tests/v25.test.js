@@ -25,9 +25,9 @@ test('Drop-Suche findet den lauten Teil, nicht den Anfang', () => {
   assert.ok(Math.abs(d.b - d.a - 12) < 1e-6);
 });
 
-test('Takt-Erkennung: Standard ist Nova 4.2, getrennt je Spiel, alte Werte werden umgedeutet', () => {
+test('Takt-Erkennung: Standard ist (seit 2.6) Quasar 5.1, getrennt je Spiel, alte Werte werden umgedeutet', () => {
   const c = load(['js/storage.js', 'js/songs.js', 'js/songlib.js']);
-  assert.strictEqual(c.get('SongLib.globalEngine("rhythm")'), 'nova42');
+  assert.strictEqual(c.get('SongLib.globalEngine("rhythm")'), 'quasar51');
   c.get(`Settings.set({ beatEngine: 'nova43', beatEngineOrbit: 'pulsar' })`);
   assert.strictEqual(c.get('SongLib.globalEngine("rhythm")'), 'nova43');
   assert.strictEqual(c.get('SongLib.globalEngine("orbit")'), 'pulsar');
