@@ -7,7 +7,7 @@
   - **Schwierigkeit gleichmäßiger verteilt:** An 16 NCS-Liedern gemessen sind es jetzt 1 × leicht, 7 × mittel, 5 × schwer und 3 × extrem schwer (Quasar 5.3: 1, 1, 3 und 11).
   - **Besser bei Swing, leisen Stellen und Pausen:** Töne kurz vor oder nach dem Schlag zählen mit, lange Löcher ohne Steine werden mit leiseren echten Tönen gefüllt. Ein falsch erkanntes Tempo wird nachgeprüft und verbessert.
   - Weiter gilt: ohne Ton kein Stein. Lieder, die Quasar 5.3 schon erkannt hat, sind mit 5.4 sofort bereit.
-- **🌌 Galaxie:** Der Kometenschweif bleibt nicht mehr am Rand stehen. Neu sind ein Ringplanet und eine Wasserwelt mit Mond, die sich drehen und vom Kern der Galaxie beleuchtet werden, und Kometen mit Gas- und Staubschweif. Die Planeten lassen sich in den Einstellungen des Designs ausblenden.
+- **🌌 Galaxie:** Statt der Asteroiden fliegen ab und zu Kometen mit leuchtendem Kern, Gas- und Staubschweif durchs Bild. Der Schweif fliegt ganz mit hinaus und bleibt nicht mehr am Rand stehen.
 - **🧪 Labor als Sandkasten:**
   - **Fächer** statt einer langen Liste: Pulver, Flüssiges, Metalle, Feuer und Gase, Bauen, Werkzeuge. Bei „🧪 Labor frei“ stehen Namen und Erklärungen dabei.
   - **🔦 Laser:** erhitzt etwa 15-mal schneller als der Hitze-Pinsel und geht durch Glas.

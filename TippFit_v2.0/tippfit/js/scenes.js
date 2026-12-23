@@ -516,7 +516,7 @@
     every(0.8, 2, () => spawn('sc-splash', { left: rnd(2, 98) + '%' }, '', 700));
   }
   function nature2() { nature(); every(5, 10, () => fallOne(['🍃', '🌼'], { sMin: 14, sMax: 20, min: 10, max: 15 })); }
-  // v20: echte, drehende Spiralgalaxie (js/galaxyfx.js), v2.8: Planeten und Kometen (js/galaxybodies.js)
+  // v20: echte, drehende Spiralgalaxie (js/galaxyfx.js), v2.8: Kometen (js/galaxycomets.js)
   function galaxy2() { if (typeof GalaxyFX !== 'undefined') GalaxyFX.mount(box()); else darkSky(); }
 
   const SCENES = { storm: storm2, icepalace: icepalace2, vulkan, autumn: autumn2, ocean: ocean2, nature: nature2, galaxy: galaxy2, aurora, deepsea: deepsea2, steampunk,

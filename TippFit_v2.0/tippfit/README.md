@@ -100,7 +100,7 @@ Kein Build, keine Pakete: Dateien ändern und `index.html` neu laden.
 | Eingebaute Lieder | `js/songs.js` |
 | Eigene Lieder und Takt-Erkennung | `js/songlib.js`, `js/quasar.js`, `js/quasar54.js`, `js/beat2.js` |
 | Bildschirmwechsel, Tastatur, Fenster und Fokus | `js/app.js` |
-| Bewegte Hintergründe | `js/bg/`, `js/scenes.js`, `js/galaxyfx.js`, `js/galaxybodies.js` |
+| Bewegte Hintergründe | `js/bg/`, `js/scenes.js`, `js/galaxyfx.js`, `js/galaxycomets.js` |
 | Aussehen | `css/` (Grundlage: `style.css`) |
 
 **Tests** der Rechenlogik (nur [Node.js](https://nodejs.org) nötig), im Ordner `tippfit`:

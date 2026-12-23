@@ -82,12 +82,13 @@ test('Labor: Laser geht durch Glas, schmilzt viel schneller als der Hitze-Pinsel
 // ---------- Galaxie ----------
 test('Galaxie: ein Komet verschwindet erst, wenn auch der Schweif ganz aus dem Bild ist', () => {
   const c = load([]); let pts = [];
-  const grad = { addColorStop() {} }, ctx = new Proxy({}, { get: (o, k) => k in o ? o[k] : k === 'createLinearGradient' || k === 'createRadialGradient' ? () => grad : (...a) => { if (k === 'lineTo' || k === 'moveTo' || k === 'fillRect' || k === 'arc') pts.push([a[0], a[1]]); }, set: (o, k, v) => { o[k] = v; return true; } });
-  require('vm').runInContext(require('fs').readFileSync(require('path').join(__dirname, '../js/galaxybodies.js'), 'utf8'), c);
-  const B = c.get('GalaxyBodies'), geo = { w: 1366, h: 768, cx: 820, cy: 353 };
+  const grad = { addColorStop() {} }, ctx = new Proxy({}, { get: (o, k) => k in o ? o[k] : k === 'createLinearGradient' || k === 'createRadialGradient' ? () => grad : (...a) => { if (k === 'drawImage') pts.push([a[1] < 0 ? a[1] + a[3] : a[1], a[2] < 0 ? a[2] + a[4] : a[2]]); else if (k === 'lineTo' || k === 'moveTo' || k === 'fillRect' || k === 'arc') pts.push([a[0], a[1]]); }, set: (o, k, v) => { o[k] = v; return true; } });
+  c.document.createElement = () => ({ getContext: () => ({ createRadialGradient: () => grad, fillRect() {} }) });
+  require('vm').runInContext(require('fs').readFileSync(require('path').join(__dirname, '../js/galaxycomets.js'), 'utf8'), c);
+  const B = c.get('GalaxyComets'), geo = { w: 1366, h: 768, cx: 820, cy: 353 };
   for (let k = 0; k < 40; k++) {
     B.launch(); let t = 100 + k * 500, last = [], gesehen = false;
-    for (let i = 0; i < 2000; i++) { pts = []; B.draw(ctx, geo, t, true); if (B.comet) gesehen = true; else if (gesehen) break; last = pts; t += 0.05; }
+    for (let i = 0; i < 2000; i++) { pts = []; B.draw(ctx, geo, t); if (B.comet) gesehen = true; else if (gesehen) break; last = pts; t += 0.05; }
     assert.ok(gesehen && last.length > 50);
     assert.ok(last.every(p => p[0] < 0 || p[0] > geo.w || p[1] < 0 || p[1] > geo.h), 'Schweif noch sichtbar');
   }
