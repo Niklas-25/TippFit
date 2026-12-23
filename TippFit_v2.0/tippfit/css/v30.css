@@ -160,3 +160,7 @@ body:is([data-screen=balloon], [data-screen=reaction], [data-screen=rhythm], [da
   :root:not([data-nav=left]):not([data-nav=right]) .topbar:has(#nav-game:not([hidden])) #player-name-display { display: none; }
   :root:not([data-nav=left]):not([data-nav=right]) .topbar:has(#nav-game:not([hidden])) .nav-main button { padding-left: 8px; padding-right: 8px; gap: 6px; }
 }
+@media (max-width: 990px) and (min-width: 861px) {
+  :root:not([data-nav=left]):not([data-nav=right]) .topbar:has(#nav-game:not([hidden])) .logo-txt { display: none; }
+  :root:not([data-nav=left]):not([data-nav=right]) .topbar:has(#nav-game:not([hidden])) .nav-main button { padding-left: 5px; padding-right: 5px; }
+}
