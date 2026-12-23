@@ -44,7 +44,7 @@
       const st = prog[l.id] ? prog[l.id].stars : 0;
       const cls = `step s${st}${i === next ? ' next' : ''}`;
       return (i ? `<div class="line${st >= 2 ? ' done' : ''}"></div>` : '') +
-        `<div class="${cls}" data-lesson="${i}" title="Lektion ${i + 1}: ${l.name} (${levelKeysLabel(i)})">${st >= 2 ? '✓' : i + 1}</div>`;
+        `<button type="button" class="${cls}" data-lesson="${i}" title="Lektion ${i + 1}: ${l.name} (${levelKeysLabel(i)})" aria-label="Lektion ${i + 1}: ${l.name}, ${st >= 2 ? 'geschafft' : i === next ? 'als Nächstes dran' : 'noch offen'}">${st >= 2 ? '✓' : i + 1}</button>`;
     }).join('');
     $('path').querySelectorAll('[data-lesson]').forEach(el => el.addEventListener('click', () => Lessons.start(+el.dataset.lesson)));
     $('path-info').textContent = `${done} von ${LEVELS.length} Lektionen geschafft · als Nächstes: Lektion ${next + 1} (${LEVELS[next].name})`;
@@ -92,6 +92,7 @@
 
   // Alles löschen: alle TippFit-Einträge im Browser-Speicher + eigene Lieder, dann neu laden
   function wipeAll() {
+    KeyStats.reload();   // noch nicht gespeicherte Tastendaten verwerfen
     try {
       const keys = [];
       for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('tippfit_')) keys.push(k); }
@@ -200,6 +201,13 @@
 
   // Eigene Lieder verwalten
   // v2.4: je Lied – für welche Spiele, welche Takt-Erkennung (erweitert), fehlende Datei neu wählen
+  const jobText = job => `⏳ Takt wird erkannt … ${Math.round(job.p * 100)} %`;
+  // Fortschritt: nur die Prozentzahl ändern, nicht die ganze Liste neu zeichnen
+  function songProgress() {
+    if (document.body.dataset.screen !== 'settings') return;
+    const job = SongLib.job, el = job && $('song-list').querySelector(`[data-job="${job.id}"]`);
+    if (el) el.textContent = jobText(job); else renderSongs();
+  }
   function renderSongs() {
     const list = SongLib.list(), job = SongLib.job, queued = SongLib.queued;
     const E = SongLib.ENGINES, opts = sel => Object.keys(E).map(e => `<option value="${e}"${e === sel ? ' selected' : ''}>${E[e]}${e === SongLib.DEFAULT_ENGINE ? ' (Standard)' : ''}</option>`).join('');
@@ -207,7 +215,7 @@
     if ($('engine-info')) $('engine-info').innerHTML = Object.keys(E).map(e => `<li><b>${E[e]}:</b> ${escapeHTML(SongLib.ENGINE_INFO[e])}</li>`).join('');
     const state = m => {
       if (m.missing) return '<span class="badge warn">📂 Musikdatei fehlt</span>';
-      if (job && job.id === m.id) return `<span class="badge">⏳ Takt wird erkannt … ${Math.round(job.p * 100)} %</span>`;
+      if (job && job.id === m.id) return `<span class="badge" data-job="${escapeHTML(m.id)}">${jobText(job)}</span>`;
       const r = SongLib.rate(m, 'rhythm'), ro = SongLib.rate(m, 'orbit');
       if (!r && !ro) return `<span class="badge">⏳ ${queued.includes(m.id) ? 'wartet auf die Takt-Erkennung' : 'wird bewertet'}</span>`;
       return `<span class="badge">${r ? '🎵 ' + tierBadge(tierOf(r.nps)) + ' · ' : ''}${(r || ro).bpm ? (r || ro).bpm + ' BPM' : ''}${ro && ro.orbit ? ' · 🪐 Stufe ' + ro.orbit : ''}</span>`;
@@ -220,6 +228,7 @@
       return out.length ? `<small class="song-best">🏆 ${out.join(' &nbsp;·&nbsp; ')}</small>` : '';
     };
     const off = m => { const v = m.offset || 0; return (v > 0 ? '+' : '') + v + ' ms'; };
+    const openAdv = new Set([...$('song-list').querySelectorAll('.song-adv[open]')].map(d => d.dataset.adv));   // aufgeklappte bleiben offen
     $('song-list').innerHTML = list.length ? list.map(m => {
       const use = m.use || {}, id = escapeHTML(m.id);
       return `<li class="song-item${m.missing ? ' missing' : ''}"><div class="song-main"><b>${escapeHTML(m.title || 'Ohne Titel')}</b>${m.artist ? ' – ' + escapeHTML(m.artist) : ''} ${state(m)}
@@ -228,7 +237,7 @@
         <label class="chip-check"><input type="checkbox" data-use="rhythm" data-id="${id}"${use.rhythm === false ? '' : ' checked'}> 🎵 Takt-Tasten</label>
         <label class="chip-check"><input type="checkbox" data-use="orbit" data-id="${id}"${use.orbit === false ? '' : ' checked'}> 🪐 Planeten-Tanz</label>
       </div>
-      ${m.missing ? `<p class="hint">Dieses Lied kommt aus einer Sicherung. Wähle die Musikdatei noch einmal aus – oder entferne das Lied.</p>` : `<details class="song-adv"><summary>⚙️ erweitert</summary>
+      ${m.missing ? `<p class="hint">Dieses Lied kommt aus einer Sicherung. Wähle die Musikdatei noch einmal aus – oder entferne das Lied.</p>` : `<details class="song-adv" data-adv="${id}"${openAdv.has(m.id) ? ' open' : ''}><summary>⚙️ erweitert</summary>
         ${['rhythm', 'orbit'].map(g => { const cur = m.eng && m.eng[g]; return `<label>Takt-Erkennung für ${g === 'rhythm' ? '🎵 Takt-Tasten' : '🪐 Planeten-Tanz'}:
           <select class="field" data-engine="${id}" data-game="${g}">
             <option value="auto"${!cur ? ' selected' : ''}>wie oben eingestellt (${E[SongLib.globalEngine(g)]})</option>
@@ -271,6 +280,7 @@
       };
       inp.click();
     });
+    App.refocus();
   }
   function initSongs() {
     // v2.5: Feinabgleich für alle eigenen Lieder (im Ton-Abgleich)
@@ -283,7 +293,7 @@
       SongLib.engineChanged();
       renderSongs();
     });
-    window.addEventListener('songlib-progress', () => { if (document.body.dataset.screen === 'settings') renderSongs(); });
+    window.addEventListener('songlib-progress', songProgress);
     $('song-add').addEventListener('click', async () => {
       const f = $('song-file').files[0];
       const msg = $('song-msg');
@@ -294,6 +304,7 @@
         await SongLib.add(f, { title: $('song-title').value.trim(), artist: $('song-artist').value.trim(), link: $('song-link').value.trim(), credit: $('song-credit').value.trim() });
         msg.textContent = '✅ Gespeichert. Der Takt wird jetzt im Hintergrund erkannt – du kannst währenddessen weitermachen, auch spielen. Wenn es fertig ist, kommt ein kurzer Hinweis.';
         ['song-file', 'song-title', 'song-artist', 'song-link', 'song-credit'].forEach(id => { $(id).value = ''; });
+        delete $('song-credit').dataset.touched;   // beim nächsten Lied wieder automatisch vorschlagen
         renderSongs();
       } catch (e) {
         msg.textContent = '❌ Die Datei konnte nicht gelesen oder gespeichert werden (' + e.message + ').';
@@ -370,6 +381,7 @@
     if (target === cur || !GAME_SCREENS.includes(cur)) { App.show(target); return; }
     const p = document.querySelector(`[data-pause=${cur}]`);
     const hook = App.pauseHook(cur);
+    if (hook && hook.leave && hook.leave()) return;   // laufende Prüfung: keine Pause, nur Abgeben
     if (p) p.click();   // Spiel anhalten wie mit dem Pause-Knopf
     if (hook) hook.pause();
     const name = (Object.values(MODES).find(m => m.screen === cur) || {}).the || 'das Spiel';
@@ -429,7 +441,7 @@
     App.onEnter('settings', () => { openPicker.packs = openPicker.theme = false; renderChoices(); renderSongs(); renderTexts(); Layout.renderSettings($('layout-settings')); NavBar.renderSettings($('nav-settings')); initBgSettings(); });
     initToc();
     initTexts();
-    $('song-credit').addEventListener('input', () => { $('song-credit').dataset.touched = '1'; });
+    $('song-credit').addEventListener('input', e => { if (e.target.value.trim()) e.target.dataset.touched = '1'; else delete e.target.dataset.touched; });
     initSongs();
     SongLib.refresh();
     window.addEventListener('songlib-rated', () => renderSongs());

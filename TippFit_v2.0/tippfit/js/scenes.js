@@ -12,7 +12,7 @@
   const inGame = () => GAME.includes(document.body.dataset.screen) && !(typeof BG !== 'undefined' && BG.runInGame());
   const reduced = () => Settings.motionOff();
   const rnd = (a, b) => a + Math.random() * (b - a);
-  let timers = [], raf = 0, cleanup = [];
+  let timers = [], raf = 0;
   const every = (min, max, fn) => {
     const go = () => { const id = setTimeout(() => { if (!document.hidden && !inGame() && !reduced()) { try { fn(); } catch (e) {} } go(); }, rnd(min, max) * 1000); timers.push(id); };
     go();
@@ -42,27 +42,6 @@
       if (Math.random() < 0.75) spawn('sc-bolt', { left: x + '%' }, `<svg viewBox="0 0 60 220" width="60" height="220"><path d="M34 0 L18 86 L32 86 L10 220 L46 70 L30 70 L44 0 Z" fill="#fff6c8"/></svg>`, 700);
       if (Math.random() < 0.5) setTimeout(() => spawn('sc-glow', { left: x + 4 + '%' }, '', 500), 180);
     });
-  }
-
-  // ---------- Eispalast ----------
-  function icepalace() {
-    const tower = (x, w, h, roof, win = 3) => {
-      let g = `<rect x="${x}" y="${600 - h}" width="${w}" height="${h}" fill="url(#iceW)" stroke="#b9e2ff" stroke-width="2"/>` +
-        `<polygon points="${x - 6},${600 - h} ${x + w / 2},${600 - h - roof} ${x + w + 6},${600 - h}" fill="url(#iceR)" stroke="#d8f1ff" stroke-width="2"/>` +
-        `<line x1="${x + w / 2}" y1="${600 - h - roof}" x2="${x + w / 2}" y2="${600 - h - roof - 22}" stroke="#d8f1ff" stroke-width="3"/><circle cx="${x + w / 2}" cy="${600 - h - roof - 24}" r="4" fill="#fff"/>`;
-      for (let k = 0; k < win; k++) g += `<path d="M${x + w / 2 - 7} ${600 - h + 30 + k * 46} v16 h14 v-16 a7 7 0 0 0 -14 0z" fill="#7fd0ff" opacity=".8" class="sc-win"/>`;
-      return g;
-    };
-    let walls = `<rect x="260" y="470" width="680" height="130" fill="url(#iceW)" stroke="#b9e2ff" stroke-width="2"/>`;
-    for (let x = 260; x < 940; x += 34) walls += `<rect x="${x}" y="456" width="20" height="16" fill="url(#iceW)" stroke="#b9e2ff" stroke-width="1.5"/>`;
-    walls += `<path d="M560 600 v-80 a40 40 0 0 1 80 0 v80z" fill="#5bb6f0" opacity=".85"/><path d="M570 600 v-76 a30 30 0 0 1 60 0 v76z" fill="#9fdcff" opacity=".6"/>`;
-    const body = `<defs><linearGradient id="iceW" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4fbff"/><stop offset="1" stop-color="#bfe3fb"/></linearGradient>` +
-      `<linearGradient id="iceR" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#8fcdf5"/></linearGradient></defs>` +
-      `<path d="M0 600 Q300 560 600 585 T1200 570 V620 H0z" fill="#ffffff"/>` + walls +
-      tower(200, 70, 230, 90) + tower(930, 70, 230, 90) + tower(330, 60, 300, 110, 4) + tower(810, 60, 300, 110, 4) + tower(545, 110, 390, 150, 5) +
-      tower(460, 50, 250, 80) + tower(690, 50, 250, 80) + `<path d="M0 610 Q400 585 800 600 T1600 590 V640 H0z" fill="#eef8ff"/>`;
-    add(`<div class="sc sc-palace">${SVG('0 0 1200 620', body, 'sc-bottom', 'xMidYMax meet')}</div>`);
-    every(2, 5, () => spawn('sc-glint', { left: rnd(30, 70) + '%', bottom: rnd(8, 45) + '%' }, '✦', 1600));
   }
 
   // ---------- Vulkan ----------

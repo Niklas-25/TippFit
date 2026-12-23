@@ -11,7 +11,7 @@ const App = (() => {
   const $ = id => document.getElementById(id);
 
   function show(name) {
-    if (currentScreen !== name && leaveHandlers[currentScreen]) leaveHandlers[currentScreen]();
+    if (currentScreen !== name) (leaveHandlers[currentScreen] || []).forEach(f => f());
     keyHandler = null;
     keyUpHandler = null;
     document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
@@ -24,7 +24,8 @@ const App = (() => {
     window.scrollTo(0, 0);
   }
 
-  function onLeave(name, fn) { leaveHandlers[name] = fn; }
+  // mehrere Beobachter je Bildschirm möglich (z. B. Ton-Abgleich und Profi-Abgleich in den Einstellungen)
+  function onLeave(name, fn) { (leaveHandlers[name] = leaveHandlers[name] || []).push(fn); }
   // Spiele ohne Pause-Knopf (Tempo-Test, Lektion) melden hier, wie man sie anhält
   const pauseHooks = {};
   function registerPause(name, hook) { pauseHooks[name] = hook; }
@@ -62,9 +63,14 @@ const App = (() => {
     const box = $('modal-box');
     box.className = 'modal-box';
     if (closeHook) { const h = closeHook; closeHook = null; try { h(); } catch (e) {} }
+    if (!modalOpen) opener = document.activeElement;
     box.innerHTML = html + '<div class="actions">' +
       buttons.map((b, i) => `<button class="btn ${b.cls || 'secondary'}" data-mb="${i}"${b.esc ? ' data-esc' : ''}>${b.label}</button>`).join('') + '</div>';
     buttons.forEach((b, i) => box.querySelector(`[data-mb="${i}"]`).onclick = () => { closeModal(); if (b.fn) b.fn(); });
+    // Name des Fensters für Vorleseprogramme = seine Überschrift
+    const h = box.querySelector('h1, h2, h3');
+    if (h) { h.id = 'modal-title'; $('modal').setAttribute('aria-labelledby', 'modal-title'); $('modal').removeAttribute('aria-label'); }
+    else { $('modal').removeAttribute('aria-labelledby'); $('modal').setAttribute('aria-label', 'Hinweis'); }
     $('modal').classList.remove('hidden');
     modalOpen = true;
     if (onShown) onShown(box);
@@ -75,7 +81,55 @@ const App = (() => {
   // v20: onClose – z. B. Animationen einer Vorschau anhalten, wenn das Fenster zugeht
   let closeHook = null;
   function onModalClose(fn) { closeHook = fn; }
-  function closeModal() { $('modal').classList.add('hidden'); modalOpen = false; if (closeHook) { const h = closeHook; closeHook = null; try { h(); } catch (e) {} } }
+  function closeModal() {
+    if (!modalOpen) return;
+    $('modal').classList.add('hidden'); modalOpen = false;
+    if (closeHook) { const h = closeHook; closeHook = null; try { h(); } catch (e) {} }
+    // Fokus zurück an die Stelle, von der aus das Fenster geöffnet wurde. In einem laufenden Spiel nur in
+    // Eingabefelder – sonst würde beim Weitertippen aus Versehen ein Knopf ausgelöst.
+    const el = opener; opener = null;
+    if (el && el !== document.body && el.isConnected && (!GAME_SCREENS.includes(currentScreen) || el.tagName === 'INPUT')) el.focus({ preventScroll: true });
+    else if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+  }
+  let opener = null;
+
+  // Tab bleibt im geöffneten Fenster (am Ende geht es wieder von vorne los)
+  const FOCUSABLE = 'a[href], button, input, select, textarea, summary, [tabindex]';
+  function trapTab(box, e) {
+    if (e.key !== 'Tab') return;
+    const list = [...box.querySelectorAll(FOCUSABLE)].filter(x => !x.disabled && x.tabIndex >= 0 && x.getClientRects().length);
+    if (!list.length) { e.preventDefault(); return; }
+    const i = list.indexOf(document.activeElement), last = list.length - 1;
+    if (i < 0 || (e.shiftKey ? i === 0 : i === last)) { e.preventDefault(); list[e.shiftKey ? last : 0].focus(); }
+  }
+
+  // Viele Seiten zeichnen sich nach einem Klick neu – der angeklickte Knopf ist dann ein anderes Element und
+  // die Tastatur-Bedienung würde oben auf der Seite neu anfangen. Darum: gleichen Knopf wieder ansteuern.
+  let lastFocus = null;
+  const sameKey = el => el.tagName + JSON.stringify(Object.assign({}, el.dataset)) + (el.name || '') + (el.type === 'radio' ? el.value : '');
+  document.addEventListener('focusin', e => {
+    const el = e.target, key = sameKey(el), up = [];
+    for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+      if (a.id) up.push([a.id, [...a.getElementsByTagName(el.tagName)].filter(x => sameKey(x) === key).indexOf(el)]);
+    }
+    lastFocus = { el, id: el.id, tag: el.tagName, key, up, screen: currentScreen };
+  });
+  document.addEventListener('pointerdown', e => { if (!e.target.closest || !e.target.closest(FOCUSABLE + ', label')) lastFocus = null; }, true);
+  function refocus() {
+    const f = lastFocus, now = document.activeElement;
+    if (!f || f.el.isConnected || (now && now !== document.body) || f.screen !== currentScreen || GAME_SCREENS.includes(currentScreen)) return;
+    let el = f.id ? $(f.id) : null, box = null;
+    for (const [id, n] of f.up) {
+      if (el) break;
+      const a = $(id); if (!a) continue;
+      box = box || a;
+      const same = [...a.getElementsByTagName(f.tag)].filter(x => sameKey(x) === f.key);
+      el = same[n] || same[0];
+    }
+    if ((!el || el.disabled) && box) el = [...box.querySelectorAll(FOCUSABLE)].find(x => !x.disabled && x.tabIndex >= 0 && x.getClientRects().length);
+    if (el && !(modalOpen && !$('modal').contains(el))) el.focus({ preventScroll: true });
+  }
+  ['click', 'change'].forEach(t => document.addEventListener(t, () => { setTimeout(refocus); setTimeout(refocus, 250); }));
   // Klick neben das Fenster = wie „Abbrechen/Schließen“
   setTimeout(() => {
     const m = $('modal');
@@ -98,7 +152,14 @@ const App = (() => {
 
   // Alle Tastendrücke landen hier und werden an den aktiven Modus weitergegeben
   document.addEventListener('keydown', e => {
-    if (modalOpen) { if (e.key === 'Escape') { const b = $('modal-box').querySelector('.actions [data-esc]') || $('modal-box').querySelector('.actions .btn:last-child'); if (b) b.click(); } return; }
+    if (modalOpen) {
+      if (e.key === 'Escape') {
+        // Esc = Abbrechen. Gibt es nur einen Knopf, wird er ausgelöst; bei mehreren ohne „Abbrechen“ geht das Fenster nur zu.
+        const all = $('modal-box').querySelectorAll('.actions .btn'), b = $('modal-box').querySelector('.actions [data-esc]') || (all.length === 1 ? all[0] : null);
+        if (b) b.click(); else closeModal();
+      } else trapTab($('modal'), e);
+      return;
+    }
     if (!keyHandler) return;
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
     if (e.ctrlKey || e.metaKey || (e.altKey && !e.getModifierState('AltGraph'))) return;
@@ -106,6 +167,8 @@ const App = (() => {
     // v2.6: Enter (und bei Aufklapp-Überschriften auch die Leertaste) auf Knöpfen/Links/„Weitere Einstellungen“ normal auslösen
     const tg = e.target && e.target.tagName;
     if (tg === 'SUMMARY' && (e.key === 'Enter' || e.key === ' ')) return;
+    // Menü-Seiten (keyHandler.menu, z. B. das Spielmenü): dort löst auch die Leertaste Knöpfe aus
+    if (keyHandler.menu && e.key === ' ' && e.target.closest && e.target.closest('button, a, [role=checkbox], [role=button]')) return;
     if (e.key === 'Enter' && (tg === 'BUTTON' || tg === 'A')) return;
     if (e.key === 'Enter') { e.preventDefault(); return; }
     if (e.key.length === 1 || e.key === 'Escape' || e.key === 'Backspace') {
@@ -137,7 +200,7 @@ const App = (() => {
 
   return {
     setLevel, livesText,
-    show, onLeave, onEnter, alsoOnEnter, registerPause, onModalClose, pauseHook: name => pauseHooks[name], modal, closeModal, isModalOpen: () => modalOpen, setKeyHandler, setKeyUpHandler, playerName, playerClass, showOverlay, hideOverlay,
+    show, onLeave, onEnter, alsoOnEnter, registerPause, onModalClose, trapTab, refocus, pauseHook: name => pauseHooks[name], modal, closeModal, isModalOpen: () => modalOpen, setKeyHandler, setKeyUpHandler, playerName, playerClass, showOverlay, hideOverlay,
     current: () => currentScreen,
     refreshName: () => {}
   };

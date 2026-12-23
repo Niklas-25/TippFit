@@ -679,7 +679,7 @@ const PDF = (() => {
     doc.setFillColor(C.panel); doc.setDrawColor(C.border);
     doc.setFontSize(9.5);
     const info = doc.splitTextToSize('Schreibe den Text in TippFit ab (Tempo-Test, „Abschrift vom Blatt“). Die Zeit beginnt mit dem ersten Tastendruck. ' +
-      'Zeilenumbrüche musst du nicht abschreiben – schreibe einfach weiter. Bist du vor dem Ende fertig, fang wieder von vorne an. ' +
+      'Zeilenumbrüche musst du nicht abschreiben – schreibe einfach mit der Leertaste weiter (kein Enter). Bist du vor dem Ende fertig, fang wieder von vorne an. ' +
       'Rechts steht, wie viele Anschläge (Zeichen mit Leerzeichen) bis zum Zeilenende geschafft sind.', PAGE_W - 2 * M - 8);
     const ih = 5 + info.length * 4.6;
     doc.roundedRect(M, y, PAGE_W - 2 * M, ih, 3, 3, 'FD');
@@ -711,7 +711,7 @@ const PDF = (() => {
     const who = s.name + (s.klasse ? ' · Klasse ' + s.klasse : '');
     header(doc, 'Abschrift-Prüfung', 'Tempo-Test · Abschrift vom Blatt', who);
     let y = 42;
-    const textRow = (s.settings.find(r => r[0] === 'Text') || [, ''])[1];
+    const textRow = (s.settings.find(r => r[0] === 'Text') || ['Text', ''])[1];
     y = infoBlock(doc, y, [
       ['Name', s.name], ...(s.klasse ? [['Klasse', s.klasse]] : []),
       ['Datum, Uhrzeit', formatDateTime(s.date)], ['Text', textRow], ['Schreibzeit', Results.formatDuration(s.seconds)],

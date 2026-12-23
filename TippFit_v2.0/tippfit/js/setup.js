@@ -59,6 +59,9 @@ const Games = (() => {
     return p ? p.label : 'Eigene Auswahl';
   }
 
+  // Beschriftung ohne HTML – als Name für Vorleseprogramme
+  const plain = t => escapeHTML(String(t).replace(/<[^>]*>/g, '')).replace(/"/g, '&quot;');
+
   // ---------- Seite aufbauen ----------
   function open(id) {
     const game = registry[id];
@@ -93,12 +96,12 @@ const Games = (() => {
         g.innerHTML = `<label class="check-row"><input type="checkbox" ${state[o.id] ? 'checked' : ''}> ${o.label}</label>`;
         g.querySelector('input').addEventListener('change', e => { state[o.id] = e.target.checked; save(); });
       } else if (o.type === 'seg') {
-        g.innerHTML = `<span class="opt-title">${o.label}</span><div class="seg">` +
+        g.innerHTML = `<span class="opt-title">${o.label}</span><div class="seg" role="radiogroup" aria-label="${plain(o.label)}">` +
           o.choices.map(([v, l, locked]) => `<label${locked ? ' class="locked"' : ''}><input type="radio" name="opt-${o.id}" value="${v}" ${String(state[o.id]) === String(v) && !locked ? 'checked' : ''}${locked ? ' disabled' : ''}> ${l}</label>`).join('') + '</div>';
         if (o.choices.some(c => c[2] && String(c[0]) === String(state[o.id]))) { state[o.id] = o.def; const d = g.querySelector(`input[value="${o.def}"]`); if (d) d.checked = true; }
         g.querySelectorAll('input').forEach(inp => inp.addEventListener('change', () => { state[o.id] = inp.value; save(); }));
       } else if (o.type === 'select') {
-        g.innerHTML = `<span class="opt-title">${o.label}</span><select class="field">` +
+        g.innerHTML = `<span class="opt-title">${o.label}</span><select class="field" aria-label="${plain(o.label)}">` +
           selectOptions(o.choices, state[o.id]) + '</select>';
         g.querySelector('select').addEventListener('change', e => { state[o.id] = e.target.value; save(); });
         // gesperrte Auswahl (z. B. noch nicht freigeschalteter Text) nicht übernehmen
@@ -110,7 +113,7 @@ const Games = (() => {
       } else if (o.type === 'custom') {   // v23: eigenes Feld (z. B. Tastenwahl im Planeten-Tanz)
         o.render(g, state, save);
       } else if (o.type === 'number') {
-        g.innerHTML = `<span class="opt-title">${o.label}</span><input class="field" type="number" min="${o.min}" max="${o.max}" step="${o.step || 1}" value="${state[o.id]}" style="max-width:140px">`;
+        g.innerHTML = `<span class="opt-title">${o.label}</span><input class="field" type="number" aria-label="${plain(o.label)}" min="${o.min}" max="${o.max}" step="${o.step || 1}" value="${state[o.id]}" style="max-width:140px">`;
         g.querySelector('input').addEventListener('input', e => {
           const v = parseFloat(String(e.target.value).replace(',', '.'));
           if (!isNaN(v)) { state[o.id] = Math.min(o.max, Math.max(o.min, v)); save(); }
@@ -157,11 +160,13 @@ const Games = (() => {
 
     App.show('setup');
     // Tastendrücke auf dieser Seite wählen Tasten an/ab
-    App.setKeyHandler(key => {
+    const pickKey = key => {
       if (!game.usesKeys) return;
       const k = key.toLowerCase();
       if (PICKABLE.includes(k)) toggleKey(k);
-    });
+    };
+    pickKey.menu = true;
+    App.setKeyHandler(pickKey);
   }
 
   // ---------- Zufällige Tasten ----------

@@ -362,6 +362,7 @@ const History = {
       if (opts.unverified) s.unverified = true;
       incoming.push(s);
     }
+    if (typeof KeyStats !== 'undefined') KeyStats.save();   // Beim Zusammenführen auch die letzten Anschläge behalten
     if (mode === 'replace') this.clear(true);
     const list = this.all();
     const ids = new Set(list.map(s => s.id));
@@ -461,7 +462,6 @@ const History = {
       if (!here || !here.chars || mode === 'replace') Store.set('letterCount', inc);
       else { for (const k in inc.chars) here.chars[k] = Math.max(here.chars[k] || 0, inc.chars[k]); here.err = Math.max(here.err || 0, inc.err); Store.set('letterCount', here); }
     }
-    if (typeof KeyStats !== 'undefined' && KeyStats.reloadLetters) KeyStats.reloadLetters();
     const take = mode === 'replace' || !Store.get('name', '');
     if (take) {
       const name = S.str(data.name, 40).trim();
@@ -515,13 +515,15 @@ const History = {
       while (keys.length > 25) delete merged[keys.shift()];   // wie beim Speichern: nur die letzten 25
       Store.set('typedLogs', merged);
     }
+    if (typeof KeyStats !== 'undefined') KeyStats.reload();
     return { added, rejected };
   },
 
   // all = true: auch Profil, Käufe und Einstellungen (beim „Ersetzen“ eines Kontos)
   clear(all) {
-    ['history', 'historyArchive', 'lessons', 'lessonProgress', 'achievements', 'typedLogs', 'keystats', 'letterCount', 'finaleShown', 'raceSeen', 'orbit_progress'].forEach(k => Store.remove(k));
-    if (all) ['purchases', 'name', 'klasse', 'avatar', 'seenAch', 'garage', 'orbit_custom', 'orbit_tracks', 'library_journal'].forEach(k => Store.remove(k));
+    ['history', 'historyArchive', 'lessons', 'lessonProgress', 'achievements', 'typedLogs', 'keystats', 'letterCount', 'finaleShown', 'raceSeen', 'orbit_progress', 'orbit_songprog', 'song_best'].forEach(k => Store.remove(k));
+    if (all) ['purchases', 'name', 'klasse', 'avatar', 'seenAch', 'garage', 'orbit_custom', 'orbit_tracks', 'library_journal', 'customTexts', 'weak_int', 'lessonOptions', 'bgx_dayLoc']
+      .concat(Object.keys(MODES).map(m => 'setup_' + m)).forEach(k => Store.remove(k));
     this._cache = null;
   }
 };

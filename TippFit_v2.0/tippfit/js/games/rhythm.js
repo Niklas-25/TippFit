@@ -391,6 +391,8 @@
 
   async function nextLevel() {
     const ac = Sound.audio();
+    // Wird während des Ladens ein anderes Spiel gestartet, gehört „s“ schon zur neuen Runde: dann hier aufhören
+    const my = s, gone = () => s !== my || my.over;
     s.lvSnap = { hits: s.counts.perfect + s.counts.good + s.counts.ok, miss: s.counts.miss, score: s.score };
     s.level++;
     const entry = s.list[s.listPos % s.list.length];
@@ -406,19 +408,21 @@
       try {
         if (!entry.buffer) entry.buffer = await SongLib.loadBuffer(entry.id);
       } catch (e) {
+        if (gone()) return;
         s.banner = { text: 'Lied konnte nicht geladen werden', sub: entry.title, until: ac.currentTime + 2 };
         s.list = s.list.filter(x => x !== entry);
         if (!s.list.length) { gameOver(true); return; }
-        s.level--; setTimeout(nextLevel, 1500); return;
+        s.level--; setTimeout(() => { if (!gone()) nextLevel(); }, 1500); return;
       }
+      if (gone()) return;
       s.banner = { text: `Level ${s.level}`, sub: 'Takt wird erkannt … (frei tippen zum Einspielen, zählt nicht)', until: ac.currentTime + 60 };
-      const onsets = await SongLib.analyze(entry.id, entry.buffer, { engine: entry.engine, progress: p => { if (s.banner) s.banner.sub = `Takt wird erkannt … ${Math.round(p * 100)} % (frei tippen zum Einspielen, zählt nicht)`; } });
+      const onsets = await SongLib.analyze(entry.id, entry.buffer, { engine: entry.engine, progress: p => { if (my.banner) my.banner.sub = `Takt wird erkannt … ${Math.round(p * 100)} % (frei tippen zum Einspielen, zählt nicht)`; } });
+      if (gone()) return;
       // Tempo wie bei den eingebauten Liedern (45 % … 100 %, danach bis 120 %).
       // v12: Die Aufnahme wird einfach langsamer abgespielt (wie eine langsamere Platte) – ohne Bearbeitung, also ohne Störgeräusche.
       // v16: ohne Obergrenze; über 120 % steigt die Abspielgeschwindigkeit nur noch halb so stark (sonst klingt es zu hoch)
       const P = s.practice;
       { const tp = P ? tempoFor(1) * (cfg.pfaster ? Math.pow(1.05, P.loop) : 1) : tempoFor(s.level); s.tempo = Math.round((tp <= 1.2 ? tp : 1.2 + (tp - 1.2) * 0.5) * 100) / 100; }
-      if (s.over) return;
       const t0 = Sound.now() + pause + 1.5;   // (Übungsabschnitt: eigener Start, siehe unten)
       const src = ac.createBufferSource();
       src.buffer = entry.buffer;
@@ -633,7 +637,7 @@
         s.loadingNext = true;
         recordSong();
         Sound.level();
-        Promise.resolve(nextLevel()).then(() => { s.loadingNext = false; });
+        const my = s; nextLevel().then(() => { my.loadingNext = false; });
       }
     }
     draw(t);

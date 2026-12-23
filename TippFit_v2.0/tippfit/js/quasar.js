@@ -349,8 +349,6 @@ const QuasarGrid = (() => {
     const sm = shift.map((_, i) => { let s = 0, c = 0; for (let k = Math.max(0, i - 6); k <= Math.min(shift.length - 1, i + 6); k++) { s += shift[k]; c++; } return s / c; });
     return out.map((t, i) => t + sm[i]);
   }
-  // Schlag- oder Zwischenschlag-Phase: Bassdrum und Snare gehören auf den Schlag
-  function phaseScore(beats, list) { let on = 0, off = 0, j = 0; for (const o of list) { while (j + 1 < beats.length && beats[j + 1] <= o.t) j++; const a = beats[j], b = beats[j + 1]; if (b === undefined) continue; const L = b - a, f = (o.t - a) / L; if (Math.min(f, 1 - f) * L < 0.03) on += o.s; else if (Math.abs(f - 0.5) * L < 0.03) off += o.s; } return { on, off }; }
   // Takt-Anfang (welcher von 4 Schlägen ist die „1“?): Akkord-Wechsel und Lautstärke-Sprünge kommen fast
   // immer auf der 1, die Snare auf 2 und 4, die Bassdrum eher auf 1 und 3
   function barPhase(beats, onsets, streams, env) {

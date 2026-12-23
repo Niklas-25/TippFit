@@ -75,6 +75,7 @@ const Welcome = (() => {
   }
   function onKey(e) {
     if (!box) return;
+    if (e.key === 'Tab') { App.trapTab(box, e); return; }
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(); }
     else if (e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); act('next'); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); act('back'); }

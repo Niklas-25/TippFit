@@ -122,7 +122,6 @@ const KeyStats = (() => {
   }
 
   // ---------- Auswertung ----------
-  const FNAME = f => (FINGERS[f] && FINGERS[f].name) || '';
   const show = c => c === ' ' ? 'Leertaste' : c.toUpperCase();
   function analyze() {
     load();
@@ -205,10 +204,11 @@ const KeyStats = (() => {
   }
 
   function reset() { db = empty(); Store.set(KEY, db); life = null; }
+  // Zwischenstand im Arbeitsspeicher verwerfen und beim nächsten Zugriff neu aus dem Speicher lesen
+  // (nach dem Einspielen eines Kontos oder „Alles löschen“ – sonst käme der alte Stand wieder zurück)
+  function reload() { clearTimeout(saveTimer); dirty = false; db = null; life = null; breakChain(); }
   function exportData() { load(); return db; }
-  function importData(d) { if (d && typeof d === 'object' && d.keys) { db = Object.assign(empty(), d); Store.set(KEY, db); } }
 
   function letters() { lifeLoad(); return life; }
-  function reloadLetters() { life = null; }
-  return { key, confusion, hits, breakChain, analyze, relation, reset, exportData, importData, save, letters, reloadLetters };
+  return { key, confusion, hits, breakChain, analyze, relation, reset, exportData, save, letters, reload };
 })();

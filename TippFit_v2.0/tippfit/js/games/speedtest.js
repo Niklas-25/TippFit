@@ -103,38 +103,54 @@
     return out;
   }
 
-  // Ganze Texte zu einem Thema, nahtlos hintereinander. Die Startpositionen merken wir uns für die Themen-Anzeige.
-  function makeText(duration, capitals, firstId) {
-    let text = '';
-    const topics = [];
+  // Textvorrat: Die Texte kommen einzeln, nahtlos hintereinander. Geladen wird immer nur einer im Voraus
+  // (wer Text 1 tippt, hat Text 2 schon da; bei Text 2 kommt Text 3 dazu) – das schont schwache Rechner.
+  function textFeed(duration, capitals, firstId) {
     const first = allTexts().find(t => t.id === firstId);
     // weiter mit Texten derselben Stufe (wenn es davon mindestens 2 gibt)
     let pool = allTexts().filter(isUnlocked);
-    const same = first ? pool.filter(t => textTier(t) === textTier(first)) : pool;
+    const same = pool.filter(t => textTier(t) === textTier(first));
     if (same.length >= 2) pool = same;
+    let bag = shuffle(pool.filter(t => t !== first)), last = null, chars = 0;
     // v2.3: lange Texte bei kurzer Testzeit als Auszug aus ganzen Abschnitten (nie mitten im Satz,
     // nie mit dem Schluss-Abschnitt beginnend). Geschichten beginnen immer am Anfang.
     const excerpt = t => {
-      const want = duration * 14 - text.length;
-      if (!t.parts || want <= 0 || t.text.length <= want * 1.3) return { body: t.text, cut: false };
+      const want = Math.max(600, duration * 14 - chars);
+      if (!t.parts || t.text.length <= want * 1.3) return { body: t.text, cut: false };
       const n = t.parts.length;
-      let from = t.story ? 0 : Math.floor(Math.random() * Math.max(1, n - 1));
+      const from = t.story ? 0 : Math.floor(Math.random() * Math.max(1, n - 1));
       let body = '';
       for (let i = from; i < n && body.length < want; i++) body += (body ? ' ' : '') + t.parts[i];
       return { body, cut: body.length < t.text.length };
     };
-    const add = t => {
-      if (text) text += ' ';
-      const ex = excerpt(t);
-      topics.push({ at: text.length, title: t.title + (ex.cut ? ' (Auszug)' : ''), id: t.id, source: t.source || '' });
-      text += capitals ? ex.body : ex.body.toLowerCase().replace(/[?!:;"]/g, '.').replace(/\.\./g, '.');
+    return () => {
+      if (last && !bag.length) {   // alle dran gewesen: neu mischen, aber nicht zweimal derselbe hintereinander
+        bag = shuffle(pool);
+        if (bag.length > 1 && bag[0] === last) bag.push(bag.shift());
+      }
+      const t = last ? bag.shift() : first, ex = excerpt(t);
+      last = t; chars += ex.body.length + 1;
+      return { body: Exam.prepare(ex.body, capitals), title: t.title + (ex.cut ? ' (Auszug)' : ''), id: t.id, source: t.source || '' };
     };
-    if (first) add(first);
-    while (text.length < duration * 14) {
-      for (const t of shuffle(pool)) if (!first || t !== first || text.length > duration * 14) add(t);
-    }
-    return { text, topics };
   }
+  // nächsten Text hinten anhängen: Zeichen, Wörter und Startposition (für die Themen-Anzeige)
+  function loadNext() {
+    const n = s.next(), at = s.text.length ? s.text.length + 1 : 0, add = (at ? ' ' : '') + n.body;
+    s.topics.push({ at, title: n.title, id: n.id, source: n.source });
+    s.text += add;
+    const frag = document.createDocumentFragment();
+    for (const ch of add) {
+      const sp = document.createElement('span');
+      sp.textContent = ch;
+      frag.appendChild(sp);
+      s.spans.push(sp);
+    }
+    $('speed-text').appendChild(frag);
+    let st = at;
+    n.body.split(' ').forEach(w => { s.words.push({ w, start: st, end: st + w.length }); st += w.length + 1; });
+  }
+  // Der letzte geladene Text ist erreicht → den nächsten laden
+  function keepAhead(pos) { while (pos >= s.topics[s.topics.length - 1].at) loadNext(); }
 
   function start(config) {
     cfg = config || cfg;
@@ -157,10 +173,8 @@
     const wantTier = /^random-[1-4]$/.test(cfg.text || '') ? +cfg.text.slice(-1) : 0;
     let rpool = allTexts().filter(isUnlocked);
     if (wantTier && rpool.some(t => textTier(t) === wantTier)) rpool = rpool.filter(t => textTier(t) === wantTier);
-    const made = makeText(duration, cfg.capitals, chosen || shuffle(rpool)[0].id);
-    const text = made.text;
     s = {
-      duration, text, topics: made.topics, chosen, readyAt: performance.now() + 300, pos: 0, typed: [], typedChar: [], fixedAt: [],
+      duration, text: '', topics: [], spans: [], words: [], next: textFeed(duration, cfg.capitals, chosen || shuffle(rpool)[0].id), chosen, readyAt: performance.now() + 300, pos: 0, typed: [], typedChar: [], fixedAt: [],
       keystrokes: 0, wrongStrokes: 0, backspaces: 0, corrected: 0,
       problems: {}, startTime: null, pausedAt: null,
       blind: cfg.view === 'below', ctx: parseInt(cfg.context, 10) || 0, buf: '', cur: 0, minCur: 0
@@ -168,12 +182,8 @@
     const box = $('speed-text');
     box.innerHTML = ''; box.style.height = '';
     box.scrollTop = 0;
-    s.spans = [...text].map(ch => {
-      const sp = document.createElement('span');
-      sp.textContent = ch;
-      box.appendChild(sp);
-      return sp;
-    });
+    loadNext();
+    keepAhead(0);
     App.show('speed');
     $('screen-speed').classList.remove('exam');
     $('sh-quit').textContent = '✖ Abbrechen (Esc)';
@@ -186,7 +196,7 @@
     $('sh-time').textContent = duration;
     $('sh-apm').textContent = 0;
     $('sh-errors').textContent = s.blind ? 'am Ende' : 0;
-    $('sh-topic').textContent = made.topics[0].title;
+    $('sh-topic').textContent = s.topics[0].title;
     $('sh-bs-label').innerHTML = cfg.backspace === 'allowed' ? '⌫ Korrektur <b>erlaubt</b>' : '⌫ Korrektur <b>verboten</b>';
     showNext();
     App.setKeyHandler(onKey);
@@ -229,10 +239,18 @@
     const b = s.buf, c = Math.min(s.cur, b.length);
     // jedes Zeichen einzeln, damit man (wenn Korrektur erlaubt ist) mit der Maus an eine Stelle klicken kann
     const ch = i => `<span data-i="${i}">${escapeHTML(b[i])}</span>`;
-    let h = '';
-    for (let i = 0; i < b.length; i++) h += (i === c ? '<span class="caret"></span>' : '') + ch(i);
-    if (c >= b.length) h += '<span class="caret"></span>';
-    box.innerHTML = h + (b.length ? '' : '<span class="exam-ph">Hier schreiben – die Zeit startet mit dem ersten Tastendruck.</span>');
+    const d = s.drawn, atEnd = c === b.length;
+    s.drawn = { n: b.length, atEnd };
+    if (d && d.atEnd && atEnd && d.n && b.length && Math.abs(d.n - b.length) === 1) {
+      // Normalfall: hinten ein Zeichen mehr oder weniger – nur dieses ändern (bleibt auch bei langen Prüfungen schnell)
+      const caret = box.lastElementChild;
+      if (b.length > d.n) caret.insertAdjacentHTML('beforebegin', ch(b.length - 1)); else caret.previousElementSibling.remove();
+    } else {
+      let h = '';
+      for (let i = 0; i < b.length; i++) h += (i === c ? '<span class="caret"></span>' : '') + ch(i);
+      if (c >= b.length) h += '<span class="caret"></span>';
+      box.innerHTML = h + (b.length ? '' : '<span class="exam-ph">Hier schreiben – die Zeit startet mit dem ersten Tastendruck. Am Zeilenende kein Enter: einfach mit der Leertaste weiterschreiben.</span>');
+    }
     box.classList.toggle('editable', cfg.backspace === 'allowed' && s.startTime !== null);
     const caret = box.querySelector('.caret');
     if (caret) { const r = caret.offsetTop; if (r > box.scrollTop + box.clientHeight - 60 || r < box.scrollTop) box.scrollTop = Math.max(0, r - box.clientHeight + 80); }
@@ -257,6 +275,7 @@
     renderExam();
   }
   function examKey(key) {
+    if (s.startTime !== null && performance.now() - s.startTime >= s.duration * 1000) { finish(false); return; }   // Zeit ist um
     const editOk = cfg.backspace === 'allowed';
     if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(key)) {
       if (!editOk || s.startTime === null) return;
@@ -271,7 +290,6 @@
       else { if (s.cur >= s.buf.length) return; s.buf = s.buf.slice(0, s.cur) + s.buf.slice(s.cur + 1); }
       s.backspaces++; renderExam(); return;
     }
-    if (key === 'Enter') key = ' ';   // Zeilenende auf dem Blatt: wie ein Leerzeichen
     if (key.length !== 1) return;
     if (performance.now() < s.readyAt) return;
     if (s.startTime === null) {
@@ -342,7 +360,7 @@
     s.spans[s.pos].className = ok ? 'done' : 'wrong';
     if (cfg.kb) keyboard.flash(key, ok);
     s.pos++;
-    if (s.pos >= s.text.length) { finish(false); return; }
+    keepAhead(s.pos);
     s.spans[s.pos].className = 'current';
     scroll();
     showNext();
@@ -380,9 +398,6 @@
   // verschiebt also nicht den ganzen restlichen Text.
   function setupBlind() {
     const box = $('speed-text');
-    s.words = [];
-    let st = 0;
-    s.text.split(' ').forEach(w => { s.words.push({ w, start: st, end: st + w.length }); st += w.length + 1; });
     s.lineH = parseFloat(getComputedStyle(box).lineHeight) || 40;
     box.style.height = `calc(${(s.ctx + 2) * s.lineH}px + 40px)`;
     s.markFrom = -1;
@@ -415,6 +430,7 @@
   function renderBlind() {
     const { parts, k } = blindState();
     const w = s.words[k];
+    keepAhead(w.start);
     const top0 = lineTop(0), lh = s.lineH;
     const lineNo = i => Math.round((lineTop(i) - top0) / lh);
     const curLine = lineNo(w.start);
@@ -461,6 +477,15 @@
     if (cfg.kb) keyboard.setTarget(s.text[pos]);
     if (cfg.finger) $('speed-finger').innerHTML = fingerHintHTML(s.text[pos] || ' ');
   }
+  // „Richtig verbessert“: Stelle im Text merken, an der ein falsches Zeichen gelöscht wird (d = Platz im getippten Text)
+  // oder an der ein fehlendes Zeichen nachgetragen wird (add). Gezählt wird am Ende, wenn dort das Richtige steht.
+  function noteFix(d, add) {
+    if (!add && s.buf[d] === ' ') return;
+    const p = s.buf.slice(0, d).split(' ').length - 1;
+    const x = d - (d ? s.buf.lastIndexOf(' ', d - 1) + 1 : 0);
+    const { parts, map } = blindState(), t = s.words[map[p]];
+    if (add ? add === t.w[x] && parts[p][x] !== add : s.buf[d] !== t.w[x]) s.fixedAt[t.start + Math.min(x, t.w.length)] = true;
+  }
   function blindKey(key) {
     if (s.cur === undefined || s.cur > s.buf.length) s.cur = s.buf.length;
     const editOk = cfg.backspace === 'allowed';
@@ -475,8 +500,8 @@
     if (key === 'Backspace' || key === 'Delete') {
       if (!editOk) { $('sh-bs-label').animate([{ color: 'var(--danger)' }, { color: '' }], 600); return; }
       if (!s.buf.length || s.startTime === null) return;
-      if (key === 'Backspace') { if (s.cur <= (s.minCur || 0)) return; s.buf = s.buf.slice(0, s.cur - 1) + s.buf.slice(s.cur); s.cur--; }
-      else { if (s.cur >= s.buf.length) return; s.buf = s.buf.slice(0, s.cur) + s.buf.slice(s.cur + 1); }
+      if (key === 'Backspace') { if (s.cur <= (s.minCur || 0)) return; noteFix(s.cur - 1); s.buf = s.buf.slice(0, s.cur - 1) + s.buf.slice(s.cur); s.cur--; }
+      else { if (s.cur >= s.buf.length) return; noteFix(s.cur); s.buf = s.buf.slice(0, s.cur) + s.buf.slice(s.cur + 1); }
       s.backspaces++;
       renderBlind();
       return;
@@ -491,11 +516,10 @@
     const atEnd = s.cur >= s.buf.length;
     const before = s.buf.slice(0, s.cur), after = s.buf.slice(s.cur);
     if (key === ' ' && (before === '' || before.endsWith(' ') || after.startsWith(' '))) return;   // doppelte Leerzeichen ignorieren
+    if (!atEnd && key !== ' ') noteFix(s.cur, key);
     s.buf = before + key + after; s.cur++;
     s.keystrokes++;
     if (cfg.kb) keyboard.flash(key, true);
-    const { parts, k } = blindState();
-    if (atEnd && k >= s.words.length - 1 && parts[parts.length - 1].length >= s.words[s.words.length - 1].w.length) { finish(false); return; }
     renderBlind();
   }
   // Klick in die eigene Zeile setzt den Cursor dorthin
@@ -546,32 +570,41 @@
       else { pairs.push([null, src[j - 1]]); j--; }
     }
     pairs.reverse();
-    let correct = 0, errors = 0;
+    let correct = 0, errors = 0, wi = -1;
     const log = [];
     const last = pairs.length - 1;
+    const right = (ch, at) => { const f = s.fixedAt[at]; if (f) s.corrected++; log.push([ch, f ? 'fixed' : 'ok', ch]); };
     pairs.forEach(([a, b], k) => {
       const sep = k < last;
+      if (b !== null) wi++;
+      const at = wi >= 0 ? s.words[wi].start : 0;
       if (a !== null && b !== null) {
         const partial = k === last && b.startsWith(a);   // letztes Wort noch nicht fertig
         const e = partial ? 0 : lev(a, b);
         correct += Math.max(0, Math.max(a.length, b.length) - e); errors += e;
-        [...a].forEach((ch, x) => { const ok = ch === b[x]; log.push([ch, ok ? 'ok' : 'wrong', b[x] || '~']); if (!ok) s.problems[b[x] || ch] = (s.problems[b[x] || ch] || 0) + 1; });
+        [...a].forEach((ch, x) => { if (ch === b[x]) right(ch, at + x); else { log.push([ch, 'wrong', b[x] || '~']); s.problems[b[x] || ch] = (s.problems[b[x] || ch] || 0) + 1; } });
         if (!partial) for (let x = a.length; x < b.length; x++) log.push(['_', 'wrong', b[x]]);
       } else if (a !== null) {
         errors += a.length; [...a].forEach(ch => log.push([ch, 'wrong', '~']));
       } else {
         errors += b.length; [...b].forEach(ch => log.push(['_', 'wrong', ch]));
       }
-      if (sep) { log.push([' ', 'ok', ' ']); correct++; }
+      if (sep) { right(' ', b !== null ? s.words[wi].end : -1); correct++; }
     });
     return { correct, errors, log, words: pairs.filter(p => p[0] !== null && p[1] !== null && p[0] === p[1]).length, total: pairs.length };
   }
 
   // Pause (z. B. beim Klick oben ins Menü): Zeit anhalten
-  App.registerPause && App.registerPause('speed', {
+  const examRunning = () => !!(s && s.exam && s.startTime !== null && !s.done && App.current() === 'speed');
+  App.registerPause('speed', {
+    // In der Prüfung gibt es keine Pause: Ein Klick ins Menü fragt nur, ob abgegeben werden soll. Die Zeit läuft weiter.
+    leave() { if (!examRunning()) return false; confirmHandIn(); return true; },
     pause() { if (s && s.startTime !== null && s.pausedAt === null) s.pausedAt = performance.now(); },
     resume() { if (s && s.pausedAt !== null) { s.startTime += performance.now() - s.pausedAt; s.pausedAt = null; } }
   });
+
+  // Prüfung läuft: Der Browser fragt nach, bevor der Tab geschlossen oder neu geladen wird
+  window.addEventListener('beforeunload', e => { if (examRunning()) { e.preventDefault(); e.returnValue = ''; } });
 
   // Was wurde getippt? ok = gleich richtig, fixed = falsch, aber verbessert, wrong = bis zum Ende falsch
   function typedLog() {
@@ -596,6 +629,7 @@
     if (s.done) return;
     s.done = true;
     clearInterval(timerId);
+    if (App.isModalOpen()) App.closeModal();   // z. B. „Abschrift abgeben?“ ist offen, wenn die Zeit abläuft
     App.setKeyHandler(null);
     if (s.exam) { finishExam(aborted); return; }
     const elapsed = Math.min(s.duration, (performance.now() - s.startTime) / 1000);
@@ -689,7 +723,7 @@
     ];
     const hero = `<div class="exam-hero"><div class="exam-facts three"><div><b>${ev.strokes}</b><small>Anschläge</small></div><div><b>${ev.errors}</b><small>Fehler</small></div>` +
       `<div><b>${fq} %</b><small>Fehlerquote</small></div></div></div>`;
-    const review = { tokens: ev.tokens };
+    const review = { tokens: ev.tokens, typed: s.buf, src: s.text };
     Results.show({
       mode: 'speed',
       title: (aborted && !handedIn) ? 'Abschrift abgebrochen' : 'Abschrift abgegeben 📄',

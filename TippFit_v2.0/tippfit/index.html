@@ -156,7 +156,7 @@
         <div class="panel" id="setup-keys-panel">
           <div class="picker-head">
             <span class="opt-title" style="margin:0">Welche Tasten?</span>
-            <select id="setup-preset" class="field" style="width:auto"></select>
+            <select id="setup-preset" class="field" aria-label="Tasten-Vorlage" style="width:auto"></select>
           </div>
           <div class="picker-info" id="picker-info">Klicke Tasten an oder drücke sie auf deiner Tastatur, um sie an- oder abzuwählen.</div>
           <div id="setup-picker"></div>
@@ -323,7 +323,7 @@
       </div>
       <div id="speed-text" class="type-text scrolling"></div>
       <div id="speed-input" class="speed-input hidden" aria-label="Hier tippst du"></div>
-      <div id="speed-exam" class="speed-exam" aria-label="Schreibfeld für die Abschrift"></div>
+      <div id="speed-exam" class="speed-exam" role="group" aria-label="Schreibfeld für die Abschrift"></div>
       <p id="speed-wait" class="hint">Beginne zu tippen, dann läuft die Zeit.</p>
       <div id="speed-finger" class="finger-hint"></div>
       <div id="speed-kb"></div>
@@ -653,7 +653,7 @@
             <ul class="song-list" id="song-list"></ul>
             <details class="add-box"><summary>➕ Lied hinzufügen</summary>
           <div class="field-col">
-            <input type="file" id="song-file" accept="audio/*">
+            <input type="file" id="song-file" accept="audio/*" aria-label="Musikdatei auswählen">
             <input type="text" id="song-title" placeholder="Titel des Liedes" aria-label="Titel des Liedes">
             <input type="text" id="song-artist" placeholder="Künstler:in" aria-label="Künstler:in">
             <input type="url" id="song-link" placeholder="Link (z. B. zum Video oder zur Lizenz)" aria-label="Link zum Video oder zur Lizenz">
@@ -674,7 +674,7 @@
             <input class="field" id="text-title" maxlength="60" placeholder="z. B. Unser Ausflug zur Burg">
             <label for="text-body">Text <span class="opt">(mindestens 80 Zeichen)</span> <span class="picker-info" id="text-count"></span></label>
             <div class="txt-load"><button type="button" class="btn small secondary" id="text-file-btn">📄 Text aus .txt-Datei laden</button>
-              <input type="file" id="text-file" accept=".txt,text/plain" class="hidden"><span class="picker-info" id="text-file-msg">In der Datei steht nur der Text. Überschrift und Quelle trägst du hier extra ein.</span></div>
+              <input type="file" id="text-file" aria-label="Textdatei auswählen" accept=".txt,text/plain" class="hidden"><span class="picker-info" id="text-file-msg">In der Datei steht nur der Text. Überschrift und Quelle trägst du hier extra ein.</span></div>
             <textarea class="field text-big" id="text-body" rows="12" placeholder="Hier den Text eintippen, einfügen oder oben eine .txt-Datei laden …"></textarea>
             <label for="text-source">Quelle <span class="opt">(freiwillig – z. B. bei Texten aus Büchern, Zeitungen oder Webseiten)</span></label>
             <input class="field" id="text-source" maxlength="200" placeholder="z. B. Autor:in, „Titel“, Verlag, Jahr, Seite – oder Link">

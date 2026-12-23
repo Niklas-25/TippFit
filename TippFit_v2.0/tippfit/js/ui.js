@@ -89,7 +89,7 @@ const Nav = (() => {
   function tour() {
     tourEnd();
     const shade = document.createElement('div'); shade.className = 'tour-shade';
-    const bub = document.createElement('div'); bub.className = 'tour-bubble'; bub.setAttribute('role', 'dialog');
+    const bub = document.createElement('div'); bub.className = 'tour-bubble'; bub.setAttribute('role', 'dialog'); bub.setAttribute('aria-label', 'Kurze Tour');
     document.body.append(shade, bub); tourEls = [shade, bub];
     document.addEventListener('keydown', tourKey, true);
     let i = 0;

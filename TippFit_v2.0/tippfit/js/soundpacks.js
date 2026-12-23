@@ -211,7 +211,6 @@
     Cm: [48, 51, 55, 58], Ab: [44, 48, 51, 55], Eb: [51, 55, 58, 62], Bb: [46, 50, 53, 57], Fm: [41, 44, 48, 51], Gm: [43, 46, 50, 53], D: [50, 54, 57, 61], Bdim: [47, 50, 53, 56]
   };
   const chordTones = (ch, oct = 0) => ch.map(n => n + 12 * oct);
-  const scaleFrom = ch => { const r = ch[0] % 12; return [0, 2, 4, 5, 7, 9, 11].map(x => r + x); };
   // Melodie-Ton: meist Akkordton, manchmal Nachbarton – Rhythmus nach Muster
   function melNote(ch, oct, prev) {
     const tones = chordTones(ch, oct);

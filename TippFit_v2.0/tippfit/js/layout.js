@@ -31,7 +31,6 @@ const Layout = (() => {
   };
   const WIDTHS = [['narrow', 'Schmal'], ['normal', 'Normal'], ['wide', 'Breit'], ['full', 'Ganze Breite']];
   const $ = id => document.getElementById(id);
-  const clone = x => JSON.parse(JSON.stringify(x));
 
   function cfg() {
     const c = Object.assign({ preset: 'standard', custom: null, pagew: 'normal', density: 'normal' }, Store.get('layout', {}) || {});

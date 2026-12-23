@@ -82,7 +82,7 @@ const Account = (() => {
       const { added, rejected } = History.importData(data, mode, { unverified: !!old });
       // v2.4: Lieder aus der Sicherung (ohne Musikdatei) übernehmen
       let songsIn = 0;
-      try { if (typeof SongLib !== 'undefined') songsIn = await SongLib.importMetas(data.songMetas); } catch (e) { /* egal */ }
+      try { if (typeof SongLib !== 'undefined') { if (mode === 'replace' && Array.isArray(data.songMetas)) await SongLib.keepOnly(data.songMetas); songsIn = await SongLib.importMetas(data.songMetas); } } catch (e) { /* egal */ }
       const missing = typeof SongLib !== 'undefined' ? SongLib.list().filter(m => m.missing).length : 0;
       const songNote = missing ? `<div class="song-warn"><b>🎵 ${missing} eigene${missing === 1 ? 's Lied' : ' Lieder'} – Musikdatei neu wählen</b>
         <p>Titel, Quelle und Einstellungen sind da${songsIn ? '' : ' (schon von früher)'}. Die Musikdateien selbst reisen nicht mit: Wähle sie unter ⚙️ Einstellungen → <b>🎵 Eigene Lieder</b> mit „📂 Datei neu wählen“ aus – oder entferne Lieder, die du nicht mehr brauchst.</p></div>` : '';
@@ -106,7 +106,7 @@ const Account = (() => {
     App.modal(`<h3>📂 Fortschritt einspielen</h3>${info}
       <p>In diesem Browser ist schon ${here ? `das Profil <b>${escapeHTML(here)}</b>` : 'ein Fortschritt'} gespeichert (${hereRounds} Runden).</p>
       <ul class="import-help"><li><b>Zusammenführen:</b> Runden aus beiden werden zusammengelegt${same ? ' – richtig, wenn es dein eigenes Profil ist.' : '.'}</li>
-      <li><b>Ersetzen:</b> Dieser Browser bekommt genau den Stand aus der Datei. Der bisherige Stand hier wird gelöscht${same ? '' : ' – richtig an einem fremden oder geteilten Schul-PC'}.</li></ul>`,
+      <li><b>Ersetzen:</b> Dieser Browser bekommt genau den Stand aus der Datei. Der bisherige Stand hier wird gelöscht, auch eigene Texte und Lieder, die nicht in der Datei stehen${same ? '' : ' – richtig an einem fremden oder geteilten Schul-PC'}.</li></ul>`,
       [{ label: 'Abbrechen', esc: true }, { label: '🔀 Zusammenführen', cls: same ? 'primary' : 'secondary', fn: () => done('merge') },
        { label: '♻️ Ersetzen', cls: same ? 'secondary' : 'primary', fn: () => done('replace') }]);
   }

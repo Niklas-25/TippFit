@@ -14,7 +14,6 @@
 // =====================================================================
 (() => {
   if (typeof BG === 'undefined') return;
-  const { clamp, rnd } = BG.U;
   const snd = () => BG.U.sound();
 
   // ---------- Stoffe ----------

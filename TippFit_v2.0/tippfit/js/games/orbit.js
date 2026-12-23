@@ -760,7 +760,6 @@ const Orbit = (() => {
   // v24: Freischaltung – Level n spielbar, wenn Level n−1 einmal geschafft wurde (egal mit welchen Tasten)
   const unlocked = no => no <= 1 || !!Store.get('orbit_progress', {})[no - 1];
   const turboOpen = () => { const p = Store.get('orbit_progress', {}); return WORLDS[3].levels.every(l => p[l.no]); };
-  function nextOpenLevel() { for (let i = LEVELS.length; i >= 1; i--) if (unlocked(i)) return i; return 1; }
 
   // Tasten-Auswahl über die gemeinsame Bildschirm-Tastatur
   function afterToggle(st, k, added) {
@@ -1320,7 +1319,7 @@ const Orbit = (() => {
     const pl = s.pl || ['c-blue', 'c-red'], oid = pl[cur % 2 === 0 ? 0 : 1], pid = pl[cur % 2 === 0 ? 1 : 0];
     // Ziel-Linien in der Planetenfarbe (zu helle/dunkle Farben gut sichtbar machen)
     const visC = c => ['#f4f6ff', '#ffffff', '#e8f0ff', '#e0e0ff', '#e8e0d0', '#c8c8c8'].includes(c) ? (P.dark ? '#ffffff' : '#5a6a8a') : ['#1a1a1a', '#2a2e44'].includes(c) ? (P.dark ? '#9aa8ff' : '#2a2e44') : c;
-    const ocol = visC(OrbitPlanets.col(oid)), pcol = visC(OrbitPlanets.col(pid));
+    const ocol = visC(OrbitPlanets.col(oid));
     // Felder
     tiles.forEach((q, i) => {
       if (!vis(q)) return;
@@ -1461,13 +1460,6 @@ const Orbit = (() => {
   function big(txt, col) {
     ctx.font = `800 ${Math.round(Math.min(W, H) * 0.2)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.lineWidth = 8; ctx.strokeStyle = 'rgba(0,0,0,.4)'; ctx.strokeText(txt, W / 2, H * 0.2); ctx.fillStyle = col; ctx.fillText(txt, W / 2, H * 0.2);
-  }
-  function planet(x, y, r, col) {
-    const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r * 2.2);
-    g.addColorStop(0, '#ffffff'); g.addColorStop(0.25, col); g.addColorStop(0.5, col + '66'); g.addColorStop(1, col + '00');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 2.2, 0, TAU); ctx.fill();
-    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.arc(x - r * 0.35, y - r * 0.35, r * 0.3, 0, TAU); ctx.fill();
   }
   function roundRect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
 

@@ -55,7 +55,7 @@ const Finale = (() => {
   function salvo(n = 7) { const W = innerWidth, H = innerHeight; for (let i = 0; i < n; i++) setTimeout(() => box && launch(W, H, W * (0.1 + 0.8 * i / (n - 1))), i * 120); }
 
   function text(s) {
-    const S = Stats, first = s.first ? new Date(s.first) : null, last = s.last ? new Date(s.last) : new Date();
+    const first = s.first ? new Date(s.first) : null, last = s.last ? new Date(s.last) : new Date();
     const span = first ? Math.max(1, Math.round((last - first) / 86400000) + 1) : 0;
     const vor = (s.name || 'Du').split(' ')[0];
     return { vor, span, first };
@@ -115,7 +115,7 @@ const Finale = (() => {
     setTimeout(() => salvo(9), 200);
     box.querySelector('[data-fin=close]').onclick = close;
     box.querySelector('[data-fin=boom]').onclick = () => salvo(11);
-    box.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+    box.addEventListener('keydown', e => { if (e.key === 'Escape') close(); else App.trapTab(box, e); });
     // Abschnitte blenden beim Scrollen nacheinander auf
     const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('shown'); io.unobserve(e.target); } }), { root: box.querySelector('.fin-scroll'), threshold: 0.12 }) : null;
     box.querySelectorAll('.fin-in').forEach((el, i) => { if (io) io.observe(el); else el.classList.add('shown'); if (i < 2) setTimeout(() => el.classList.add('shown'), 150 + i * 350); });

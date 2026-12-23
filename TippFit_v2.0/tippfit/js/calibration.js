@@ -6,7 +6,7 @@
 const Calibration = (() => {
   const $ = id => document.getElementById(id);
   const GAP = 0.75, COUNT = 10;
-  let running = null;
+  let running = null, endTimer = null;
 
   function show() {
     const v = Settings.get().latency || 0;
@@ -60,7 +60,8 @@ const Calibration = (() => {
       presses.push(t);
       $('calib-dot').classList.add('on'); setTimeout(() => $('calib-dot').classList.remove('on'), 90);
     });
-    setTimeout(finish, (times[times.length - 1] - Sound.now() + 0.6) * 1000);
+    clearTimeout(endTimer);   // Reste eines abgebrochenen Durchgangs dürfen den neuen nicht beenden
+    endTimer = setTimeout(finish, (times[times.length - 1] - Sound.now() + 0.6) * 1000);
   }
 
   function finish() {

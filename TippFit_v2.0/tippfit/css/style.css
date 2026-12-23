@@ -225,7 +225,7 @@ kbd {
 .path .step {
   flex: 0 0 auto; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
   font-weight: 700; border: 3px solid var(--border); background: var(--panel-2); color: var(--muted);
-  cursor: pointer; font-size: .95rem;
+  cursor: pointer; font-size: .95rem; padding: 0; font-family: inherit;
 }
 .path .step.s1 { border-color: var(--warn); color: var(--text); }
 .path .step.s2, .path .step.s3 { background: var(--ok); border-color: var(--ok); color: #fff; }

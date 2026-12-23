@@ -235,7 +235,6 @@ const Achievements = (() => {
     { id: 'orbit', icon: '🪐', label: 'Planeten-Tanz', cats: ['Planeten-Level', 'Planeten-Perfekt', 'Planeten-Sterne'] },
     { id: 'songs', icon: '🎧', label: 'Eigene Lieder', cats: ['Eigene Lieder', 'Lieder-Sterne', 'Lieder-Tempo', 'Lieder-Treffer'] }
   ];
-  const groupOf = a => GROUPS.find(g => g.cats.includes(a.cat)) || GROUPS[0];
 
   // ---------- Auswertung ----------
   function reached(a, st) {
@@ -400,7 +399,6 @@ const Achievements = (() => {
   function roadHTML(c) {
     const list = UNLOCKS.filter(u => u.at > 0);
     const steps = [...new Set(list.map(u => u.at))].sort((a, b) => a - b);
-    const max = steps[steps.length - 1] || 1;
     const next = list.find(u => u.at > c);
     // gleiche Abstände zwischen den Stationen; „Du“ steht anteilig zwischen zwei Stationen
     const GAP = 104, W = 60 + (steps.length) * GAP;
@@ -418,7 +416,6 @@ const Achievements = (() => {
       return `<div class="road-node ${ok ? 'ok' : ''} ${isNext ? 'next' : ''}" style="left:${pos(at)}px" title="${escapeHTML(us.map(u => u.label).join(', '))}">
         <i>${ic}</i><b>${at}</b><small>${escapeHTML(name)}</small></div>`;
     }).join('');
-    const fill = Math.min(1, c / max);
     const head = next ? `<b>Nächste Belohnung:</b> ${escapeHTML(next.label)} – <b>noch ${next.at - c} Erfolg${next.at - c === 1 ? '' : 'e'}</b>` : '<b>Alles freigeschaltet – stark!</b>';
     return `<div class="panel road"><div class="road-head"><span>🎁 Dein Belohnungs-Pfad</span><span class="road-next">${head}</span><button class="btn small secondary" data-tab="rewards">Alle Belohnungen ansehen ▶</button></div>
       <div class="road-scroll"><div class="road-track" style="width:${W}px"><div class="road-line"></div><div class="road-fill" style="width:${(pos(c) - 30).toFixed(0)}px"></div>

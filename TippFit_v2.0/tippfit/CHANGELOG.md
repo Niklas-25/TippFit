@@ -1,5 +1,23 @@
 # TippFit – Änderungen
 
+## Neu in Version 2.7.1 (Fehlerbehebungen)
+
+- **📄 Abschrift vom Blatt – fit für echte Prüfungen:**
+  - Läuft die Zeit ab, während „Abschrift abgeben?“ offen ist, geht das Fenster zu und die Auswertung erscheint.
+  - Ein Klick ins Menü hält die Prüfungszeit nicht mehr an. Es kommt nur die Frage, ob abgegeben werden soll.
+  - Wird der Tab während der Prüfung geschlossen oder neu geladen, fragt der Browser vorher nach.
+  - Das PDF mit den Korrekturzeichen gibt es jetzt auch später im Profil (für die letzten 25 Tempo-Tests).
+  - Das Schreibfeld bleibt auch bei langen Prüfungen schnell. Hinweis am Bildschirm und auf dem Blatt: am Zeilenende kein Enter, sondern Leertaste.
+- **⏱️ Tempo-Test lädt die Texte nacheinander:** Es ist immer nur ein Text im Voraus geladen. Vorher standen bei langen Tests bis zu 70.000 Zeichen auf einmal auf der Seite, das bremste schwache Rechner.
+- **⏱️ „In eigener Zeile“** zählt „Richtig verbessert“ und markiert die Stellen im PDF gelb.
+- **♿ Barrierefreiheit:** Tab bleibt im geöffneten Fenster, danach geht es an der alten Stelle weiter. Fenster und Auswahlfelder haben Namen für Vorleseprogramme. Die Lektions-Kreise auf der Startseite und alle Knöpfe im Spielmenü gehen mit der Tastatur (Enter und Leertaste). Zeichnet sich eine Seite nach einem Klick neu, bleibt der Fokus auf dem Knopf. Esc startet kein Spiel mehr aus dem Hinweis-Fenster.
+- **♻️ Konto ersetzen** löscht jetzt wirklich den ganzen alten Stand: auch eigene Texte, eigene Lieder, die nicht in der Datei stehen, Lied-Bestwerte und Schwächen-Daten.
+- **🎧 Ton-Abgleich:** Wer die Einstellungen während des Abgleichs verlässt, kann danach normal tippen.
+- **🎵 Takt-Tasten:** Ein Lied, das noch geladen wurde, startet nicht mehr mitten in einem anderen Spiel.
+- **🎵 Eigene Lieder:** Wird ein Lied während der Takt-Erkennung entfernt, bleiben keine Reste und es kommt kein „ist bereit“. „⚙️ erweitert“ bleibt offen. Die Quellenangabe wird auch beim zweiten Lied vorgeschlagen.
+- **🔤 Wort-Sprint** hält beim Wechsel in ein anderes Fenster an. „Neu“ stoppt die alte Uhr.
+- Aufgeräumt: ungenutzter Code und alte Bilder entfernt, README neu geschrieben.
+
 ## Neu in Version 2.7
 
 - **🌀 Quasar 5.3 – die Erkennung überarbeitet (neuer Standard, ersetzt Quasar 5.1 und Quasar 5.2 KI):**

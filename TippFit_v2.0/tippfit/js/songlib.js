@@ -154,14 +154,15 @@ const SongLib = (() => {
       // v2.5: in die aktuelle Angabe schreiben – wurde inzwischen ein anderes Lied hinzugefügt, ist die Liste neu geladen
       // (sonst ging die Bewertung verloren); wurde das Lied entfernt, nichts mehr speichern
       const live = metas.find(x => x.id === id);
-      if (live) {
+      if (!live) await dropAnalyses(id);   // Lied inzwischen gelöscht: auch keine Reste behalten, kein „ist bereit“
+      else {
         live.rates = Object.assign({}, live.rates, got);
         await tx('meta', 'readwrite', st => st.put(live));
       }
-      window.dispatchEvent(new CustomEvent('songlib-done', { detail: { meta: live || m, engine: job.engine } }));
+      if (live) window.dispatchEvent(new CustomEvent('songlib-done', { detail: { meta: live, engine: job.engine } }));
       window.dispatchEvent(new Event('songlib-rated'));
     } catch (e) {
-      window.dispatchEvent(new CustomEvent('songlib-done', { detail: { meta: m, error: String(e.message || e) } }));
+      if (metas.some(x => x.id === id)) window.dispatchEvent(new CustomEvent('songlib-done', { detail: { meta: m, error: String(e.message || e) } }));
     }
     job = null; tell();
     runQueue();
@@ -322,6 +323,12 @@ const SongLib = (() => {
     }
     if (n) await refresh();
     return n;
+  }
+
+  // Konto ersetzt: nur die Lieder behalten, die auch in der Sicherung stehen (gleiche Kennung oder gleicher Titel)
+  async function keepOnly(list) {
+    const has = m => list.some(r => r && (r.id === m.id || ((r.title || '') === (m.title || '') && (r.artist || '') === (m.artist || ''))));
+    for (const m of metas.filter(x => !has(x))) await remove(m.id);
   }
 
   async function loadBuffer(id) {
@@ -1159,6 +1166,6 @@ const SongLib = (() => {
   }
 
   return { dropAt, findDrop, findDrops, recordBest, bestOf, refresh, add, attach, update, remove, loadBuffer, analyze, events, rateInfo, stretch, creditOf, tier, rate, uses, engineFor, globalEngine, engineChanged, ENGINES, ENGINE_INFO, DEFAULT_ENGINE, engineChoices,
-    exportMetas, importMetas, enqueue, get job() { return job; }, get queued() { return queue.slice(); },
+    exportMetas, importMetas, keepOnly, enqueue, get job() { return job; }, get queued() { return queue.slice(); },
     list: () => metas, playable: game => metas.filter(m => uses(m, game)), get: id => metas.find(m => m.id === id) };
 })();

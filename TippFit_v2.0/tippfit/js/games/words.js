@@ -78,7 +78,10 @@
       $('words-input').addEventListener('paste', e => e.preventDefault());
       $('wh-quit').addEventListener('click', () => { if (s && s.startTime !== null && !s.done) finish(true); else App.show('home'); });
       $('wh-restart').addEventListener('click', () => start());
+      // Wechsel in ein anderes Fenster oder einen anderen Tab hält die Zeit an (wie in den anderen Spielen)
+      window.addEventListener('blur', () => { if (s && s.startTime !== null && !s.done && !s.pausedAt && App.current() === 'words') blurPause(); });
     }
+    clearInterval(timerId);   // „Neu“ mitten in der Runde: die alte Uhr anhalten
     const chars = cfg.keys;
     s = {
       duration: parseInt(cfg.duration, 10) || 60, chars, pool: wordPool(chars, !!cfg.capitals, cfg.length),
@@ -213,10 +216,17 @@
     $('wh-wpm').textContent = e > 3 ? Math.round(counts().ok / 5 / (e / 60)) : '–';
     if (left <= 0) finish(false);
   }
-  App.registerPause('words', {
-    pause() { if (s && s.startTime !== null && !s.done) s.pausedAt = performance.now(); },
+  const pauseHook = {
+    pause() { if (s && s.startTime !== null && !s.done && !s.pausedAt) s.pausedAt = performance.now(); },
     resume() { if (s && s.pausedAt) { s.startTime += performance.now() - s.pausedAt; s.pausedAt = null; setTimeout(() => $('words-input').focus(), 30); } }
-  });
+  };
+  App.registerPause('words', pauseHook);
+  function blurPause() {
+    pauseHook.pause();
+    if (App.isModalOpen()) return;   // z. B. „Hilfe“ ist offen
+    App.modal('<h2>⏸ Pause</h2><p>Du warst in einem anderen Fenster. Die Zeit ist angehalten.</p>',
+      [{ label: '✖ Beenden', fn: () => finish(true) }, { label: '▶ Weiter', cls: 'primary', esc: true, fn: () => pauseHook.resume() }]);
+  }
 
   // ---------- Auswertung ----------
   function finish(aborted) {

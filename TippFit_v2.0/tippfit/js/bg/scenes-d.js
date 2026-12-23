@@ -4,7 +4,7 @@
 // =====================================================================
 (() => {
   if (typeof BG === 'undefined') return;
-  const { TAU, rnd, pick, lerp, clamp, noise, glow, rr } = BG.U;
+  const { TAU, rnd, pick, lerp, clamp, noise, glow } = BG.U;
 
   // ---------- kleine WebGL-Hilfen ----------
   const VS = 'attribute vec2 aPos; varying vec2 vUv; void main(){ vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }';
@@ -580,7 +580,7 @@ void main(){
     resize(S) { }
   });
   if (typeof BGExtras !== 'undefined') BGExtras.add('daylight', '🌤️ Tageszeit (live)', host => {
-    const loc = dayLoc(), on = Store.get('bgx_dayWeather', 'off') === 'on';
+    const loc = dayLoc();
     host.insertAdjacentHTML('beforeend', `<p class="hint" id="day-status">Ort: <b>${loc.name}</b></p>
       <div class="day-loc"><input type="text" id="day-city" placeholder="Stadt, z. B. Hamburg" maxlength="40"><button class="btn small secondary" id="day-find">Ort suchen</button><button class="btn small secondary" id="day-geo">📍 Mein Standort</button></div>`);
     BGExtras.ui.seg(host, 'Echtes Wetter (Wolken, Regen, Schnee) laden?', 'bgx_dayWeather', [['off', 'Nein'], ['on', 'Ja']], 'off', v => { if (v === 'on') fetchWeather(true).then(status); else status(); });

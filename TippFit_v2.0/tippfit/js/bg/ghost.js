@@ -7,7 +7,7 @@
 // =====================================================================
 (() => {
   if (typeof BG === 'undefined') return;
-  const { TAU, rnd, lerp, clamp, seeded, glow, pick } = BG.U;
+  const { TAU, rnd, lerp, clamp, seeded, glow } = BG.U;
   const BOOKS = typeof GHOST_BOOKS !== 'undefined' ? GHOST_BOOKS : [];
   const PORTRAITS = [
     { bg: '#2a1a2a', skin: '#e6dccb', hair: '#3a2a1a', kind: 'lady', name: 'Gräfin Amalia' },

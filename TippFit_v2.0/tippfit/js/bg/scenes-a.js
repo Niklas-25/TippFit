@@ -81,11 +81,6 @@
     [[-0.3, -0.2, 0.18], [0.25, 0.3, 0.12], [0.1, -0.45, 0.09]].forEach(([a, b, c]) => { ctx.beginPath(); ctx.arc(a * r, b * r, c * r, 0, TAU); ctx.fill(); });
     ctx.restore();
   }
-  const dayLen = () => { const d = new Date(), doy = (d - new Date(d.getFullYear(), 0, 0)) / 864e5; return 12 + 4 * Math.sin(TAU * (doy - 80) / 365); };
-  function sunInfo() {
-    const d = new Date(), hr = d.getHours() + d.getMinutes() / 60, L = dayLen(), rise = 13.2 - L / 2, set = 13.2 + L / 2;
-    return { hr, rise, set, k: (hr - rise) / (set - rise) };
-  }
 
   // =====================================================================
   // HELL / DUNKEL – „Lebendiger Himmel“ (nur wenn eingeschaltet)
@@ -1529,30 +1524,6 @@
   });
   function newCar(S) { const dir = Math.random() < 0.5 ? 1 : -1, s = rnd(0.5, 1.3); return { x: dir > 0 ? -100 : S.w + 100, y: rnd(0.15, 0.7) * S.h, v: dir * rnd(80, 220) * s, s, col: pick(['#00e5ff', '#ff2bd6', '#ffe14d']) }; }
 
-  // =====================================================================
-  // KIRSCHBLÜTE – Äste schütteln (anklicken/ziehen), Blütenteppich, Koi-Teich
-  // =====================================================================
-  function branchSprite(flip, seed, scale) {
-    const W = Math.round(460 * scale), H = Math.round(240 * scale);
-    const c = document.createElement('canvas'); c.width = W; c.height = H;
-    const g = c.getContext('2d'), r = seeded(seed), blooms = [];
-    if (flip) { g.translate(W, 0); g.scale(-1, 1); }
-    g.scale(scale, scale);
-    const br = (x, y, a, len, wd, d) => {
-      const x2 = x + Math.cos(a) * len, y2 = y + Math.sin(a) * len;
-      g.strokeStyle = '#5a2e24'; g.lineWidth = wd; g.lineCap = 'round';
-      g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo((x + x2) / 2 + (r() - 0.5) * 20, (y + y2) / 2 + (r() - 0.5) * 20, x2, y2); g.stroke();
-      if (d > 0) { br(x2, y2, a + (r() - 0.3) * 0.8, len * 0.7, wd * 0.65, d - 1); br(x2, y2, a + (r() - 0.7) * 0.9, len * 0.65, wd * 0.6, d - 1); }
-      if (d < 2) for (let k = 0; k < 5; k++) blooms.push([x2 + (r() - 0.5) * 34, y2 + (r() - 0.5) * 26]);
-    };
-    br(-10, 10, 0.35, 150, 16, 4);
-    for (const [x, y] of blooms) {
-      const rr = 6 + r() * 6;
-      for (let k = 0; k < 5; k++) { g.fillStyle = ['#ffc2d6', '#ffb0cb', '#ffd9e6', '#ff9fc0'][(k + Math.floor(x)) % 4]; g.beginPath(); g.ellipse(x + Math.cos(k * 1.256) * rr * 0.55, y + Math.sin(k * 1.256) * rr * 0.55, rr * 0.5, rr * 0.38, k * 1.256, 0, TAU); g.fill(); }
-      g.fillStyle = '#e85d93'; g.beginPath(); g.arc(x, y, rr * 0.2, 0, TAU); g.fill();
-    }
-    return { img: c, blooms: blooms.map(([x, y]) => [(flip ? 460 - x : x) * scale, y * scale]) };
-  }
   // v24: ganzer Kirschbaum (Stamm vom Boden, große Blütenkrone) für den linken/rechten Rand
   function cherryTree(flip, seed, sc) {
     const W = Math.round(820 * sc), H = Math.round(860 * sc);
@@ -2436,5 +2407,4 @@
       S.data.gl = S.data.gl.filter(p => p.a > 0);
     }
   });
-  const U_ease = BG.U.ease;
 })();

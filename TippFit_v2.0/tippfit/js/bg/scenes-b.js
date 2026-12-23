@@ -1072,7 +1072,6 @@
       ctx.fillStyle = vg(ctx, hz - 2, hz + 14, ['rgba(255,94,196,.45)', 'rgba(255,94,196,0)']); ctx.fillRect(0, hz - 2, w, 16);
       ctx.lineWidth = 1.1; ctx.lineJoin = 'round';
       const k0 = Math.floor(Z + zN);   // Reihe direkt vor der Kamera
-      const palms = [];
       for (let k = Math.floor(Z) + R; k >= k0; k--) {
         // Reihe zwischen Welt-z = k (vorn) und k+1 (hinten); vorn an der Nahebene abschneiden
         let zF = k - Z, zB = k + 1 - Z, tF = 0;
@@ -1734,13 +1733,6 @@
     },
     resize(S) { this.init(S); }
   });
-
-  // (v23: das Labor ist jetzt eine Sandbox – siehe js/bg/lab-sandbox.js)
-  function mixCol(a, b, k) {
-    const toRgb = c => c.startsWith('#') ? BG.U.hexToRgb(c) : c.match(/\d+/g).slice(0, 3).map(Number);
-    const A = toRgb(a), B = toRgb(b), q = clamp(k, 0, 1);
-    return `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * q)).join(',')})`;
-  }
 
   // =====================================================================
   // GEISTERSCHLOSS – Porträts, deren Augen der Maus folgen, Fledermäuse,
