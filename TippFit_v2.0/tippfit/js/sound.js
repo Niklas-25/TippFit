@@ -2,7 +2,8 @@
 // TON: zwei getrennte Lautstärken
 //  - Musik   (Lieder im Takt-Tasten-Spiel)
 //  - Effekte (Platzen, Fehler-Ton, Klicks)
-// Alles wird im Browser erzeugt, es gibt keine Audiodateien.
+// Alles wird im Browser erzeugt. Einzige Ausnahme (v2.9): die Instrumenten-Töne
+// für die Lieder mit Original-Vorlage in Takt-Tasten (js/orchestra.js, js/klang/).
 // =====================================================================
 const Sound = (() => {
   let ctx = null, musicBus = null, sfxBus = null, held = false;

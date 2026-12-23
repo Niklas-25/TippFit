@@ -1,6 +1,6 @@
 # TippFit – 10-Finger-Training für die Schule
 
-Version 2.8 · [Was ist neu?](CHANGELOG.md)
+Version 2.9 · [Was ist neu?](CHANGELOG.md)
 
 Ein Tippspiel im Browser. **Starten: Doppelklick auf `index.html`.** Es braucht kein Internet, keine Installation und keine Adminrechte (Chrome, Edge oder Firefox).
 
@@ -97,7 +97,7 @@ Kein Build, keine Pakete: Dateien ändern und `index.html` neu laden.
 | Ergebnis-Seite und PDF | `js/results.js`, `js/pdf.js` |
 | Speichern, Sichern, Einspielen | `js/storage.js`, `js/account.js` |
 | Erfolge, Münzen und Preise | `js/achievements.js`, `js/shop.js`, `js/garage.js` |
-| Eingebaute Lieder | `js/songs.js` |
+| Eingebaute Lieder | `js/songs.js` (Melodien, Steine), `js/arrangements.js` (Stimmen), `js/orchestra.js` (spielt sie), `js/klang/` (Instrumente) |
 | Eigene Lieder und Takt-Erkennung | `js/songlib.js`, `js/quasar.js`, `js/quasar54.js`, `js/beat2.js` |
 | Bildschirmwechsel, Tastatur, Fenster und Fokus | `js/app.js` |
 | Bewegte Hintergründe | `js/bg/`, `js/scenes.js`, `js/galaxyfx.js`, `js/galaxycomets.js` |
@@ -113,6 +113,7 @@ node --test
 
 - Schrift **Atkinson Hyperlegible** (Braille Institute, SIL Open Font License), siehe `fonts/OFL-LICENSE.txt`.
 - **jsPDF** (MIT-Lizenz), siehe `lib/jspdf-LICENSE.txt`.
-- Eingebaute Lieder werden im Browser erzeugt, es sind keine Aufnahmen. Gemeinfrei: *Alle meine Entchen*, *Bruder Jakob*, *Hänschen klein*, *Funkel, funkel, kleiner Stern* (Volkslieder); *Ode an die Freude*, *Für Elise* (Beethoven); *Eine kleine Nachtmusik*, *Türkischer Marsch* (Mozart); *In der Halle des Bergkönigs* (Grieg); *Kanon* (Pachelbel); die Melodien der Deutschlandhymne (Haydn) und der Bayernhymne (Kunz). *TippFit-Groove*, *Tasten-Rock*, *Tasten-Turbo* und die Musik im Planeten-Tanz sind eigene Kompositionen.
+- Instrumenten-Töne in `js/klang/`: **VSCO 2 Community Edition** von Versilian Studios, Klavier von Simon Dalzell / Ivy Audio (CC0 1.0, frei verwendbar), siehe `js/klang/LIZENZ.txt`.
+- Eingebaute Lieder setzt TippFit beim Spielen aus einzelnen Instrumenten-Tönen zusammen, es sind keine fremden Aufnahmen. Die mehrstimmigen Sätze sind für TippFit eingerichtet. Gemeinfrei: *Alle meine Entchen*, *Bruder Jakob*, *Hänschen klein*, *Funkel, funkel, kleiner Stern* (Volkslieder); *Ode an die Freude*, *Für Elise* (Beethoven); *Eine kleine Nachtmusik*, *Türkischer Marsch* (Mozart); *In der Halle des Bergkönigs* (Grieg); *Kanon* (Pachelbel); die Melodien der Deutschlandhymne (Haydn) und der Bayernhymne (Kunz). *TippFit-Groove*, *Tasten-Rock*, *Tasten-Turbo* und die Musik im Planeten-Tanz sind eigene Kompositionen.
 - Alle Texte und Wortlisten sind selbst geschrieben.
 - TippFit: © Niklas Schweyer.

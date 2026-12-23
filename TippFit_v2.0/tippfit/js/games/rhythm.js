@@ -316,11 +316,17 @@
   }
 
   // ---------- Musik ----------
-  function scheduleSynth(song, spb, t0, countIn, dest) {
-    const { notes, totalBeats } = parseSong(song);
+  function countTicks(song, spb, t0, countIn, dest) {
     for (let i = 0; i < countIn; i++) {
       Sound.tone({ freq: i % song.beatsPerBar === 0 ? 1320 : 990, dur: 0.06, type: 'square', vol: 0.06, at: t0 - (countIn - i) * spb, dest });
     }
+  }
+  function stopOrchestra() { if (s && s.orch) { s.orch.stop(); s.orch = null; } }
+
+  // einfacher Klang: eigene Stücke (Groove, Turbo, Rock) und Notlösung, wenn die Instrumente nicht laden
+  function scheduleSynth(song, spb, t0, countIn, dest) {
+    const { notes, totalBeats } = parseSong(song);
+    countTicks(song, spb, t0, countIn, dest);
     for (const n of notes) {
       Sound.tone({ freq: n.freq, dur: Math.min(n.dur * spb * 0.95, 1.6), type: 'triangle', vol: 0.2, at: t0 + n.beat * spb, attack: 0.01, dest });
       Sound.tone({ freq: n.freq * 2, dur: Math.min(n.dur * spb * 0.6, 0.6), type: 'sine', vol: 0.04, at: t0 + n.beat * spb, dest });
@@ -360,6 +366,8 @@
       problems: {}, paused: false, over: false, running: false, playStart: ac.currentTime, banner: null,
       skin: Cosmetics.get('rhythm', cfg.skin)
     };
+    // v2.9: Instrumente schon laden, während die Lied-Angaben zu sehen sind
+    if (s.list[0].song && Klang.has(s.list[0].song)) Klang.load(ac, s.list[0].song).catch(() => {});
     App.show('rhythm');
     $('rhythm-kb').classList.toggle('hidden', !cfg.kb);
     $('rhythm-finger').classList.toggle('hidden', !cfg.finger);
@@ -397,6 +405,7 @@
     s.level++;
     const entry = s.list[s.listPos % s.list.length];
     s.listPos++;
+    stopOrchestra();
     if (s.channel) { try { s.channel.disconnect(); } catch (e) {} }
     s.channel = Sound.songChannel();
     s.travel = travelFor(s.level);
@@ -462,12 +471,20 @@
       }
     } else {
       const song = entry.song;
+      // v2.9: Lieder mit Original-Vorlage spielt ein kleines Orchester (echte Instrumenten-Töne, js/orchestra.js)
+      let orch = Klang.has(song);
+      if (orch) {
+        s.banner = { text: `Level ${s.level}`, sub: 'Instrumente werden gestimmt … (frei tippen zum Einspielen, zählt nicht)', until: ac.currentTime + 60 };
+        try { await Klang.load(ac, song); } catch (e) { orch = false; }
+        if (gone()) return;
+      }
       s.beatLines = null;
       s.tempo = tempoFor(s.level);
       s.spb = 60 / (song.bpm * s.tempo);
       const countIn = song.beatsPerBar * (s.level === 1 ? 2 : 1);
       const t0 = ac.currentTime + pause + countIn * s.spb;
-      scheduleSynth(song, s.spb, t0, countIn, s.channel);
+      if (orch) { countTicks(song, s.spb, t0, countIn, s.channel); s.orch = Klang.play(ac, song, s.spb, t0, s.channel).start(); }
+      else scheduleSynth(song, s.spb, t0, countIn, s.channel);
       const newTiles = mergeClose(tilesForSynth(song, s.spb, t0));
       s.tiles.push(...newTiles);
       s.levelStart = t0;
@@ -1135,6 +1152,7 @@
   }
 
   function stopMusic() {
+    stopOrchestra();
     if (s && s.channel) { try { s.channel.disconnect(); } catch (e) {} s.channel = null; }
     if (s) clearInterval(s.cdTimer);
     Sound.release();

@@ -1,9 +1,12 @@
 // =====================================================================
 // LIEDER FÜR "TAKT-TASTEN"
 // Alle Melodien sind gemeinfrei (Volkslieder bzw. Komponisten, die vor
-// über 70 Jahren gestorben sind) oder selbst komponiert. Die Musik wird
-// beim Spielen im Browser erzeugt – es gibt keine Aufnahmen, also auch
-// keine Rechte von Interpreten oder Plattenfirmen.
+// über 70 Jahren gestorben sind) oder selbst komponiert. Es gibt keine
+// fertigen Aufnahmen, also auch keine Rechte von Interpreten oder
+// Plattenfirmen. Aus der Melodie hier entstehen die Steine.
+// v2.9: Was man bei Liedern mit Original-Vorlage hört, steht als
+// mehrstimmiger Satz in js/arrangements.js (gespielt von js/orchestra.js).
+// notes + chords allein klingen nur noch bei den eigenen Stücken.
 //
 // Schreibweise: NOTE/DAUER  (Dauer in Schlägen, z. B. C4/1, E4/0.5, R/1 = Pause)
 // "|" trennt Takte und dient nur der Übersicht.
@@ -128,9 +131,9 @@ SONGS.push(
            'E5/1 D5/0.5 B4/0.5 A4/1 G4/1 | E4/3 R/1',
     chords: 'Em Em Em D_G G Am Em Em'
   },
-  // v2.4: zwei Hymnen – nur die Melodie, instrumental (ohne Text), im Browser erzeugt
+  // v2.4: zwei Hymnen, instrumental (ohne Text)
   {
-    id: 'deutschland', title: 'Deutschlandhymne (Melodie)', source: 'Joseph Haydn (1797), gemeinfrei – instrumental, ohne Text',
+    id: 'deutschland', title: 'Deutschlandhymne', source: 'Joseph Haydn (1797), gemeinfrei – instrumental, ohne Text',
     bpm: 80, beatsPerBar: 4, pickup: 2,
     notes: 'F4/1.5 G4/0.5 | A4/1 G4/1 Bb4/1 A4/1 | G4/0.5 E4/0.5 F4/1 D5/1 C5/1 | Bb4/1 A4/1 G4/1 A4/0.5 F4/0.5 | C5/2 F4/1.5 G4/0.5 | ' +
            'A4/1 G4/1 Bb4/1 A4/1 | G4/0.5 E4/0.5 F4/1 D5/1 C5/1 | Bb4/1 A4/1 G4/1 A4/0.5 F4/0.5 | C5/2 G4/1 A4/1 | ' +
@@ -140,7 +143,7 @@ SONGS.push(
     chords: 'F_C C_F Bb_C F F_C C_F Bb_C F C C F_G C C_Bb F_C Bb_C F C_Bb F_C Bb_C F'
   },
   {
-    id: 'bayern', title: 'Bayernhymne (Melodie)', source: 'Konrad Max Kunz (1860), gemeinfrei – instrumental, ohne Text',
+    id: 'bayern', title: 'Bayernhymne', source: 'Konrad Max Kunz (1860), gemeinfrei – instrumental, ohne Text',
     bpm: 88, beatsPerBar: 4,
     notes: 'F4/2 D4/1 Bb4/1 | A4/1.5 G4/0.5 F4/2 | F4/2 D4/1 G4/1 | F4/1.5 Eb4/0.5 D4/2 | D4/2 G4/1 E4/1 | F4/1.5 G4/0.5 A4/2 | C5/1.5 Bb4/0.5 A4/1 G4/1 | F4/3 R/1 | ' +
            'F4/2 C4/1 Eb4/1 | D4/1 G4/1 F4/2 | Bb4/2 A4/1 G4/1 | C5/1.5 A4/0.5 F4/2 | F4/2 D4/1 Bb4/1 | Bb4/1.5 A4/0.5 G4/2 | F4/1 G4/1 A4/1 Bb4/0.5 C5/0.5 | Bb4/3 R/1 | ' +

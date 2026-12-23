@@ -1,5 +1,15 @@
 # TippFit – Änderungen
 
+## Neu in Version 2.9
+
+- **🎻 Takt-Tasten: Lieder klingen wie echt gespielt.** Die zwölf eingebauten Lieder mit Original-Vorlage spielt jetzt ein kleines Orchester aus echten, einzeln aufgenommenen Instrumenten: mehrstimmig, mit tiefen Bässen und Hall wie in einem Saal.
+  - **Deutschlandhymne:** beginnt als Streichquartett wie bei Haydn, am Ende spielt das ganze Orchester mit Trompeten und Pauken. **Bayernhymne:** Bläser und Streicher, die Wiederholung mit allen.
+  - **Ode an die Freude:** wie in der Sinfonie zuerst nur Celli und Kontrabässe, dann kommen immer mehr dazu. **Kleine Nachtmusik** und **Kanon:** Streicher. **Bergkönig:** leise mit Fagott und gezupften Bässen, dann immer voller.
+  - **Für Elise** und **Türkischer Marsch:** Klavier mit beiden Händen.
+  - **Kinderlieder:** kleine Besetzung mit Flöte, Klarinette, Klavier und Glockenspiel. „Bruder Jakob“ läuft als echter Kanon mit dem Fagott.
+  - Steine, Tempo und Schwierigkeit bleiben gleich. Die eigenen Stücke (Groove, Turbo, Rock) klingen wie bisher.
+  - Alles geht weiter ohne Internet. Die Instrumente werden erst geladen, wenn ein Lied sie braucht.
+
 ## Neu in Version 2.8
 
 - **🌀 Quasar 5.4 (neu, wählbar):** für Lieder, bei denen Quasar 5.3 zu viele Steine setzt oder den Takt schlecht trifft. **Standard bleibt Quasar 5.3.** Wählbar je Spiel in den Einstellungen, je Lied oder nur für eine Runde.

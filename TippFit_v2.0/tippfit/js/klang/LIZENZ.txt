@@ -1,0 +1,13 @@
+Instrumenten-Töne für die eingebauten Lieder in Takt-Tasten
+===========================================================
+
+Quelle:  VSCO 2 Community Edition (VSCO 2 CE), Versilian Studios LLC
+         https://github.com/sgossner/VSCO-2-CE
+Klavier: Upright Piano, aufgenommen von Simon Dalzell (Ivy Audio),
+         Teil von VSCO 2 CE
+Lizenz:  CC0 1.0 Universal (Verzicht auf alle Rechte, frei verwendbar)
+         https://creativecommons.org/publicdomain/zero/1.0/deed.de
+
+Für TippFit ausgewählt, gekürzt, in der Lautstärke angeglichen und als
+MP3 (mono, 56 kbit/s) in die JavaScript-Dateien dieses Ordners eingebettet,
+damit die Lieder auch ohne Internet und per Doppelklick funktionieren.
