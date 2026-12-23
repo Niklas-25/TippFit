@@ -49,8 +49,10 @@ const SongLib = (() => {
   //  • Tempo: schnellere Lieder sind schwerer (√-Kurve), über 150 BPM deutlich schwerer,
   //    bei „halb erkanntem“ Tempo (kräftige Zwischenschläge unter 92 BPM) zählt das doppelte Tempo,
   //  • Wackelndes Tempo (live gespielt, Rubato) macht das Treffen schwerer.
+  const refined = an => typeof Quasar54 !== 'undefined' ? Quasar54.refine(an) : an;   // Quasar 5.4: eigenes Schlag-Raster
   function rateInfo(an, duration, render) {
     if (!an || !an.beats || an.beats.length < 4) return { nps: 1.6, bpm: 0 };
+    if (render === 'quasar54') an = refined(an);
     const active = an.beats.filter(b => b.e >= 0.015 && b.t > 0.25 && b.t < duration - 0.25).length;
     const span = Math.max(4, active * an.beatLen);
     const evs = events(an, 8, duration, { holds: false, render });
@@ -62,6 +64,7 @@ const SongLib = (() => {
     // v2.4: Planeten-Tanz – Schwierigkeit nach Tempo und Tempo-Wechseln (eigene Skala 1–5)
     const bp = an.beats.map(b => b.bpm || bpm), chg = bp.filter((v, i) => i && Math.abs(v / bp[i - 1] - 1) > 0.06).length;
     const orbit = Math.max(1, Math.min(5, Math.round((bpm - 60) / 30 + Math.min(1.5, chg / 4) + (an.stability || 0) * 8)));
+    if (render === 'quasar54' && an.onsets && typeof Quasar54 !== 'undefined') { const q = Quasar54.rating(an, duration); if (q) return { nps: q.nps, bpm: Math.round(bpm), orbit }; }
     let nps = Math.round(0.81 * dens * speed * wobble * 100) / 100;
     // v2.6: viele sehr schnelle Folgen (Abstand unter 0,16 s) → „extrem schwer“
     if (an.engine === 'v3') { let fast = 0; for (let i = 1; i < evs.length; i++) if (evs[i].t - evs[i - 1].t < 0.16) fast++; if (fast > evs.length * 0.12) nps = Math.max(nps, 3.9); }
@@ -75,21 +78,23 @@ const SongLib = (() => {
   //   4.3 = sehr voll: auch Melodie, Gesang, Synthie; viele Steine, gleichzeitige Töne auf beide Hände.
   // Gewählt wird je Spiel (Takt-Tasten / Planeten-Tanz): global in den Einstellungen,
   // je Lied unter „erweitert“, und für eine Runde im Spielmenü.
+  // v2.8: 🌀 Quasar 5.4 – dieselbe Analyse wie 5.3, eigenes Raster und eigene Stein-Auswahl (js/quasar54.js)
   // v2.7: 🌀 Quasar 5.3 – findet jeden echten Anschlag, Steine folgen dem Lied (ersetzt Quasar 5.1 und 5.2 KI)
-  const ENGINES = { pulsar: '🌟 Pulsar', nova41: '💫 Nova 4.1', nova42: '✨ Nova 4.2', nova43: '🌠 Nova 4.3', quasar53: '🌀 Quasar 5.3' };
+  const ENGINES = { pulsar: '🌟 Pulsar', nova41: '💫 Nova 4.1', nova42: '✨ Nova 4.2', nova43: '🌠 Nova 4.3', quasar53: '🌀 Quasar 5.3', quasar54: '🌀 Quasar 5.4' };
   const ENGINE_INFO = {
     pulsar: 'die erste Erkennung (bis Version 2.3), schnell und einfach',
     nova41: 'gründlich, folgt Tempo-Wechseln und dem Bass, wenig Zwischentöne',
     nova42: 'wie Nova 4.1, aber mit deutlich mehr Zwischentönen',
     nova43: 'sehr voll: auch Melodie, Gesang und Synthie – viele Steine, gleichzeitige Töne auf beide Hände verteilt',
-    quasar53: 'die beste (Standard): findet jeden echten Anschlag (Bassdrum, Snare, Bass, Melodie, Gesang) – ohne Ton kein Stein; die Steine folgen dem Lied: ruhige Stellen ruhig, Drops voll; Erkennung dauert etwas länger'
+    quasar53: 'die beste (Standard): findet jeden echten Anschlag (Bassdrum, Snare, Bass, Melodie, Gesang) – ohne Ton kein Stein; die Steine folgen dem Lied: ruhige Stellen ruhig, Drops voll; Erkennung dauert etwas länger',
+    quasar54: 'neu: wie 5.3, aber mit weniger Steinen und gleichmäßiger verteilter Schwierigkeit; besser bei Swing, leisen Liedern und Liedern mit Pausen; schon mit 5.3 erkannte Lieder sind sofort bereit'
   };
   const DEFAULT_ENGINE = 'quasar53';
   const GAMES_E = ['rhythm', 'orbit'];
-  const anaOf = e => e === 'pulsar' ? 'v1' : e === 'quasar53' ? 'v3' : 'v2';
+  const anaOf = e => e === 'pulsar' ? 'v1' : e.startsWith('quasar') ? 'v3' : 'v2';
   const engOfAna = a => a === 'v1' ? 'pulsar' : a === 'v3' ? 'quasar53' : 'nova42';
   const RATE_V = 5;   // Version der Bewertung für Pulsar
-  const RV = e => e === 'pulsar' ? RATE_V : e.startsWith('quasar') ? 'q5-3-' + e : 'b2-2-' + e;   // … für Nova und Quasar
+  const RV = e => e === 'pulsar' ? RATE_V : e === 'quasar54' ? 'q5-4-1' : e.startsWith('quasar') ? 'q5-3-' + e : 'b2-2-' + e;   // … für Nova und Quasar
   const norm = e => e === 'v1' ? 'pulsar' : e === 'v2' ? 'nova41' : e === 'quasar51' || e === 'quasar52' ? 'quasar53' : ENGINES[e] ? e : null;   // 2.7: Quasar 5.1/5.2 → 5.3
   function globalEngine(game = 'rhythm') {
     const st = typeof Settings !== 'undefined' ? Settings.get() : {};
@@ -524,7 +529,10 @@ const SongLib = (() => {
   // (Nova-Analyse b2-2: wie b2-1, dazu die Melodie-Stärke an jedem Rasterpunkt)
   const anaKey = (id, a) => id + '|' + a + '|' + (a === 'v2' ? 'b2-2' : a === 'v3' ? 'q5-3' : 'v' + RATE_V);
   async function analyze(id, buffer, opts = {}) {
-    const engine = anaOf(opts.engine || engineFor(metas.find(m => m.id === id), opts.game || 'rhythm'));
+    const e = opts.engine || engineFor(metas.find(m => m.id === id), opts.game || 'rhythm'), an = await analyzeRaw(id, buffer, opts, anaOf(e));
+    return e === 'quasar54' ? refined(an) : an;
+  }
+  async function analyzeRaw(id, buffer, opts, engine) {
     const key = anaKey(id, engine);
     if (analysisCache[key]) return analysisCache[key];
     try { const saved = await tx('ana', 'readonly', st => st.get(key)); if (saved && saved.beats) { analysisCache[key] = saved; return saved; } } catch (e) { /* kein Speicher */ }
@@ -960,6 +968,7 @@ const SongLib = (() => {
 
   function events(an, level, duration, opts = {}) {
     if (!an.beats) return [];
+    if (opts.render === 'quasar54' && an.onsets && typeof Quasar54 !== 'undefined') return Quasar54.events(an, level, duration, opts);
     if (an.engine === 'v2') return eventsV2(an, level, duration, opts);
     if (an.engine === 'v3') return eventsV3(an, level, duration, opts);
     if (!an.kicks) return eventsGrid(an, level, duration, opts);

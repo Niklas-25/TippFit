@@ -85,16 +85,6 @@
     every(10, 18, () => spawn('sc-butterfly', { top: rnd(40, 70) + '%' }, '🦋', 14000));
   }
 
-  // ---------- Galaxie: ab und zu ein Asteroid ----------
-  function galaxy() {
-    every(8, 16, () => {
-      const fromLeft = Math.random() < 0.5, y0 = rnd(5, 60), y1 = y0 + rnd(10, 35);
-      const el = spawn('sc-asteroid', { top: y0 + '%', left: fromLeft ? '-60px' : 'calc(100% + 60px)', '--dx': (fromLeft ? 1 : -1) * (innerWidth + 140) + 'px', '--dy': (y1 - y0) / 100 * innerHeight + 'px', '--s': rnd(0.6, 1.3).toFixed(2), 'animation-duration': rnd(5, 9).toFixed(1) + 's' },
-        '<svg viewBox="0 0 40 36" width="40"><path d="M8 4 L24 0 L36 8 L40 22 L30 34 L12 36 L2 26 L0 12z" fill="#8a7f78"/><circle cx="14" cy="14" r="4" fill="#6d635d"/><circle cx="27" cy="22" r="5" fill="#6d635d"/><circle cx="25" cy="9" r="2.5" fill="#a39890"/></svg>', 9500);
-      if (el && !fromLeft) el.classList.add('rev');
-    });
-  }
-
   // ---------- Polarlicht: mal kräftiger, mal schwächer ----------
   function aurora() {
     add(`<div class="sc sc-aurora a1"></div><div class="sc sc-aurora a2"></div><div class="sc sc-aurora a3"></div>` +
@@ -526,8 +516,8 @@
     every(0.8, 2, () => spawn('sc-splash', { left: rnd(2, 98) + '%' }, '', 700));
   }
   function nature2() { nature(); every(5, 10, () => fallOne(['🍃', '🌼'], { sMin: 14, sMax: 20, min: 10, max: 15 })); }
-  // v20: echte, drehende Spiralgalaxie (js/galaxyfx.js) + ab und zu ein Asteroid
-  function galaxy2() { galaxy(); if (typeof GalaxyFX !== 'undefined') GalaxyFX.mount(box()); else darkSky(); }
+  // v20: echte, drehende Spiralgalaxie (js/galaxyfx.js), v2.8: Planeten und Kometen (js/galaxybodies.js)
+  function galaxy2() { if (typeof GalaxyFX !== 'undefined') GalaxyFX.mount(box()); else darkSky(); }
 
   const SCENES = { storm: storm2, icepalace: icepalace2, vulkan, autumn: autumn2, ocean: ocean2, nature: nature2, galaxy: galaxy2, aurora, deepsea: deepsea2, steampunk,
     chalk: () => { chalk(); chalkDoodles(); }, winter, lab: lab2, sakura, light: lightSky, dark: darkSky, wald, candy, desert, rainbow, paper, ghost, cyber, synthwave, biotech, fireice,

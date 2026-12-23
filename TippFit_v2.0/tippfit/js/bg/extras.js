@@ -29,7 +29,7 @@ const BGExtras = (() => {
     },
     seg(host, label, key, opts, def, onChange) {
       const val = Store.get(key, def), name = 'bx-' + key.replace(/\W/g, '');
-      host.insertAdjacentHTML('beforeend', `<div class="opt-title">${label}</div><div class="seg">${opts.map(([v, l]) => `<label><input type="radio" name="${name}" value="${v}" ${String(v) === String(val) ? 'checked' : ''}> ${l}</label>`).join('')}</div>`);
+      host.insertAdjacentHTML('beforeend', `<div class="opt-title" id="${name}-l">${label}</div><div class="seg" role="radiogroup" aria-labelledby="${name}-l">${opts.map(([v, l]) => `<label><input type="radio" name="${name}" value="${v}" ${String(v) === String(val) ? 'checked' : ''}> ${l}</label>`).join('')}</div>`);
       host.querySelectorAll(`input[name="${name}"]`).forEach(i => i.onchange = () => { Store.set(key, i.value); if (onChange) onChange(i.value); });
     }
   };

@@ -486,7 +486,7 @@ const Orbit = (() => {
     const Ev = an.env && an.env.e || [], loudAt = t => { const i = Math.round(t * 10); let m = 0, k = 0; for (let j = i - 10; j <= i + 10; j++) if (Ev[j] !== undefined) { m += Ev[j]; k++; } return k ? m / k : 0.6; };
     // 1. Felder: echte Anschläge
     const lvl = diff === 'easy' ? 1 : diff === 'hard' ? 7 : 4, minGap = diff === 'easy' ? 0.3 : diff === 'hard' ? 0.11 : 0.15;
-    const raw = SongLib.events(an, lvl, duration, { tempo: rate, render: 'quasar53' }).filter(o => o.t >= 1 && o.t <= end);
+    const raw = SongLib.events(an, lvl, duration, { tempo: rate, render: R === 'quasar54' ? R : 'quasar53' }).filter(o => o.t >= 1 && o.t <= end);
     const ev = [];
     for (const o of raw) {
       const last = ev[ev.length - 1];

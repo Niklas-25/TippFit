@@ -477,7 +477,7 @@ const History = {
         if (S.num(st.music, 0, 100)) ok.music = st.music;
         if (S.num(st.sfx, 0, 100)) ok.sfx = st.sfx;
         if (S.num(st.dailyGoal, 10, 120)) ok.dailyGoal = st.dailyGoal;
-        const ENG = ['v1', 'v2', 'pulsar', 'nova41', 'nova42', 'nova43', 'quasar53'], up = e => e === 'quasar51' || e === 'quasar52' ? 'quasar53' : e;
+        const ENG = ['v1', 'v2', 'pulsar', 'nova41', 'nova42', 'nova43', 'quasar53', 'quasar54'], up = e => e === 'quasar51' || e === 'quasar52' ? 'quasar53' : e;
         if (ENG.includes(up(st.beatEngine))) ok.beatEngine = up(st.beatEngine);
         if (ENG.includes(up(st.beatEngineOrbit))) ok.beatEngineOrbit = up(st.beatEngineOrbit);
         if (Number.isFinite(st.syncSong) && Math.abs(st.syncSong) <= 150) ok.syncSong = Math.round(st.syncSong);

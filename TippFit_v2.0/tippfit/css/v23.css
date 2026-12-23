@@ -124,12 +124,36 @@ body.bg-stage { overflow: hidden; }
 body:is([data-screen=balloon], [data-screen=reaction], [data-screen=rhythm], [data-screen=speed], [data-screen=lesson], [data-screen=race], [data-screen=words], [data-screen=orbit]) .bg-stage-btn { display: none; }
 :root[data-motion="off"] .screen.active > * { transition: none; }
 
-/* ===== v23: Labor-Sandbox Werkzeugleiste (senkrecht am linken Rand) ===== */
-.bg-tools.lab-tools { left: 8px; top: 84px; bottom: auto; display: grid; grid-template-columns: repeat(2, 34px); gap: 4px; padding: 6px; }
+/* ===== v23/v2.8: Labor-Sandbox – Werkzeugleiste mit Fächern (senkrecht am linken Rand) ===== */
+.bg-tools.lab-tools { left: 8px; top: 84px; bottom: auto; display: block; width: 86px; box-sizing: border-box; padding: 6px; background: rgba(6,18,18,.82); border: 1px solid rgba(120,220,200,.25); }
+.lab-tabs, .lab-mats, .lab-acts { display: grid; grid-template-columns: repeat(2, 34px); gap: 4px; }
 .lab-tools button { width: 34px; height: 34px; font-size: .72rem; font-weight: 800; border-radius: 8px; border: 2px solid rgba(255,255,255,.22); padding: 0; }
+.lab-tools .lab-tab { background: rgba(255,255,255,.08); font-size: 1rem; }
+.lab-tools .lab-tab.on { background: #1d6f5e; border-color: #7ff0d4; }
 .lab-tools button.lab-mat.on { border-color: #fff; box-shadow: 0 0 0 2px #3ad0a8; }
-.lab-tools .lab-info { grid-column: 1 / -1; color: #dff; font: 600 .68rem/1.2 system-ui, sans-serif; text-align: center; max-width: 72px; }
-@media (max-width: 760px), (max-height: 620px) { .bg-tools.lab-tools { grid-template-columns: repeat(4, 30px); top: auto; bottom: 70px; } .lab-tools button { width: 30px; height: 30px; } }
+.lab-tools .lab-nm, .lab-tools .lab-tip, .lab-tools .lab-idea { display: none; }
+.lab-tools .lab-head { margin: 7px 0 4px; padding-top: 6px; border-top: 1px solid rgba(120,220,200,.3); color: #bff5e6; font: 700 .7rem/1.15 system-ui, sans-serif; text-align: center; }
+.lab-tools .lab-acts { margin-top: 7px; padding-top: 7px; border-top: 1px solid rgba(120,220,200,.3); }
+.lab-tools .lab-info { margin: 6px 0 0; color: #dff; font: 600 .7rem/1.25 system-ui, sans-serif; text-align: center; overflow-wrap: anywhere; hyphens: auto; }
+/* „Labor frei“: Platz für Namen und Erklärung */
+@media (min-width: 761px) and (min-height: 700px) {
+  body.bg-stage .bg-tools.lab-tools { width: 272px; padding: 10px; }
+  body.bg-stage .lab-tabs, body.bg-stage .lab-mats, body.bg-stage .lab-acts { grid-template-columns: repeat(2, 1fr); gap: 5px; }
+  body.bg-stage .lab-tools button { width: 100%; height: 36px; display: flex; align-items: center; gap: 6px; padding: 0 7px; font-size: .74rem; text-align: left; }
+  body.bg-stage .lab-tools .lab-ic { flex: none; min-width: 22px; text-align: center; }
+  body.bg-stage .lab-tools .lab-nm { display: block; font-size: .76rem; font-weight: 700; line-height: 1.05; overflow-wrap: anywhere; hyphens: auto; }
+  body.bg-stage .lab-tools .lab-tip { display: block; margin-top: 3px; font-weight: 500; }
+  body.bg-stage .lab-tools .lab-head { font-size: .82rem; text-align: left; }
+  body.bg-stage .lab-tools .lab-info { font-size: .8rem; line-height: 1.35; text-align: left; min-height: 5.4em; }
+}
+@media (max-width: 760px), (max-height: 620px) {
+  .bg-tools.lab-tools { width: auto; top: auto; bottom: 70px; right: 8px; max-width: 420px; }
+  .lab-tabs, .lab-mats, .lab-acts { grid-template-columns: repeat(auto-fill, 34px); }
+  .lab-tools .lab-head { display: none; } .lab-tools .lab-mats { margin-top: 6px; }
+}
+/* Handy: ohne „Labor frei“ gibt es keine freie Fläche zum Malen, dann verdeckt die Leiste nur die Kacheln */
+@media (max-width: 760px) { body:not(.bg-stage) .bg-tools.lab-tools { display: none; } }
+@media (min-width: 761px) and (min-height: 700px) { body.bg-stage .lab-tools .lab-ic[data-same] { display: none; } body.bg-stage .lab-tools .lab-idea { display: flex; } }
 body.bg-stage .bg-stage-btn { top: 78px; bottom: auto; }
 
 /* ===== v23: Startseite – Lektionen links allein, Rest rechts gleichmäßig ===== */

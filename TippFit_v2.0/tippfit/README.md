@@ -1,6 +1,6 @@
 # TippFit – 10-Finger-Training für die Schule
 
-Version 2.7.1 · [Was ist neu?](CHANGELOG.md)
+Version 2.8 · [Was ist neu?](CHANGELOG.md)
 
 Ein Tippspiel im Browser. **Starten: Doppelklick auf `index.html`.** Es braucht kein Internet, keine Installation und keine Adminrechte (Chrome, Edge oder Firefox).
 
@@ -63,7 +63,7 @@ Der Fortschritt liegt nur im Browser dieses Rechners. Darum am Ende der Stunde u
 
 Unter ⚙️ Einstellungen → 🎵 Eigene Lieder eine MP3-, OGG- oder WAV-Datei auswählen und Titel und Künstler eintragen. TippFit erkennt den Takt im Hintergrund, danach steht das Lied bei Takt-Tasten und im Planeten-Tanz bereit.
 
-- **Takt-Erkennung:** Standard ist 🌀 Quasar 5.3. Pulsar und Nova 4.1 bis 4.3 lassen sich je Spiel, je Lied oder für eine Runde wählen.
+- **Takt-Erkennung:** Standard ist 🌀 Quasar 5.3. Ist ein Lied damit zu schwer oder passen die Steine nicht, hilft oft 🌀 Quasar 5.4: weniger Steine, gleichmäßigere Schwierigkeit. Auch Pulsar und Nova 4.1 bis 4.3 lassen sich je Spiel, je Lied oder für eine Runde wählen.
 - **Töne und Steine passen nicht zusammen?** Der 🎧 Ton-Abgleich in den Einstellungen gleicht Lautsprecher und Bluetooth aus, der Feinabgleich einzelne Lieder.
 - **Urheberrecht:** Die Dateien bleiben im Browser und werden nirgendwohin geschickt. Bitte nur Musik verwenden, die man nutzen darf. NCS-Lieder sind nicht eingebaut, weil Spiele und Apps dafür eine eigene Lizenz brauchen.
 
@@ -98,9 +98,9 @@ Kein Build, keine Pakete: Dateien ändern und `index.html` neu laden.
 | Speichern, Sichern, Einspielen | `js/storage.js`, `js/account.js` |
 | Erfolge, Münzen und Preise | `js/achievements.js`, `js/shop.js`, `js/garage.js` |
 | Eingebaute Lieder | `js/songs.js` |
-| Eigene Lieder und Takt-Erkennung | `js/songlib.js`, `js/quasar.js`, `js/beat2.js` |
+| Eigene Lieder und Takt-Erkennung | `js/songlib.js`, `js/quasar.js`, `js/quasar54.js`, `js/beat2.js` |
 | Bildschirmwechsel, Tastatur, Fenster und Fokus | `js/app.js` |
-| Bewegte Hintergründe | `js/bg/` |
+| Bewegte Hintergründe | `js/bg/`, `js/scenes.js`, `js/galaxyfx.js`, `js/galaxybodies.js` |
 | Aussehen | `css/` (Grundlage: `style.css`) |
 
 **Tests** der Rechenlogik (nur [Node.js](https://nodejs.org) nötig), im Ordner `tippfit`:

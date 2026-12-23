@@ -444,7 +444,7 @@ const QuasarGrid = (() => {
     const nb = cg.map((t, i) => { while (j + 1 < B.length && Math.abs(B[j + 1].t - t) <= Math.abs(B[j].t - t)) j++; const src = B[j]; return Object.assign({}, src, { t, i, sub: undefined, bpm: Math.round(60 / ((cg[i + 1] || t + (t - cg[i - 1])) - t)) }); });
     return { beats: nb, how: 'konstant', fitNova, fitC };
   }
-  return { fit, constantGrid, choose, barPhase };
+  return { fit, fitStrict, constantGrid, choose, barPhase };
 })();
 
 // ---------- Auf der Seite ----------

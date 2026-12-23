@@ -8,6 +8,7 @@
 // trotzdem stabil, genau wie bei echten Galaxien.
 // Dazu: leuchtender Kern, rosa Sternentstehungs-Nebel, Staubbänder,
 // funkelnde Vordergrundsterne und ab und zu eine Sternschnuppe.
+// Planeten und Kometen (v2.8): js/galaxybodies.js
 // Im Spiel steht das Bild still, bei „Animationen aus“ ebenfalls.
 // =====================================================================
 
@@ -91,6 +92,7 @@ const GalaxyFX = (() => {
       star: {}, pink: sprite('rgba(255,90,190,.55)', 64, 1), violet: sprite('rgba(150,100,255,.5)', 64, 1), blue: sprite('rgba(90,150,255,.45)', 64, 1),
       dust: sprite('rgba(6,2,18,.9)', 32, 1.6)
     };
+    if (typeof GalaxyBodies !== 'undefined') GalaxyBodies.layout(geo, typeof BG !== 'undefined' ? BG.q() : 1);
   }
   // Sternposition zur Zeit t (Sekunden)
   function pos(p, t) {
@@ -110,7 +112,7 @@ const GalaxyFX = (() => {
   }
 
   // ---- Zeichnen ------------------------------------------------------------
-  function draw(t) {
+  function draw(t, moving = false) {
     const { w, h, cx, cy, R } = geo;
     ctx.globalCompositeOperation = 'source-over';
     ctx.clearRect(0, 0, w, h);
@@ -172,6 +174,7 @@ const GalaxyFX = (() => {
       }
     }
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    if (typeof GalaxyBodies !== 'undefined') { GalaxyBodies.draw(ctx, geo, t, moving); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
   }
 
   function frame(now) {
@@ -188,7 +191,7 @@ const GalaxyFX = (() => {
       const x = Math.random() * geo.w * 0.8, y = Math.random() * geo.h * 0.4;
       shoot = { t, d: 0.9 + Math.random() * 0.5, x, y, vx: 260 + Math.random() * 260, vy: 120 + Math.random() * 160 };
     }
-    draw(t);
+    draw(t, true);
   }
   function onResize() { if (!cv) return; layout(); build(); drawnStill = false; }
   function stop() { cancelAnimationFrame(loop); loop = 0; removeEventListener('resize', onResize); cv = null; }
@@ -201,6 +204,7 @@ const GalaxyFX = (() => {
     cv.setAttribute('aria-hidden', 'true');
     box.prepend(cv);
     ctx = cv.getContext('2d');
+    if (typeof GalaxyBodies !== 'undefined') GalaxyBodies.reset();
     layout(); build();
     t0 = performance.now() - 40000; // schon „eingeschwungen“ starten
     last = 0; drawnStill = false;
@@ -212,6 +216,7 @@ const GalaxyFX = (() => {
     BGExtras.ui.slider(host, 'Größe der Galaxie', 'bgx_galSize', 30, 180, 5, 100, v => v + ' %', refresh);
     BGExtras.ui.slider(host, 'Neigung (0° = von oben, 85° = von der Seite)', 'bgx_galIncl', 0, 85, 1, 53, v => v + '°', refresh);
     BGExtras.ui.slider(host, 'Drehung der Scheibe', 'bgx_galRot', -90, 90, 1, -22, v => v + '°', refresh);
+    BGExtras.ui.seg(host, 'Planeten zeigen?', 'bgx_galBodies', [['on', 'Ja'], ['off', 'Nein']], 'on', refresh);
     host.insertAdjacentHTML('beforeend', '<p class="hint">Änderungen siehst du sofort im Hintergrund.</p>');
   });
   return { mount, stop, refresh };
