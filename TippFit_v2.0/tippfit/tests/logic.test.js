@@ -199,6 +199,6 @@ test('Listen sind stimmig: Designs und Spiel-Bildschirme', () => {
   assert.equal(new Set(themes.map(t => t[0])).size, themes.length, 'doppeltes Design');
   for (const d of ['dark', 'neon', 'winter', 'steampunk']) assert.ok(dark.includes(d), d);
   assert.ok(!dark.includes('light'));
-  same([...screens].sort(), ['balloon', 'lesson', 'orbit', 'race', 'reaction', 'rhythm', 'speed', 'words']);
+  same([...screens].sort(), ['balloon', 'flight', 'lesson', 'orbit', 'race', 'reaction', 'rhythm', 'speed', 'story', 'words']);
   for (const id of ['sakura', 'galaxy', 'paper']) assert.ok(themes.some(t => t[0] === id), id);
 });

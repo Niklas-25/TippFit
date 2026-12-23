@@ -18,7 +18,7 @@
 // =====================================================================
 
 const BG = (() => {
-  const GAMES = ['balloon', 'reaction', 'rhythm', 'speed', 'lesson', 'race', 'words', 'orbit'];
+  const GAMES = ['balloon', 'reaction', 'rhythm', 'speed', 'lesson', 'race', 'words', 'orbit', 'flight', 'story'];
   const reg = {};
   let cur = null, raf = 0, cfgCache = null;
   const TAU = Math.PI * 2;

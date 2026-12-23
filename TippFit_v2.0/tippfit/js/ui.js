@@ -30,14 +30,14 @@ const Nav = (() => {
   // Welcher Reiter gehört zu welchem Bildschirm?
   // v2.2: Spiele, Lektionen und Spielmenü haben ein eigenes Feld mit dem Namen des Spiels
   const TAB = { home: 'home', 'lesson-select': 'game', setup: 'game', lesson: 'game', weak: 'game', results: 'game',
-    balloon: 'game', reaction: 'game', rhythm: 'game', race: 'game', speed: 'game', words: 'game', orbit: 'game',
-    progress: 'progress', achievements: 'achievements', shop: 'shop', garage: 'shop', settings: 'settings', profile: 'profile' };
+    balloon: 'game', reaction: 'game', rhythm: 'game', race: 'game', speed: 'game', words: 'game', orbit: 'game', flight: 'game', story: 'game',
+    progress: 'progress', achievements: 'achievements', shop: 'shop', garage: 'shop', hangar: 'shop', settings: 'settings', profile: 'profile' };
   let lastGame = null;
   function gameTab(screen) {
     const b = document.getElementById('nav-game'); if (!b) return;
     let id = null, icon = '🎮', title = '';
     if (screen === 'setup' && typeof Games !== 'undefined') id = Games.currentId();
-    else if (['balloon', 'reaction', 'rhythm', 'race', 'speed', 'words', 'orbit'].includes(screen)) id = screen;
+    else if (['balloon', 'reaction', 'rhythm', 'race', 'speed', 'words', 'orbit', 'flight', 'story'].includes(screen)) id = screen;
     else if (screen === 'results') id = lastGame;
     if (id && typeof Games !== 'undefined' && Games.get(id)) { const g = Games.get(id); icon = g.icon; title = g.title; lastGame = id; }
     else if (screen === 'lesson-select' || screen === 'lesson' || (screen === 'results' && lastGame === 'lessons')) { icon = '📘'; title = 'Lektionen'; lastGame = 'lessons'; }
@@ -60,9 +60,9 @@ const Nav = (() => {
     ['home', '🏠', 'Start', 'Lektionen und alle Spiele. Hier fängst du an – der Lernweg zeigt, welche Lektion als Nächstes dran ist.'],
     ['progress', '📈', 'Fortschritt', 'Deine Lernkurve (jede Runde oder Tagesschnitt), Bestwerte und die letzten Runden. Hier sicherst du auch deinen Fortschritt.'],
     ['achievements', '🏅', 'Erfolge', 'Abzeichen für Ausdauer, Tempo und Genauigkeit. Viele schalten neue Designs und Sounds frei.'],
-    ['shop', '🛍️', 'Shop', 'Mit 🪙 Münzen kaufst du Profilbilder, Designs, Soundeffekte und Spiel-Hintergründe – mit Vorschau vor dem Kauf.'],
+    ['shop', '🛍️', 'Shop', 'Mit 🪙 Münzen kaufst du Profilbilder, Designs, Soundeffekte, Spiel-Hintergründe und Teile für Auto und Papierflieger – mit Vorschau vor dem Kauf.'],
     ['settings', '⚙️', 'Einstellungen', 'Ton, Design, Layout der Startseite, Tastatur-Farben, eigene Lieder und Texte.'],
-    ['profile', '👤', 'Profil', 'Name, Klasse, Profilbild, Statistik, Kalender und die Garage für dein Rennauto.']
+    ['profile', '👤', 'Profil', 'Name, Klasse, Profilbild, Statistik, Kalender, die Garage für dein Rennauto und die Werkstatt für deinen Papierflieger.']
   ];
   function help() {
     App.modal(`<h2>❓ Was finde ich wo?</h2>

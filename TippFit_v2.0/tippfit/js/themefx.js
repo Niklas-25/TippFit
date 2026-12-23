@@ -296,7 +296,7 @@ const ThemeFX = (() => {
   };
   function currentSkin() {
     const game = document.body.dataset.screen;
-    if (!['balloon', 'reaction', 'rhythm', 'race', 'orbit'].includes(game) || typeof Cosmetics === 'undefined') return null;
+    if (!['balloon', 'reaction', 'rhythm', 'race', 'orbit', 'flight', 'story'].includes(game) || typeof Cosmetics === 'undefined') return null;
     return Cosmetics.get(game, (Store.get('setup_' + game, {}) || {}).skin);
   }
   let lastLose = 0;

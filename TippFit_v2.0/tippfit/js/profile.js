@@ -84,6 +84,8 @@ const Profile = (() => {
       const i = LEVELS.findIndex(l => l.id === ex.lessonId);
       if (i >= 0) return `<span class="pill lvl">📘 Lektion ${i + 1}</span>`;
     }
+    if (r.mode === 'flight' && ex.zones) return `<span class="pill lvl">🗺️ ${escapeHTML(String(ex.zones))} Landschaft${ex.zones === 1 ? '' : 'en'}</span>`;
+    if (r.mode === 'story' && r.detail) return `<span class="pill lvl">${escapeHTML(r.detail)}</span>`;
     if (r.mode === 'speed' || r.mode === 'words') return `<span class="pill lvl">⏱️ ${Results.formatDuration(r.seconds || 0)}</span>`;
     return '';
   }
@@ -167,6 +169,7 @@ const Profile = (() => {
     renderAvatars();
     renderGoal();
     if (typeof Garage !== 'undefined') Garage.render();
+    if (typeof Hangar !== 'undefined') Hangar.render();
     shown = PAGE;
     renderRounds();
     if (typeof Stats !== 'undefined') Stats.renderProfile();

@@ -75,7 +75,7 @@ const App = (() => {
     modalOpen = true;
     if (onShown) onShown(box);
     const first = box.querySelector('.actions [data-esc]') || box.querySelector('.actions .btn:last-child');
-    if (first) first.focus({ preventScroll: true });
+    if (first && !box.contains(document.activeElement)) first.focus({ preventScroll: true });   // außer das Fenster hat schon selbst ein Feld angewählt
     box.scrollTop = 0;
   }
   // v20: onClose – z. B. Animationen einer Vorschau anhalten, wenn das Fenster zugeht

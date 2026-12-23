@@ -1,5 +1,22 @@
 # TippFit – Änderungen
 
+## Neu in Version 3.0
+
+- **✈️ Neues Spiel: Papierflieger.** Der Text läuft ohne Pause weiter, und jeder richtige Buchstabe hält den Flieger in der Luft.
+  - Je schneller man tippt, desto schneller fliegt er. Gleichmäßiges Tippen gibt Auftrieb, Fehler kosten Höhe, goldene Wörter schenken einen Aufwind.
+  - Die Weltreise führt jedes Mal in anderer Reihenfolge durch 17 Landschaften, vom Schulhof bis ins Weltall. Drei Wetterlagen bestimmen, wie schwer es wird.
+  - Nach der Landung zeigt eine Flugkurve, wo es gut lief.
+- **🛠️ Flieger-Werkstatt:** zehn Modelle, dazu Papier, Farben, Sticker, Spuren und ein eigener Name. Den Flügel kann man auch selbst bemalen, mit Maus oder Tastatur.
+- **📖 Neues Spiel: Tipp-Abenteuer.** Man tippt eine Geschichte ab und tippt an jeder Kreuzung, wie es weitergeht.
+  - 12 Geschichten (Grusel, Fantasy, Weltraum, Krimi, Zeitreise, Piraten, Computer, Sport, Tagebuch, Märchen in Reimen, Bergabenteuer, Traum) mit 262 Szenen und 155 Enden.
+  - Tippen im Text oder in eigener Zeile, wie beim Tempo-Test. Die Hauptfigur trägt den eigenen Namen.
+  - Ein Lesezeichen merkt sich die letzte Kreuzung, das Enden-Album sammelt alle gefundenen Enden.
+  - Die eigene Geschichte lässt sich lesen, als PDF speichern und mit einem eigenen Schluss versehen.
+- **🤫 Geheimnisse:** In beiden Spielen ist einiges versteckt. Andeutungen stehen bei den Erfolgen.
+- **🏅 Erfolge und 🪙 Shop:** 71 neue Erfolge, neue Flugrouten, Bücher und ein eigener Bereich für die Flieger-Werkstatt.
+- **📄 Impressum:** ganz unten auf jeder Seite verlinkt. Es enthält bisher nur den Namen, der Rest sind Platzhalter.
+- **♿ Bedienung:** Die Menüleiste läuft auf schmalen Bildschirmen nicht mehr über den Rand, wenn ein Spiel offen ist.
+
 ## Neu in Version 2.9
 
 - **🎻 Takt-Tasten: Lieder klingen wie echt gespielt.** Die zwölf eingebauten Lieder mit Original-Vorlage spielt jetzt ein kleines Orchester aus echten, einzeln aufgenommenen Instrumenten: mehrstimmig, mit tiefen Bässen und Hall wie in einem Saal.

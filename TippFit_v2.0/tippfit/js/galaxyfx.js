@@ -14,7 +14,7 @@
 
 const GalaxyFX = (() => {
   const TAU = Math.PI * 2;
-  const GAME = ['balloon', 'reaction', 'rhythm', 'speed', 'lesson', 'race', 'words', 'orbit'];
+  const GAME = ['balloon', 'reaction', 'rhythm', 'speed', 'lesson', 'race', 'words', 'orbit', 'flight', 'story'];
   const inGame = () => GAME.includes(document.body.dataset.screen) && !(typeof BG !== 'undefined' && BG.runInGame());
   const still = () => (typeof Settings !== 'undefined' && Settings.motionOff && Settings.motionOff());
   let cv = null, ctx = null, loop = 0, stars = [], dust = [], neb = [], bg = [], shoot = null, sprites = {}, geo = null, t0 = 0, last = 0, drawnStill = false;

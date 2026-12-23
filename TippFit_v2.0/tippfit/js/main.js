@@ -26,7 +26,8 @@
     document.querySelectorAll('[data-rec]').forEach(el => {
       const m = el.dataset.rec, info = MODES[m];
       const b = History.best(m, info.main);
-      el.textContent = b === null ? '' : `🏆 Rekord: ${b}${info.metrics[info.main].unit || ''}`;
+      if (m === 'story') { const c = Story.counts(); el.textContent = c.ends ? `📖 ${c.ends} von ${c.all} Enden` : ''; return; }
+      el.textContent = b === null ? '' : `🏆 Rekord: ${m === 'flight' ? b.toLocaleString('de-DE') : b}${info.metrics[info.main].unit || ''}`;
     });
     $('tip-text').innerHTML = randomItem(TIPS);
     renderPath();
@@ -455,6 +456,7 @@
     Lessons.init();
     Weak.init();
     Garage.init();
+    Hangar.init();
     Nav.init();
     Layout.init();
     NavBar.init(); KbdHint.init(); FitText.init(); ProfileUX.init(); Tilt.init(); GameNav.init();

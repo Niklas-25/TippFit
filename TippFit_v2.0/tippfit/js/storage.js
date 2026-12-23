@@ -123,10 +123,15 @@ const MODES = {
   orbit:    { label: 'Planeten-Tanz',  icon: '🪐', main: 'score', screen: 'orbit', the: 'den Planeten-Tanz',
               metrics: { score: { label: 'Punkte', better: 'high' }, acc: { label: 'Treffer', unit: ' %', better: 'high' }, level: { label: 'Level', better: 'high' } } },
   words:    { label: 'Wort-Sprint',    icon: '🔤', main: 'wpm', screen: 'words', the: 'den Wort-Sprint',
-              metrics: { wpm: { label: 'Wörter/Min', better: 'high' }, apm: { label: 'Anschläge/Min', better: 'high' }, acc: { label: 'Genauigkeit', unit: ' %', better: 'high' } } }
+              metrics: { wpm: { label: 'Wörter/Min', better: 'high' }, apm: { label: 'Anschläge/Min', better: 'high' }, acc: { label: 'Genauigkeit', unit: ' %', better: 'high' } } },
+  // v3.0
+  flight:   { label: 'Papierflieger',  icon: '✈️', main: 'dist', screen: 'flight', the: 'den Papierflieger',
+              metrics: { dist: { label: 'Strecke', unit: ' m', better: 'high' }, apm: { label: 'Anschläge/Min', better: 'high' }, acc: { label: 'Genauigkeit', unit: ' %', better: 'high' } } },
+  story:    { label: 'Tipp-Abenteuer', icon: '📖', main: 'apm', screen: 'story', the: 'das Tipp-Abenteuer',
+              metrics: { apm: { label: 'Anschläge/Min', better: 'high' }, acc: { label: 'Genauigkeit', unit: ' %', better: 'high' } } }
 };
 // Grenzen je Messwert: was ein Mensch überhaupt schaffen kann (Weltrekord ≈ 1000 Anschläge/Min)
-const METRIC_LIMITS = { acc: 100, hitRate: 100, apm: 1500, wpm: 300, reaction: 60000, score: 1e8, level: 100000 };
+const METRIC_LIMITS = { acc: 100, hitRate: 100, apm: 1500, wpm: 300, reaction: 60000, score: 1e8, level: 100000, dist: 1e6 };
 const GAME_SCREENS = Object.values(MODES).filter(m => m.screen).map(m => m.screen);
 
 // ---------- Prüfen von Daten aus einer Sicherungsdatei ----------
@@ -166,7 +171,7 @@ const Sanitize = (() => {
       metrics[k] = m[k];
     }
     const extra = plain(obj(s.extra) || {});
-    for (const k of ['keys', 'hits', 'level', 'wins', 'perfect', 'words', 'remaining']) {
+    for (const k of ['keys', 'hits', 'level', 'wins', 'perfect', 'words', 'remaining', 'gold', 'zones', 'streak']) {
       if (extra[k] !== undefined && !num(extra[k], 0, 1e7)) return null;
     }
     // Nicht mehr Anschläge, als in dieser Zeit möglich sind (über 1000 Anschläge pro Minute schafft niemand)
@@ -231,6 +236,41 @@ const Checksum = (() => {
 // Werten, die für Rekorde, Erfolge, Münzen, Kalender und Freischaltungen gebraucht werden.
 // Bis Version 17 wurden alte Runden gelöscht – dadurch sanken Münzen und große Erfolge waren unerreichbar.
 const HISTORY_DETAIL = 1500;
+
+// v3.0: Tipp-Abenteuer, Geheimnisse und Wörter am Himmel aus einer Sicherungsdatei (geprüft, beim Zusammenführen vereinigt)
+function importV30(data, mode) {
+  const S = Sanitize, id = /^[\w-]{1,30}$/, keep = mode !== 'replace';
+  const sp = S.obj(data.storyProgress);
+  if (sp) {
+    const here = keep ? Store.get('story_progress', {}) : {};
+    for (const st of Object.keys(sp).slice(0, 200)) {
+      const x = S.obj(sp[st]); if (!id.test(st) || !x || st in Object.prototype) continue;
+      const h = S.obj(here[st]) || { ends: {}, seen: [] };
+      h.ends = Object.assign(S.dates(x.ends, k => id.test(k)), S.obj(h.ends) || {});
+      h.seen = [...new Set((Array.isArray(h.seen) ? h.seen : []).concat((Array.isArray(x.seen) ? x.seen : []).filter(k => typeof k === 'string' && id.test(k))))].slice(0, 200);
+      here[st] = h;
+    }
+    Store.set('story_progress', here);
+  }
+  const sv = S.obj(data.storySaves);
+  if (sv) {
+    const here = keep ? Store.get('story_saves', {}) : {};
+    for (const st of Object.keys(sv).slice(0, 200)) {
+      const x = S.obj(sv[st]); if (!id.test(st) || !x || here[st] || st in Object.prototype || typeof x.node !== 'string' || !id.test(x.node) || !Array.isArray(x.log) || !Array.isArray(x.flags)) continue;
+      const nm = v => S.str(v, 14).replace(/[^A-Za-zÄÖÜäöüß-]/g, '') || 'Alex';
+      here[st] = { node: x.node, name: nm(x.name), freund: nm(x.freund), flags: x.flags.filter(f => typeof f === 'string' && id.test(f)).slice(0, 30),
+        log: x.log.filter(S.obj).slice(0, 60).map(l => ({ key: S.str(l.key, 30), text: S.str(l.text, 2000), choice: S.str(l.choice, 60) })) };
+    }
+    Store.set('story_saves', here);
+  }
+  if (Array.isArray(data.storyOwn)) {
+    const own = keep ? Store.get('story_own', []) : [];
+    data.storyOwn.slice(0, 30).forEach(o => { if (S.obj(o) && typeof o.id === 'string' && id.test(o.id) && !own.some(x => x.id === o.id) && S.str(o.text, 1500)) own.push({ id: o.id, story: S.str(o.story, 30), end: S.str(o.end, 80), text: S.str(o.text, 1500), date: S.validDate(o.date) ? o.date : new Date().toISOString() }); });
+    Store.set('story_own', own.slice(-30));
+  }
+  if (S.obj(data.secrets)) Store.set('secrets', Object.assign(S.dates(data.secrets, k => id.test(k)), keep ? Store.get('secrets', {}) : {}));
+  if (Array.isArray(data.flightWish)) Store.set('flight_wish', [...new Set((keep ? Store.get('flight_wish', []) : []).concat(data.flightWish.filter(x => typeof x === 'string' && x.length <= 8 && !/[<>&"']/.test(x))))].slice(0, 200));
+}
 
 const History = {
   _cache: null,
@@ -334,11 +374,11 @@ const History = {
       songMetas: typeof SongLib !== 'undefined' ? SongLib.exportMetas() : [],
       orbitSongs: Store.get('orbit_songprog', {}),
       songBest: Store.get('song_best', {}),
-      purchases: Store.get('purchases', {}), seenAch: Store.get('seenAch', ''), garage: Store.get('garage', null), keystats: Store.get('keystats', null), letterCount: (typeof KeyStats !== 'undefined' ? (KeyStats.save(), Store.get('letterCount', null)) : null),
+      purchases: Store.get('purchases', {}), seenAch: Store.get('seenAch', ''), garage: Store.get('garage', null), hangar: Store.get('hangar', null), keystats: Store.get('keystats', null), letterCount: (typeof KeyStats !== 'undefined' ? (KeyStats.save(), Store.get('letterCount', null)) : null),
       // Einstellungen (ohne Ton-Verzögerung – die hängt vom Gerät ab)
       settings: (() => { const st = Settings.get(); return { theme: st.theme, sfxPack: st.sfxPack, music: st.music, sfx: st.sfx, dailyGoal: st.dailyGoal, beatEngine: st.beatEngine, beatEngineOrbit: st.beatEngineOrbit, syncSong: st.syncSong }; })(),
       // v22: Sterne im Planeten-Tanz und eigene Strecken
-      orbitProgress: Store.get('orbit_progress', {}), orbitTracks: typeof Orbit !== 'undefined' ? Orbit.tracks() : Store.get('orbit_tracks', []),
+      orbitProgress: Store.get('orbit_progress', {}), storyProgress: Store.get('story_progress', {}), storySaves: Store.get('story_saves', {}), storyOwn: Store.get('story_own', []), secrets: Store.get('secrets', {}), flightWish: Store.get('flight_wish', []), orbitTracks: typeof Orbit !== 'undefined' ? Orbit.tracks() : Store.get('orbit_tracks', []),
       // v23: eigenes Buch aus der Bibliothek
       libraryJournal: Store.get('library_journal', null),
       gameSettings: Object.fromEntries(Object.keys(MODES).map(m => [m, Store.get('setup_' + m, null)]).filter(x => x[1]))
@@ -389,6 +429,7 @@ const History = {
     const shopIds = new Set(typeof Shop !== 'undefined' ? Shop.ITEMS.map(i => i.id) : []);
     if (data.purchases) Store.set('purchases', minDate(Store.get('purchases', {}), S.dates(data.purchases, k => shopIds.has(k))));
     // v22: Planeten-Tanz (Sterne je Level: höchster Wert zählt)
+    importV30(data, mode);
     const op = S.obj(data.orbitProgress);
     if (op) {
       const here = mode === 'replace' ? {} : Store.get('orbit_progress', {});
@@ -493,6 +534,14 @@ const History = {
         if (Number.isInteger(g.num) && g.num >= 0 && g.num <= 99) ga.num = g.num;
         Store.set('garage', ga);
       }
+      const h = S.obj(data.hangar);
+      if (h) {
+        const ha = {};
+        for (const k of ['model', 'paper', 'color', 'sticker', 'trail']) if (typeof h[k] === 'string' && /^[\w-]{1,30}$/.test(h[k])) ha[k] = h[k];
+        if (typeof h.name === 'string') ha.name = h.name.replace(/[^A-Za-zÄÖÜäöüß0-9 .-]/g, '').slice(0, 14);
+        if (typeof h.art === 'string' && /^[0-9ab]{160}$/.test(h.art)) ha.art = h.art;
+        Store.set('hangar', ha);
+      }
       const ks = S.obj(data.keystats);
       if (ks) Store.set('keystats', S.plain(ks));
     }
@@ -521,8 +570,8 @@ const History = {
 
   // all = true: auch Profil, Käufe und Einstellungen (beim „Ersetzen“ eines Kontos)
   clear(all) {
-    ['history', 'historyArchive', 'lessons', 'lessonProgress', 'achievements', 'typedLogs', 'keystats', 'letterCount', 'finaleShown', 'raceSeen', 'orbit_progress', 'orbit_songprog', 'song_best'].forEach(k => Store.remove(k));
-    if (all) ['purchases', 'name', 'klasse', 'avatar', 'seenAch', 'garage', 'orbit_custom', 'orbit_tracks', 'library_journal', 'customTexts', 'weak_int', 'lessonOptions', 'bgx_dayLoc']
+    ['history', 'historyArchive', 'lessons', 'lessonProgress', 'achievements', 'typedLogs', 'keystats', 'letterCount', 'finaleShown', 'raceSeen', 'orbit_progress', 'orbit_songprog', 'song_best', 'story_progress', 'story_saves', 'secrets', 'flight_wish'].forEach(k => Store.remove(k));
+    if (all) ['purchases', 'name', 'klasse', 'avatar', 'seenAch', 'garage', 'hangar', 'story_own', 'orbit_custom', 'orbit_tracks', 'library_journal', 'customTexts', 'weak_int', 'lessonOptions', 'bgx_dayLoc']
       .concat(Object.keys(MODES).map(m => 'setup_' + m)).forEach(k => Store.remove(k));
     this._cache = null;
   }

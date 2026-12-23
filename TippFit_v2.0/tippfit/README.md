@@ -1,6 +1,6 @@
 # TippFit – 10-Finger-Training für die Schule
 
-Version 2.9 · [Was ist neu?](CHANGELOG.md)
+Version 3.0 · [Was ist neu?](CHANGELOG.md)
 
 Ein Tippspiel im Browser. **Starten: Doppelklick auf `index.html`.** Es braucht kein Internet, keine Installation und keine Adminrechte (Chrome, Edge oder Firefox).
 
@@ -16,6 +16,8 @@ Ein Tippspiel im Browser. **Starten: Doppelklick auf `index.html`.** Es braucht 
 | ⚡ **Blitz-Reaktion** | Tasten oder Wörter tippen, die Zeit wird immer kürzer | Level, Reaktionszeit |
 | 🔤 **Wort-Sprint** | So viele Wörter wie möglich, die Leertaste schickt das Wort ab | Wörter pro Minute, Genauigkeit |
 | 🏎️ **Tipp-Rennen** | Einen Satz schneller tippen als das Gegner-Auto (503 Kurztexte) | Level, Anschläge/Min |
+| ✈️ **Papierflieger** | Ohne Pause tippen und um die Welt fliegen: Je schneller man tippt, desto schneller fliegt der Flieger. Fehler kosten Höhe | Strecke, Anschläge/Min, Gleichmäßigkeit |
+| 📖 **Tipp-Abenteuer** | Eine Geschichte abtippen und an jeder Kreuzung selbst entscheiden: 12 Geschichten mit zusammen 155 Enden | Anschläge/Min, Genauigkeit, gefundene Enden |
 | ⏱️ **Tempo-Test** | 75 Thementexte in vier Schwierigkeiten und eigene Texte, 30 Sekunden bis 60 Minuten | Anschläge/Min, Genauigkeit, Fehler |
 
 Beim **Tempo-Test** gibt es drei Arten zu tippen:
@@ -23,6 +25,8 @@ Beim **Tempo-Test** gibt es drei Arten zu tippen:
 - **Im Text:** Fehler werden sofort rot.
 - **In eigener Zeile:** wie beim Abschreiben, die Fehler zeigt erst die Auswertung.
 - **Abschrift vom Blatt:** für Prüfungen, siehe unten.
+
+Das **Tipp-Abenteuer** gibt es ebenfalls „im Text“ oder „in eigener Zeile“. Ein Lesezeichen merkt sich die letzte Kreuzung. Am Ende kann man die eigene Geschichte lesen, als PDF speichern oder einen eigenen Schluss dazuschreiben.
 
 Runden, die vor 30 Sekunden abgebrochen werden, zählen nicht. Wer vorher alle Herzen verliert, wird trotzdem gewertet.
 
@@ -55,8 +59,9 @@ Der Fortschritt liegt nur im Browser dieses Rechners. Darum am Ende der Stunde u
 
 ## Motivation
 
-- **🏅 Erfolge:** 371 Ziele, viele leichte für den Anfang. Mit ihnen schaltet man Designs und Sounds frei.
-- **🪙 Münzen:** Für richtige Anschläge ab 80 % Genauigkeit, Rekorde und Erfolge. Im Shop gibt es Profilbilder, Designs, Sounds, Spiel-Hintergründe, Planeten und Teile für das eigene Rennauto. Es geht nie um echtes Geld.
+- **🏅 Erfolge:** 442 Ziele, viele leichte für den Anfang. Mit ihnen schaltet man Designs und Sounds frei.
+- **🪙 Münzen:** Für richtige Anschläge ab 80 % Genauigkeit, Rekorde und Erfolge. Im Shop gibt es Profilbilder, Designs, Sounds, Spiel-Hintergründe, Planeten und Teile für das eigene Rennauto und den Papierflieger. Es geht nie um echtes Geld.
+- **✈️ Flieger-Werkstatt:** Zehn Modelle (nur mit geflogenen Metern freischaltbar), Papier, Farben, Sticker und Spuren, dazu ein eigener Name und eine selbst gemalte Zeichnung.
 - **📈 Fortschritt:** Lernkurve, Bestwerte, Tagesziel und Übungskalender.
 
 ## Eigene Lieder
@@ -83,6 +88,8 @@ Name, Klasse und Runden bleiben im Browser. TippFit schickt sie nirgendwohin. In
 
 „🗑️ Alles löschen“ in den Einstellungen entfernt alles aus dem Browser.
 
+**Bevor die Seite online geht:** Das Impressum (Link ganz unten auf jeder Seite) enthält bisher nur den Namen. Anschrift, Kontakt und Datenschutz sind Platzhalter in `index.html`, Abschnitt `screen-impressum`.
+
 ## Für alle, die am Code arbeiten
 
 Kein Build, keine Pakete: Dateien ändern und `index.html` neu laden.
@@ -92,6 +99,8 @@ Kein Build, keine Pakete: Dateien ändern und `index.html` neu laden.
 | Lektionen, Texte, Freischaltung | `js/data.js`, `js/texts-long.js` |
 | Wörter und Renntexte | `js/data.js`, `js/words-extra.js`, `js/racetexts.js`, `js/racetexts2.js` |
 | Spiele | `js/games/` |
+| Geschichten im Tipp-Abenteuer | `js/stories.js` (Schreibweise steht oben in der Datei), `js/stories2.js`, `js/stories3.js` |
+| Landschaften, Flieger-Werkstatt | `js/scenery.js`, `js/hangar.js` |
 | Spielmenü vor jeder Runde | `js/setup.js` |
 | Auswertung der Prüfung | `js/exam.js` |
 | Ergebnis-Seite und PDF | `js/results.js`, `js/pdf.js` |
@@ -115,5 +124,5 @@ node --test
 - **jsPDF** (MIT-Lizenz), siehe `lib/jspdf-LICENSE.txt`.
 - Instrumenten-Töne in `js/klang/`: **VSCO 2 Community Edition** von Versilian Studios, Klavier von Simon Dalzell / Ivy Audio (CC0 1.0, frei verwendbar), siehe `js/klang/LIZENZ.txt`.
 - Eingebaute Lieder setzt TippFit beim Spielen aus einzelnen Instrumenten-Tönen zusammen, es sind keine fremden Aufnahmen. Die mehrstimmigen Sätze sind für TippFit eingerichtet. Gemeinfrei: *Alle meine Entchen*, *Bruder Jakob*, *Hänschen klein*, *Funkel, funkel, kleiner Stern* (Volkslieder); *Ode an die Freude*, *Für Elise* (Beethoven); *Eine kleine Nachtmusik*, *Türkischer Marsch* (Mozart); *In der Halle des Bergkönigs* (Grieg); *Kanon* (Pachelbel); die Melodien der Deutschlandhymne (Haydn) und der Bayernhymne (Kunz). *TippFit-Groove*, *Tasten-Rock*, *Tasten-Turbo* und die Musik im Planeten-Tanz sind eigene Kompositionen.
-- Alle Texte und Wortlisten sind selbst geschrieben.
+- Alle Texte, Geschichten und Wortlisten sind selbst geschrieben.
 - TippFit: © Niklas Schweyer.

@@ -27,6 +27,7 @@
   <link rel="stylesheet" href="css/v24.css">
   <link rel="stylesheet" href="css/v25.css">
   <link rel="stylesheet" href="css/v26.css">
+  <link rel="stylesheet" href="css/v30.css">
 </head>
 <body data-screen="home">
   <div id="theme-fx" aria-hidden="true"></div>
@@ -108,6 +109,16 @@
           <div class="art">🏎️<span class="tag">🎮 Spiel</span></div><b>Tipp-Rennen</b>
           <small>Tippe schneller als dein Gegner – Rennen für Rennen.</small>
           <span class="rec" data-rec="race"></span>
+        </button>
+        <button class="menu-card game" data-setup="flight" style="--c:#d8efff">
+          <div class="art">✈️<span class="tag">🎮 Spiel</span></div><b>Papierflieger</b>
+          <small>Tippe ohne Pause und fliege um die Welt – je schneller, desto weiter.</small>
+          <span class="rec" data-rec="flight"></span>
+        </button>
+        <button class="menu-card game" data-setup="story" style="--c:#fbe9c8">
+          <div class="art">📖<span class="tag">🎮 Spiel</span></div><b>Tipp-Abenteuer</b>
+          <small>Tippe eine Geschichte und entscheide selbst, wie sie ausgeht.</small>
+          <span class="rec" data-rec="story"></span>
         </button>
         <button class="menu-card test" data-setup="speed" style="--c:#efe6ff">
           <div class="art">⏱️<span class="tag">📊 Test</span></div><b>Tempo-Test</b>
@@ -350,6 +361,52 @@
       <div id="words-kb"></div>
     </section>
 
+    <!-- ===================== SPIEL: PAPIERFLIEGER ===================== -->
+    <section id="screen-flight" class="screen">
+      <div class="hud">
+        <span>Strecke: <b id="fl-dist">0 m</b></span>
+        <span>Tempo: <b id="fl-speed">0 km/h</b></span>
+        <span>Anschläge/Min: <b id="fl-apm">–</b></span>
+        <span title="Wörter ohne Fehler">Serie: <b id="fl-streak">0</b></span>
+        <button class="btn small secondary" data-pause="flight">⏸ Pause (Esc)</button>
+      </div>
+      <div class="level-bar" id="flight-lvl"><b>Level 1</b><div class="bar"><div></div></div><small></small></div>
+      <div class="canvas-wrap">
+        <canvas id="flight-canvas" class="game-canvas flight-canvas" role="img" aria-label="Dein Papierflieger in der Luft"></canvas>
+        <div class="overlay hidden" data-overlay="flight"></div>
+      </div>
+      <div id="flight-topic" class="race-topic"></div>
+      <div id="flight-text" class="type-text flight-text"></div>
+      <div id="flight-finger" class="finger-hint"></div>
+      <div id="flight-kb"></div>
+    </section>
+
+    <!-- ===================== SPIEL: TIPP-ABENTEUER ===================== -->
+    <section id="screen-story" class="screen">
+      <div class="hud">
+        <span id="st-title">📖 Tipp-Abenteuer</span>
+        <span>Szene: <b id="st-scene">1</b></span>
+        <span>Anschläge/Min: <b id="st-apm">–</b></span>
+        <span>Genauigkeit: <b id="st-acc">–</b></span>
+        <span>Enden: <b id="st-ends">0</b></span>
+        <button class="btn small secondary" data-pause="story">⏸ Pause (Esc)</button>
+      </div>
+      <div class="story-book" id="story-book" data-skin="buch">
+        <div class="canvas-wrap">
+          <canvas id="story-canvas" class="game-canvas story-canvas" aria-hidden="true"></canvas>
+        </div>
+        <div class="overlay hidden" data-overlay="story"></div>
+        <div class="story-page">
+          <p id="story-log" class="story-log" role="status"></p>
+          <div id="story-text" class="type-text story-text" aria-hidden="true"></div>
+          <p id="story-live" class="sr-only" aria-live="polite"></p>
+          <div id="story-choices" class="story-choices hidden" role="group" aria-label="Wie geht es weiter?"></div>
+        </div>
+      </div>
+      <div id="story-finger" class="finger-hint"></div>
+      <div id="story-kb"></div>
+    </section>
+
     <!-- ===================== ERGEBNIS ===================== -->
     <section id="screen-results" class="screen">
       <div class="result-head">
@@ -434,6 +491,35 @@
       <div class="actions"><button class="btn secondary" data-go="profile">Zum Profil</button><button class="btn secondary" data-go="home">🏠 Menü</button></div>
     </section>
 
+    <!-- ===================== FLIEGER-WERKSTATT ===================== -->
+    <section id="screen-hangar" class="screen">
+      <div class="g-head"><h2>✈️ Flieger-Werkstatt</h2><span class="pill gold">🪙 <b id="h-coins">0</b></span></div>
+      <div class="g-wrap">
+        <nav class="g-cats panel" id="h-cats" aria-label="Bereiche der Werkstatt"></nav>
+        <div class="g-stage panel">
+          <canvas id="h-canvas" role="img" aria-label="Dein Papierflieger im Flug"></canvas>
+          <div class="g-under"><button class="btn secondary" id="h-test">➰ Probe-Looping</button><button class="btn primary" id="h-fly">✈️ Losfliegen</button><div class="g-action" id="h-action" role="status"></div></div>
+        </div>
+        <div class="g-grid panel" id="h-grid"></div>
+      </div>
+      <div class="actions"><button class="btn secondary" data-go="profile">Zum Profil</button><button class="btn secondary" data-go="home">🏠 Menü</button></div>
+    </section>
+
+    <!-- ===================== IMPRESSUM ===================== -->
+    <!-- Bevor die Seite online geht: Platzhalter unten ausfüllen (Klasse „todo“ dann entfernen). -->
+    <section id="screen-impressum" class="screen">
+      <h2 class="page-title">Impressum</h2>
+      <div class="panel imp">
+        <h3>Verantwortlich für diese Seite</h3>
+        <p><b>Niklas Schweyer</b></p>
+        <p class="todo">Anschrift: folgt</p>
+        <p class="todo">Kontakt: folgt</p>
+        <h3>Datenschutz</h3>
+        <p class="todo">Hinweise zum Datenschutz: folgen</p>
+      </div>
+      <div class="actions"><button class="btn secondary" data-go="home">🏠 Menü</button></div>
+    </section>
+
     <!-- ===================== SCHWÄCHENTRAINING ===================== -->
     <section id="screen-weak" class="screen">
       <h2>🎯 Schwächentraining</h2>
@@ -498,6 +584,11 @@
         <h3>🏎️ Meine Garage</h3>
         <p class="muted">Im Showroom gestaltest du dein Auto für das Tipp-Rennen: schnellere Autos schaltest du nur mit Tempo frei, Lack, Muster, Anbauteile und Flammen kaufst du mit Münzen.</p>
         <div id="prof-garage"></div>
+      </div>
+      <div class="panel hangar-panel">
+        <h3>✈️ Meine Flieger-Werkstatt</h3>
+        <p class="muted">Hier faltest du deinen Papierflieger: neue Modelle schaltest du mit geflogenen Metern frei, Papier, Sticker und Spuren kaufst du mit Münzen. Du kannst ihn auch selbst bemalen.</p>
+        <div id="prof-hangar"></div>
       </div>
       <div class="panel">
         <h3>📚 Meine letzten Runden</h3>
@@ -735,6 +826,7 @@
         </div>
       </div>
     </section>
+    <footer class="site-foot"><span>© Niklas Schweyer</span> <button type="button" class="foot-link" data-go="impressum">Impressum</button></footer>
   </main>
 
   <!-- Bibliotheken (liegen im Ordner lib/, funktionieren offline) -->
@@ -754,6 +846,11 @@
   <script src="js/orchestra.js"></script>
   <script src="js/keyboard.js"></script>
   <script src="js/chart.js"></script>
+  <script src="js/scenery.js"></script>
+  <script src="js/stories.js"></script>
+  <script src="js/stories2.js"></script>
+  <script src="js/stories3.js"></script>
+  <script src="js/secrets.js"></script>
   <script src="js/achievements.js"></script>
   <script src="js/cosmetics.js"></script>
   <script src="js/skinart.js"></script>
@@ -771,6 +868,7 @@
   <script src="js/games/orbit-planets.js"></script>
   <script src="js/shop.js"></script>
   <script src="js/garage.js"></script>
+  <script src="js/hangar.js"></script>
   <script src="js/keystats.js"></script>
   <script src="js/weak.js"></script>
   <script src="js/account.js"></script>
@@ -787,6 +885,8 @@
   <script src="js/racetexts2.js"></script>
   <script src="js/games/race.js"></script>
   <script src="js/games/words.js"></script>
+  <script src="js/games/flight.js"></script>
+  <script src="js/games/story.js"></script>
   <script src="js/games/orbit-music.js"></script>
   <script src="js/games/orbit.js"></script>
   <script src="js/games/orbit-builder.js"></script>

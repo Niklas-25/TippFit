@@ -7,7 +7,7 @@
 // =====================================================================
 
 (() => {
-  const GAMES = ['balloon', 'reaction', 'rhythm', 'speed', 'lesson', 'race', 'words', 'orbit', 'results'];
+  const GAMES = ['balloon', 'reaction', 'rhythm', 'speed', 'lesson', 'race', 'words', 'orbit', 'flight', 'story', 'results'];
   const pending = [];
   let pill = null, toast = null;
   const inGame = () => GAMES.includes(document.body.dataset.screen);

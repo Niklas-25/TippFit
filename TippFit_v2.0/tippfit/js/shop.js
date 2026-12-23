@@ -104,6 +104,18 @@ const Shop = (() => {
     { id: 'sk-orbit-pixel', type: 'skin', game: 'orbit', ref: 'pixel', label: '👾 Pixel-Weltraum', price: 55 },
     { id: 'sk-orbit-wabe', type: 'skin', game: 'orbit', ref: 'wabe', label: '🐝 Bienenwabe', price: 35 },
     { id: 'sk-orbit-loch', type: 'skin', game: 'orbit', ref: 'loch', label: '🕳️ Schwarzes Loch', price: 90 },
+    { id: 'sk-flight-insel', type: 'skin', game: 'flight', ref: 'insel', label: '🏝️ Palmeninsel', price: 35 },
+    { id: 'sk-flight-winter', type: 'skin', game: 'flight', ref: 'winter', label: '❄️ Winterland', price: 35 },
+    { id: 'sk-flight-wueste', type: 'skin', game: 'flight', ref: 'wueste', label: '🏜️ Wüste', price: 40 },
+    { id: 'sk-flight-stadt', type: 'skin', game: 'flight', ref: 'stadt', label: '🏙️ Großstadt', price: 40 },
+    { id: 'sk-flight-sakura', type: 'skin', game: 'flight', ref: 'sakura', label: '🌸 Kirschblüten', price: 45 },
+    { id: 'sk-flight-vulkan', type: 'skin', game: 'flight', ref: 'vulkan', label: '🌋 Vulkan', price: 55 },
+    { id: 'sk-flight-candy', type: 'skin', game: 'flight', ref: 'candy', label: '🍭 Süßigkeitenland', price: 60 },
+    { id: 'sk-flight-neon', type: 'skin', game: 'flight', ref: 'neon', label: '🌃 Neon-Stadt', price: 90 },
+    { id: 'sk-story-zeitung', type: 'skin', game: 'story', ref: 'zeitung', label: '🗞️ Alte Zeitung', price: 25 },
+    { id: 'sk-story-comic', type: 'skin', game: 'story', ref: 'comic', label: '💥 Comic', price: 35 },
+    { id: 'sk-story-samt', type: 'skin', game: 'story', ref: 'samt', label: '🎭 Theater-Samt', price: 45 },
+    { id: 'sk-story-konsole', type: 'skin', game: 'story', ref: 'konsole', label: '💻 Konsole', price: 60 },
     { id: 'sk-race-synth', type: 'skin', game: 'race', ref: 'synth', label: '🌅 Synthwave-Highway', price: 90 },
     // v2.0: Planeten für „Planeten-Tanz“
     ...(typeof OrbitPlanets !== 'undefined' ? OrbitPlanets.shopItems() : []),
@@ -174,8 +186,8 @@ const Shop = (() => {
 
   // ---------- Shop-Seite ----------
   let tab = 'avatar';
-  const TABS = [['avatar', '🎭 Profilbilder'], ['theme', '🎨 Designs'], ['sound', '🔊 Soundeffekte'], ['skin', '🖼️ Spiel-Hintergründe'], ['planet', '🪐 Planeten'], ['garage', '🏎️ Garage']];
-  const GAME_NAMES = { balloon: '🎈 Ballon-Spiel', reaction: '⚡ Blitz-Reaktion', rhythm: '🎵 Takt-Tasten', race: '🏎️ Tipp-Rennen', orbit: '🪐 Planeten-Tanz' };
+  const TABS = [['avatar', '🎭 Profilbilder'], ['theme', '🎨 Designs'], ['sound', '🔊 Soundeffekte'], ['skin', '🖼️ Spiel-Hintergründe'], ['planet', '🪐 Planeten'], ['garage', '🏎️ Garage'], ['hangar', '✈️ Flieger-Werkstatt']];
+  const GAME_NAMES = { balloon: '🎈 Ballon-Spiel', reaction: '⚡ Blitz-Reaktion', rhythm: '🎵 Takt-Tasten', race: '🏎️ Tipp-Rennen', orbit: '🪐 Planeten-Tanz', flight: '✈️ Papierflieger', story: '📖 Tipp-Abenteuer' };
 
   // Mini-Vorschau eines Designs: Farben direkt aus dem Stylesheet gelesen
   function themeVars(id) {
@@ -219,7 +231,9 @@ const Shop = (() => {
     reaction: ['Punkte: <b>860</b>', 'Level: <b>6</b>', 'Ø <b>612 ms</b>', '❤️❤️❤️'],
     rhythm: ['Punkte: <b>4.320</b>', 'Kombo: <b>17</b>', 'Tempo: <b>75 %</b>', '❤️❤️❤️❤️🤍'],
     race: ['Level: <b>3</b>', 'Siege: <b>2</b>', 'Anschläge/Min: <b>142</b>', '❤️❤️❤️'],
-    orbit: ['Punkte: <b>3.900</b>', 'Kombo: <b>12</b>', 'Treffer: <b>96 %</b>', '❤️❤️❤️❤️🤍']
+    orbit: ['Punkte: <b>3.900</b>', 'Kombo: <b>12</b>', 'Treffer: <b>96 %</b>', '❤️❤️❤️❤️🤍'],
+    flight: ['Strecke: <b>734 m</b>', 'Tempo: <b>38 km/h</b>', 'Anschläge/Min: <b>142</b>', 'Serie: <b>18</b>'],
+    story: ['Szene: <b>4</b>', 'Anschläge/Min: <b>128</b>', 'Genauigkeit: <b>97 %</b>', 'Enden: <b>5/12</b>']
   };
   function frameURL(theme, view) {
     const q = new URLSearchParams({ preview: '1', theme, screen: view === 'setup' ? 'setup' : view, game: 'rhythm' });
@@ -276,9 +290,10 @@ const Shop = (() => {
     avatar: { icon: '🎭', sample: () => AVATAR_LIST.slice(3, 7).join(' '), desc: 'Dein Bild im Menüband und im Profil' },
     theme: { icon: '🎨', sample: () => ITEMS.filter(i => i.type === 'theme').slice(0, 5).map(i => `<i style="background:linear-gradient(135deg, ${i.swatch[0]}, ${i.swatch[1]})"></i>`).join(''), desc: 'Farben und Animationen der ganzen App' },
     sound: { icon: '🔊', sample: () => '🎹 🪘 🤪 🔫', desc: 'Klänge beim Tippen, Treffen und Gewinnen' },
-    skin: { icon: '🖼️', sample: () => '🎈 ⚡ 🎵 🏎️', desc: 'Neue Welten für die einzelnen Spiele' },
+    skin: { icon: '🖼️', sample: () => '🎈 🎵 🏎️ ✈️ 📖', desc: 'Neue Welten, Flugrouten und Bücher für die Spiele' },
     planet: { icon: '🪐', sample: () => '🌍 🪐 ☀️ 🍩', desc: 'Planeten, Sonnen und Spaß-Designs für den Planeten-Tanz' },
-    garage: { icon: '🏎️', sample: () => '🎨 🔥 ✨', desc: 'Lack, Muster und Flammen für dein Rennauto' }
+    garage: { icon: '🏎️', sample: () => '🎨 🔥 ✨', desc: 'Lack, Muster und Flammen für dein Rennauto' },
+    hangar: { icon: '✈️', sample: () => '📄 ⭐ 💫', desc: 'Papier, Sticker und Spuren für deinen Papierflieger' }
   };
   function catTile(id, label) {
     const inf = CAT_INFO[id], list = ITEMS.filter(i => i.type === id && !i.legacy);
@@ -303,6 +318,7 @@ const Shop = (() => {
       $('shop-to-garage').onclick = () => App.show('garage');
       return;
     }
+    if (tab === 'hangar') { Hangar.shop($('shop-items')); return; }
     if (tab === 'skin') {
       $('shop-items').innerHTML = Object.keys(GAME_NAMES).map(g =>
         `<h4 class="shop-group">${GAME_NAMES[g]}</h4><div class="shop-grid">${list.filter(i => i.game === g).map(card).join('')}</div>`).join('');

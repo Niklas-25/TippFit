@@ -12,7 +12,9 @@ const GameIntro = (() => {
     orbit: { skill: 'Griffwege', icon: '🪐', text: 'Trainiert die Wege der Finger: von der Grundreihe zur Nachbartaste und wieder zurück (z. B. j → h → j).', tip: 'Ideal für den Anfang: wenige Tasten, viele Wiederholungen – so speichern die Finger den Weg.' },
     race: { skill: 'Ausdauer', icon: '🏎️', text: 'Trainiert ganze Sätze am Stück, Tempo und Ausdauer.', tip: 'Gleichmäßig bleiben gewinnt mehr Rennen als kurze Sprints.' },
     speed: { skill: 'Messen', icon: '⏱️', text: 'Misst dein aktuelles Tempo (Anschläge pro Minute) und deine Genauigkeit.', tip: 'Mach den Test ab und zu – dann siehst du deinen Fortschritt.' },
-    words: { skill: 'Tempo', icon: '🔤', text: 'Trainiert Speed: ganze Wörter schnell und richtig tippen, die Leertaste schickt ab.', tip: 'Denk in Wörtern statt in Buchstaben – so wirst du richtig schnell.' }
+    words: { skill: 'Tempo', icon: '🔤', text: 'Trainiert Speed: ganze Wörter schnell und richtig tippen, die Leertaste schickt ab.', tip: 'Denk in Wörtern statt in Buchstaben – so wirst du richtig schnell.' },
+    flight: { skill: 'Gleichmaß', icon: '✈️', text: 'Trainiert fließendes Schreiben ohne Pausen: Der Text läuft einfach weiter, und ein ruhiges, gleichmäßiges Tempo trägt am weitesten.', tip: 'Schau beim Tippen schon auf das nächste Wort, dann entstehen keine Lücken.' },
+    story: { skill: 'Texte schreiben', icon: '📖', text: 'Trainiert echte Texte mit Großbuchstaben, Satzzeichen und wörtlicher Rede. Und du entscheidest, wie es weitergeht.', tip: 'Nimm dir Zeit: Hier gewinnt nicht das Tempo, sondern die Neugier.' }
   };
   const seen = id => !!(Store.get('introSeen', {}) || {})[id];
   const mark = id => { const s = Store.get('introSeen', {}) || {}; s[id] = 1; Store.set('introSeen', s); };

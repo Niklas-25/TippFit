@@ -8,7 +8,7 @@
 
 (() => {
   if (typeof ThemeFX === 'undefined') return;
-  const GAME = ['balloon', 'reaction', 'rhythm', 'speed', 'lesson', 'race', 'words', 'orbit'];
+  const GAME = ['balloon', 'reaction', 'rhythm', 'speed', 'lesson', 'race', 'words', 'orbit', 'flight', 'story'];
   const inGame = () => GAME.includes(document.body.dataset.screen) && !(typeof BG !== 'undefined' && BG.runInGame());
   const reduced = () => Settings.motionOff();
   const rnd = (a, b) => a + Math.random() * (b - a);

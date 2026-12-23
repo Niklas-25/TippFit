@@ -181,7 +181,7 @@ const FitText = (() => {
 // Schaukasten-Box rechts in der Kopfzeile, deren Inhalt man selbst wählt.
 // ---------------------------------------------------------------------
 const ProfileUX = (() => {
-  const OPEN_DEF = { avatar: true, stats: false, garage: false, rounds: false, 'st-rec': true, 'st-hab': true, 'st-let': true };
+  const OPEN_DEF = { avatar: true, stats: false, garage: false, hangar: false, rounds: false, 'st-rec': true, 'st-hab': true, 'st-let': true };
   const BOX = [['keys', '⌨️ ASDF JKLÖ'], ['pattern', '▦ Muster'], ['avatar', '🙂 Profilbild'], ['best', '⚡ Bestwert'], ['streak', '🔥 Serie'], ['time', '⏳ Übungszeit'], ['ach', '🏅 Erfolge']];
   const $ = id => document.getElementById(id);
   const openState = () => Object.assign({}, OPEN_DEF, Store.get('profile_open', {}) || {});
@@ -194,7 +194,7 @@ const ProfileUX = (() => {
   }
   function collapsibles() {
     const scr = $('screen-profile'); if (!scr) return;
-    const map = [['stats', '.stats-panel'], ['garage', '.garage-panel']];
+    const map = [['stats', '.stats-panel'], ['garage', '.garage-panel'], ['hangar', '.hangar-panel']];
     const panels = [...scr.querySelectorAll(':scope > .panel')];
     panels.forEach(p => {
       if (p.dataset.pc) return;
@@ -357,7 +357,7 @@ const Tilt = (() => {
 
 // Feld „Spiel“ in der Menüleiste: führt zurück ins Spielmenü des aktuellen Spiels
 const GameNav = (() => {
-  const PLAY = ['balloon', 'reaction', 'rhythm', 'race', 'speed', 'words', 'orbit', 'lesson'];
+  const PLAY = ['balloon', 'reaction', 'rhythm', 'race', 'speed', 'words', 'orbit', 'flight', 'story', 'lesson'];
   function init() {
     const b = document.getElementById('nav-game'); if (!b) return;
     b.addEventListener('click', () => {

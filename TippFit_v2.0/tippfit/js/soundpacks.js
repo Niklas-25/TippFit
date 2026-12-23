@@ -317,7 +317,7 @@
   // Shop-Pakete nutzen ein passendes Thema
   const ALIAS = { piano: 'classic', marimba: 'xylo', comic: 'candy', laser: 'space', crystal: 'bells' };
 
-  const GAME_SCREENS = ['balloon', 'reaction', 'rhythm', 'race', 'speed', 'words', 'lesson', 'orbit', 'setup'];
+  const GAME_SCREENS = ['balloon', 'reaction', 'rhythm', 'race', 'speed', 'words', 'lesson', 'orbit', 'flight', 'story', 'setup'];
   let timer = null, cur = null, step = 0, nextT = 0, state = {}, started = false;
   function packId() {
     const st = Settings.get();

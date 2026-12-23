@@ -63,6 +63,26 @@ const Cosmetics = (() => {
       { id: 'schnee',  label: '❄️ Schneepiste',   need: { type: 'level',  value: 8 } },
       { id: 'nacht',   label: '🌃 Neon-Stadt',    need: { type: 'level',  value: 12 } },
       { id: 'mond',    label: '🌙 Mondrennen',    need: { type: 'level',  value: 15 } }
+    ],
+    // v3.0: Papierflieger – Flugrouten (dist = weitester Flug, meters = alle Meter zusammen)
+    flight: [
+      { id: 'reise',     label: '🗺️ Weltreise (immer anders)' },
+      { id: 'wiese',     label: '🌳 Dorfwiese',         need: { type: 'rounds', value: 3 } },
+      { id: 'meer',      label: '⛵ Auf dem Meer',       need: { type: 'dist',   value: 750 } },
+      { id: 'berge',     label: '🏔️ Hochgebirge',       need: { type: 'dist',   value: 1500 } },
+      { id: 'heft',      label: '✏️ Im Schulheft',       need: { type: 'meters', value: 8000 } },
+      { id: 'nachtwald', label: '🌙 Glühwürmchen-Wald', need: { type: 'dist',   value: 2500 } },
+      { id: 'wolken',    label: '☁️ Über den Wolken',    need: { type: 'meters', value: 25000 } },
+      { id: 'weltall',   label: '🪐 Weltall',           need: { type: 'dist',   value: 4000 } }
+    ],
+    // v3.0: Tipp-Abenteuer – Bücher (ends = gefundene Enden)
+    story: [
+      { id: 'buch',      label: '📖 Buch' },
+      { id: 'heft',      label: '📓 Schulheft',    need: { type: 'ends', value: 2 } },
+      { id: 'tafel',     label: '🟩 Schultafel',   need: { type: 'ends', value: 6 } },
+      { id: 'pergament', label: '📜 Pergament',    need: { type: 'ends', value: 14 } },
+      { id: 'nacht',     label: '🌙 Unter der Bettdecke', need: { type: 'ends', value: 30 } },
+      { id: 'gold',      label: '🥇 Goldenes Buch', need: { type: 'ends', value: 75 } }
     ]
   };
 
@@ -71,7 +91,10 @@ const Cosmetics = (() => {
     score: v => `${v.toLocaleString('de-DE')} Punkte in einer Runde`,
     rounds: v => `${v} Runden spielen`,
     hits: v => `${v} Treffer insgesamt`,
-    avg: v => `Ø unter ${v} ms schaffen`
+    avg: v => `Ø unter ${v} ms schaffen`,
+    dist: v => `${v.toLocaleString('de-DE')} m in einem Flug`,
+    meters: v => `${v.toLocaleString('de-DE')} m insgesamt fliegen`,
+    ends: v => `${v} Enden finden`
   };
 
   function value(game, type) {
@@ -80,6 +103,9 @@ const Cosmetics = (() => {
       case 'level': return Math.max(0, ...list.map(r => (r.extra && r.extra.level) || 0));
       case 'score': return Math.max(0, ...list.map(r => r.metrics.score || 0));
       case 'rounds': return list.length;
+      case 'dist': return Math.max(0, ...list.map(r => r.metrics.dist || 0));
+      case 'meters': return list.reduce((a, r) => a + (r.metrics.dist || 0), 0);
+      case 'ends': return typeof Story !== 'undefined' ? Story.counts().ends : 0;
       case 'hits': return list.reduce((a, r) => a + ((r.extra && r.extra.hits) || 0), 0);
       case 'avg': {
         const v = list.filter(r => (r.extra && r.extra.hits || 0) >= 10).map(r => r.metrics.reaction).filter(x => x > 0);

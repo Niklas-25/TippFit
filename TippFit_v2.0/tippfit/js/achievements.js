@@ -93,6 +93,17 @@ const Achievements = (() => {
           songPct: Math.max(0, ...Object.values(sb).map(x => (x.rhythm && x.rhythm.pct) || 0))
         };
       })(),
+      // v3.0: Papierflieger und Tipp-Abenteuer
+      ...(() => {
+        const f = by('flight'), st = typeof Story !== 'undefined' ? Story.counts() : { ends: 0, full: 0, started: 0 };
+        return {
+          flightBest: max(f.map(s => s.metrics.dist || 0)), flightTotal: f.reduce((a, s) => a + (s.metrics.dist || 0), 0),
+          flightGold: f.reduce((a, s) => a + ex(s, 'gold'), 0), flightStreak: max(f.map(s => ex(s, 'streak'))), flightTop: max(f.map(s => ex(s, 'top'))),
+          flightStorm: max(f.filter(s => s.extra && s.extra.storm).map(s => s.metrics.dist || 0)),
+          storyEnds: st.ends, storyFull: st.full, storyStarted: st.started, storyScenes: by('story').reduce((a, s) => a + ex(s, 'scenes'), 0),
+          secrets: typeof Secrets !== 'undefined' ? Secrets.count() : 0
+        };
+      })(),
       // allgemeine Ziele (auch gut erreichbar, wenn man noch langsam tippt)
       accRounds: P => H.filter(s => (s.seconds || 0) >= 30 && accOf(s) >= P).length,
       avgAcc: (() => { const v = H.filter(s => (s.seconds || 0) >= 30).map(accOf).filter(x => x !== null).slice(-20); return v.length >= 10 ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : 0; })(),
@@ -150,8 +161,8 @@ const Achievements = (() => {
   }));
   tiers('Ø Genauigkeit', '🎯', [80, 85, 90, 93, 95, 97],
     v => `Ø ${v} % genau`, v => `Deine letzten 20 Runden (mind. 10) sind im Durchschnitt mindestens ${v} % genau.`, st => st.avgAcc);
-  tiers('Entdecker', '🧭', [3, 7, 8],
-    v => v === 8 ? 'Alles ausprobiert' : v === 7 ? 'Weltenbummler' : 'Entdecker', v => `Spiele ${v} verschiedene Spiele/Modi.`, st => st.modesTried);
+  tiers('Entdecker', '🧭', [3, 7, 8, 11],
+    v => v === 11 ? 'Alles ausprobiert' : v === 8 ? 'Neugierig bis zuletzt' : v === 7 ? 'Weltenbummler' : 'Entdecker', v => `Spiele ${v} verschiedene Spiele/Modi.`, st => st.modesTried);
   tiers('Münzen', '🪙', [10, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000],
     v => `${n(v)} Münzen verdient`, v => `Verdiene insgesamt ${n(v)} Münzen (Ausgeben zählt nicht dagegen).`, st => st.coins);
   tiers('Lektionen', '📘', [1, 3, 5, 8, 12, 16, 20, LEVELS.length],
@@ -214,10 +225,36 @@ const Achievements = (() => {
   tiers('Lieder-Treffer', '🎯', [80, 90, 95, 100],
     v => v === 100 ? 'Ein Lied ohne Fehler' : `Lied mit ${v} % getroffen`, v => `Triff bei Takt-Tasten in einem ganzen eigenen Lied mindestens ${v} % der Steine.`, st => st.songPct);
 
+  // v3.0: Papierflieger
+  tiers('Flugweite', '✈️', [250, 750, 1500, 2500, 3500, 5000, 7500, 10000, 15000],
+    v => `${n(v)} Meter weit`, v => `Fliege mit dem Papierflieger ${n(v)} Meter in einem Flug.`, st => st.flightBest);
+  tiers('Reisekilometer', '🗺️', [5000, 10000, 21098, 42195, 100000, 250000, 500000, 1000000],
+    v => v === 42195 ? 'Ein ganzer Marathon' : v === 21098 ? 'Halbmarathon' : `${n(v / 1000)} km geflogen`, v => `Fliege mit dem Papierflieger insgesamt ${n(v)} Meter.`, st => st.flightTotal);
+  tiers('Goldene Wörter', '🥇', [5, 25, 100, 250, 1000, 2500, 5000],
+    v => `${n(v)} goldene Wörter`, v => `Tippe im Papierflieger insgesamt ${n(v)} goldene Wörter ohne Fehler.`, st => st.flightGold);
+  tiers('Flugkunst', '➰', [10, 20, 40, 60, 100, 200],
+    v => `${v} Wörter am Stück`, v => `Tippe im Papierflieger ${v} Wörter hintereinander ohne Fehler.`, st => st.flightStreak);
+  tiers('Höchsttempo', '💨', [40, 60, 80, 110, 150],
+    v => `${v} km/h`, v => `Bringe deinen Papierflieger auf ${v} km/h.`, st => st.flightTop);
+  tiers('Sturmflieger', '⛈️', [250, 750, 1500, 3000, 5000],
+    v => `${n(v)} Meter im Sturm`, v => `Fliege bei Sturm ${n(v)} Meter weit.`, st => st.flightStorm);
+  // v3.0: Tipp-Abenteuer
+  const ST = typeof Stories !== 'undefined' ? Stories.LIST : [], allEnds = ST.reduce((a, x) => a + x.ends.length, 0) || 155, nSt = ST.length || 12;
+  tiers('Enden-Sammlung', '📖', [1, 3, 8, 15, 30, 50, 75, 100, 130, allEnds],
+    v => v === 1 ? 'Dein erstes Ende' : v === allEnds ? 'Alle Enden gefunden' : `${v} verschiedene Enden`, v => `Finde im Tipp-Abenteuer ${v === 1 ? 'ein Ende' : v + ' verschiedene Enden'}.`, st => st.storyEnds);
+  tiers('Bücherregal', '📚', [2, 5, 8, nSt],
+    v => v === nSt ? 'Jede Geschichte erlebt' : `${v} Geschichten erlebt`, v => `Spiele ${v} verschiedene Geschichten bis zu einem Ende.`, st => st.storyStarted);
+  tiers('Kartograf', '🗝️', [1, 3, 6, nSt],
+    v => v === 1 ? 'Eine Geschichte ganz erforscht' : `${v} Geschichten ganz erforscht`, v => `Finde bei ${v === 1 ? 'einer Geschichte' : v + ' Geschichten'} jedes einzelne Ende.`, st => st.storyFull);
+  tiers('Seitenzahl', '📃', [10, 50, 150, 400, 1000, 2500],
+    v => `${n(v)} Szenen getippt`, v => `Tippe im Tipp-Abenteuer insgesamt ${n(v)} Szenen ab.`, st => st.storyScenes);
+  tiers('Geheimnisse', '🤫', [1, 3, 6, 10, 15, typeof Secrets !== 'undefined' ? Secrets.LIST.length : 21],
+    v => v === 1 ? 'Da war doch was' : v >= 20 ? 'Nichts bleibt verborgen' : `${v} Geheimnisse`, v => `Entdecke ${v === 1 ? 'ein Geheimnis' : v + ' Geheimnisse'} in „Papierflieger“ und „Tipp-Abenteuer“.`, st => st.secrets);
+
   // v16: Legenden-Erfolge – die neuen, sehr großen Ziele für Dauer-Spieler (eigene Diamant-Medaille)
   const OLD_COUNT = { 'Fleiß': 10, 'Übungszeit': 13, 'Anschläge': 10, 'Dranbleiben': 8, 'Übungstage': 7, 'Sorgfalt': 7, 'Fehlerfrei': 4, 'Münzen': 6,
     'Ballon-Punkte': 8, 'Ballon-Profi': 5, 'Ballon-Level': 7, 'Reaktion': 8, 'Reaktion-Level': 7, 'Reaktion-Treffer': 5, 'Takt-Level': 7, 'Takt-Perfekt': 7,
-    'Takt-Punkte': 6, 'Rennen-Level': 8, 'Rennen-Siege': 6, 'Tempo': 11, 'Tempo-Tests': 6, 'Wörter': 6, 'Wort-Sprints': 5 };
+    'Takt-Punkte': 6, 'Rennen-Level': 8, 'Rennen-Siege': 6, 'Tempo': 11, 'Tempo-Tests': 6, 'Wörter': 6, 'Wort-Sprints': 5, 'Flugweite': 6, 'Reisekilometer': 4, 'Goldene Wörter': 5, 'Flugkunst': 4, 'Höchsttempo': 3, 'Sturmflieger': 3, 'Enden-Sammlung': 7, 'Seitenzahl': 4 };
   { const seen = {}; LIST.forEach(a => { seen[a.cat] = (seen[a.cat] || 0) + 1; if (OLD_COUNT[a.cat] && seen[a.cat] > OLD_COUNT[a.cat]) a.epic = true; }); }
   // Wort-Sprint-WPM: Legenden sind alle Ziele über 80
   LIST.forEach(a => { if (a.cat === 'Wort-Sprint' && a.target > 80) a.epic = true; });
@@ -233,6 +270,9 @@ const Achievements = (() => {
     { id: 'speed', icon: '⏱️', label: 'Tempo-Test', cats: ['Tempo', 'Genauigkeit', 'Tempo-Tests'] },
     { id: 'words', icon: '🔤', label: 'Wort-Sprint', cats: ['Wort-Sprint', 'Wörter', 'Wort-Sprints'] },
     { id: 'orbit', icon: '🪐', label: 'Planeten-Tanz', cats: ['Planeten-Level', 'Planeten-Perfekt', 'Planeten-Sterne'] },
+    { id: 'flight', icon: '✈️', label: 'Papierflieger', cats: ['Flugweite', 'Reisekilometer', 'Goldene Wörter', 'Flugkunst', 'Höchsttempo', 'Sturmflieger'] },
+    { id: 'story', icon: '📖', label: 'Tipp-Abenteuer', cats: ['Enden-Sammlung', 'Bücherregal', 'Kartograf', 'Seitenzahl'] },
+    { id: 'secret', icon: '🤫', label: 'Geheimnisse', cats: ['Geheimnisse'] },
     { id: 'songs', icon: '🎧', label: 'Eigene Lieder', cats: ['Eigene Lieder', 'Lieder-Sterne', 'Lieder-Tempo', 'Lieder-Treffer'] }
   ];
 
@@ -423,7 +463,7 @@ const Achievements = (() => {
       <small class="muted">Jeder Erfolg bringt dich ein Stück weiter. 🎨 = Design, 🔊 = Soundpaket. Spiel-Hintergründe und Autos stehen bei den einzelnen Spielen.</small></div>`;
   }
   // Freischaltbare Spiel-Hintergründe direkt bei den Erfolgen des Spiels zeigen
-  const SKIN_GAME = { balloon: 'balloon', reaction: 'reaction', rhythm: 'rhythm', race: 'race', orbit: 'orbit' };
+  const SKIN_GAME = { balloon: 'balloon', reaction: 'reaction', rhythm: 'rhythm', race: 'race', orbit: 'orbit', flight: 'flight', story: 'story' };
   function gameSkinsHTML(tabId) {
     let html = '';
     const g = SKIN_GAME[tabId];
@@ -432,6 +472,8 @@ const Achievements = (() => {
       html += rewardSection(`🖼️ Hintergründe für ${GAME_NAME[g]} – so schaltest du sie frei`, r.skins[g] || []);
       if (g === 'race') html += rewardSection('🏎️ Autos für den Showroom', r.cars, 'Schnellere Autos gibt es nur für Tempo – nicht für Münzen.');
     }
+    if (tabId === 'flight') html += rewardSection('✈️ Modelle für die Flieger-Werkstatt', planes(), 'Neue Modelle gibt es nur für geflogene Meter – nicht für Münzen.');
+    if (tabId === 'secret') html += Secrets.panelHTML();
     if (tabId === 'speed') {
       const r = rewards(count());
       html += rewardSection('🏎️ Autos durch Tempo (auch im Tempo-Test)', r.cars);
@@ -445,7 +487,11 @@ const Achievements = (() => {
   }
 
   // ---------- Alles, was man noch freischalten kann (zur Motivation) ----------
-  const GAME_NAME = { balloon: '🎈 Ballon-Spiel', reaction: '⚡ Blitz-Reaktion', rhythm: '🎵 Takt-Tasten', race: '🏎️ Tipp-Rennen', orbit: '🪐 Planeten-Tanz' };
+  const GAME_NAME = { balloon: '🎈 Ballon-Spiel', reaction: '⚡ Blitz-Reaktion', rhythm: '🎵 Takt-Tasten', race: '🏎️ Tipp-Rennen', orbit: '🪐 Planeten-Tanz', flight: '✈️ Papierflieger', story: '📖 Tipp-Abenteuer' };
+  function planes() {
+    const b = Hangar.bestDist(), t = Hangar.totalDist();
+    return Hangar.MODELS.filter(m => m.best || m.total).map(m => { const goal = m.total || m.best, v = m.total ? t : b; return { label: '✈️ ' + m.label, ok: v >= goal, p: Math.min(1, v / goal), need: Hangar.modelNeed(m), now: `${Math.min(v, goal).toLocaleString('de-DE')} / ${goal.toLocaleString('de-DE')} m` }; });
+  }
   function rewards(c) {
     const ach = UNLOCKS.filter(u => u.at > 0).map(u => ({ label: u.label, ok: c >= u.at, p: Math.min(1, c / u.at), need: `ab ${u.at} Erfolgen`, now: `${Math.min(c, u.at)}/${u.at}` }));
     const skins = {};
@@ -476,15 +522,16 @@ const Achievements = (() => {
     const r = rewards(c);
     const next = r.ach.concat(...Object.values(r.skins), r.cars).filter(x => !x.ok).sort((a, b) => b.p - a.p).slice(0, 3);
     const byType = {};
-    r.shopOpen.forEach(i => { const k = i.type === 'skin' ? 'Spiel-Hintergründe' : i.type === 'theme' ? 'Designs' : i.type === 'sound' ? 'Soundpakete' : i.type === 'avatar' ? 'Profilbilder' : 'Garage (Farben, Muster, Flammen)'; (byType[k] = byType[k] || []).push(i); });
+    r.shopOpen.forEach(i => { const k = i.type === 'skin' ? 'Spiel-Hintergründe' : i.type === 'theme' ? 'Designs' : i.type === 'sound' ? 'Soundpakete' : i.type === 'avatar' ? 'Profilbilder' : i.type === 'planet' ? 'Planeten' : i.type === 'hangar' ? 'Flieger-Werkstatt (Papier, Sticker, Spuren)' : 'Garage (Farben, Muster, Flammen)'; (byType[k] = byType[k] || []).push(i); });
     document.getElementById('ach-list').innerHTML =
       (next.length ? `<div class="panel ach-cat reward-next"><h3>🎯 Als Nächstes erreichbar</h3><div class="rewards">${next.map(rewardCard).join('')}</div></div>` : '') +
       rewardSection('🏅 Durch Erfolge', r.ach, 'Designs und Soundpakete werden mit jeder Menge gesammelter Erfolge freigeschaltet.') +
       Object.keys(r.skins).map(g => rewardSection(`🖼️ Hintergründe ${GAME_NAME[g]}`, r.skins[g])).join('') +
       rewardSection('🏎️ Autos für die Garage', r.cars, 'Schnellere Autos gibt es nur für Tempo – nicht für Münzen.') +
+      rewardSection('✈️ Modelle für die Flieger-Werkstatt', planes(), 'Neue Modelle gibt es nur für geflogene Meter – nicht für Münzen.') +
       `<div class="panel ach-cat"><h3>🪙 Im Münz-Shop</h3><p class="muted">Noch ${r.shopOpen.length} Dinge zu kaufen – du hast 🪙 ${Shop.balance()}.</p>
         <div class="rewards">${Object.entries(byType).map(([k, l]) => { const cheap = Math.min(...l.map(i => i.price)); return `<div class="reward"><div class="rw-top"><span>🛒</span><b>${k}</b></div><small>${l.length} noch nicht gekauft</small><small class="rw-now">ab 🪙 ${cheap}</small></div>`; }).join('')}</div>
-        <div class="btn-row"><button class="btn primary" data-go="shop">🪙 Zum Münz-Shop</button> <button class="btn secondary" data-go="garage">🏎️ Zum Showroom</button></div></div>`;
+        <div class="btn-row"><button class="btn primary" data-go="shop">🪙 Zum Münz-Shop</button> <button class="btn secondary" data-go="garage">🏎️ Zum Showroom</button> <button class="btn secondary" data-go="hangar">✈️ Zur Flieger-Werkstatt</button></div></div>`;
     document.getElementById('ach-list').querySelectorAll('[data-go]').forEach(b => b.onclick = () => App.show(b.dataset.go));
   }
 
