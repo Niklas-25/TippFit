@@ -91,7 +91,7 @@ class PYROFLUX_PG_domain(bpy.types.PropertyGroup):
     burn_smoke: _f("Generated Smoke", _S.burn_smoke, soft=2.0, desc="Smoke per unit of burnt fuel")
     extinction: _f("Extinction Temperature", _S.extinction, soft=3000.0, desc="Flame below turns to smoke [K]")
     soot: _f("Extinction Smoke", _S.soot, soft=3.0, desc="Smoke per unit of extinguished flame")
-    expansion: _f("Expansion", _S.expansion, lo=-50.0, soft=20.0, desc="Pressure released by the combustion")
+    expansion: _f("Expansion", _S.expansion, lo=-50.0, soft=6.0, desc="Pressure released by the combustion. High values fill the domain with fire")
     # Dissipation
     smoke_fade: _fade("Smoke", _S.smoke_fade)
     temperature_fade: _fade("Temperature", _S.temperature_fade)

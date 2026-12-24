@@ -1,4 +1,5 @@
 """Triangles of evaluated objects, ready for the GPU distance fields."""
+import math
 import zlib
 
 import numpy as np
@@ -14,8 +15,15 @@ def clear_cache():
     _cache.clear()
 
 
-def read(ob_eval):
-    """(coordinates [n, 3], triangles [m, 3], content key) in object space, or None without faces."""
+def read(ob_eval, memo=None):
+    """(coordinates [n, 3], triangles [m, 3], content key) in object space, or None without faces.
+
+    `memo`: results of this frame, objects with the same mesh are read only once."""
+    if memo is not None and ob_eval.type == 'MESH':
+        pointer = ob_eval.data.as_pointer()
+        if pointer not in memo:
+            memo[pointer] = read(ob_eval)
+        return memo[pointer]
     try:
         mesh = ob_eval.to_mesh()
     except RuntimeError:  # object types without geometry
@@ -61,19 +69,24 @@ def is_closed(tris):
 
 
 def build(raw, scale, voxel, previous=None, fps=24.0):
-    """MeshData of the result of `read`. `previous`: coordinates of the last frame, for deforming meshes."""
+    """(MeshData, uniform scale) of a result of `read`. `previous`: that of the last frame, for deforming meshes."""
     co, tris, key = raw
     scale = np.array(scale, dtype=np.float32)
-    key = (*key, *(round(float(s), 6) for s in scale), round(voxel, 7))
-    velocity = None
-    if previous is not None and previous.shape == co.shape:
-        delta = (co - previous) * scale * fps
+    velocity, uniform = None, 1.0
+    if previous is not None and previous[2] != key and previous[0].shape == co.shape:
+        delta = (co - previous[0]) * scale * fps
         if np.abs(delta).max() > 1e-4:
             velocity = delta
-            key = (*key, zlib.crc32(previous))
+    if velocity is None and np.abs(scale / scale[0] - 1.0).max() < 1e-4 and scale[0] > 1e-6:
+        uniform = float(scale[0])
+        scale = np.ones(3, dtype=np.float32)
+        voxel = voxel / 2.0 ** round(math.log2(uniform))  # similar sizes share one resolution
+    key = (*key, *(round(float(s), 6) for s in scale), round(voxel, 7))
+    if velocity is not None:
+        key = (*key, previous[2])
     if key in _cache:
         _cache[key] = data = _cache.pop(key)
-        return data
+        return data, uniform
     co = co * scale
     lo, hi = co.min(0), co.max(0)
     closed = is_closed(tris)
@@ -88,14 +101,19 @@ def build(raw, scale, voxel, previous=None, fps=24.0):
             co = points
         tris = faces
     if not len(tris):
-        return None
+        return None, uniform
     corners = co[tris]
+    a, b, c = np.moveaxis(corners[..., :3].astype(np.float64), 1, 0)
+    normals = np.cross(b - a, c - a)
+    area = float(np.linalg.norm(normals, axis=1).sum()) * 0.5
+    # A plate of thickness t has the volume t / 2 * area. The bounds would miss the thin wall of a pipe or bowl.
+    thickness = 2.0 * abs(float(np.einsum('ij,ij->', a - lo, normals)) / 6.0) / max(area, 1e-12) if closed else 0.0
     data = MeshData(key, corners[..., :3], corners[..., 3:].mean(1) if velocity is not None else None,
-                    Vector(lo), Vector(hi), closed)
+                    Vector(lo), Vector(hi), closed, voxel, thickness)
     while len(_cache) >= 256:
         _cache.pop(next(iter(_cache)))
     _cache[key] = data
-    return data
+    return data, uniform
 
 
 def contains(data, point):

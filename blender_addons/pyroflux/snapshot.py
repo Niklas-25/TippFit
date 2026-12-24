@@ -10,7 +10,7 @@ from . import mesh, nodes
 from .core.params import Emitter, Force, Frame, Grid, Light, RenderParams, Shape, SimParams
 
 SOLID_TYPES = {'MESH', 'CURVE', 'SURFACE', 'META', 'FONT'}
-MAX_COLLIDERS = 512
+MAX_COLLIDERS = 8192
 FIELD_TYPES = {'WIND', 'FORCE', 'VORTEX', 'TURBULENCE', 'DRAG', 'HARMONIC', 'CHARGE'}
 
 
@@ -58,15 +58,15 @@ def object_shape(ob, uid, history, seen, voxel, fps, kind='AUTO', world=None):
         kind = 'MESH' if ob.type in SOLID_TYPES else 'SPHERE'
     shape = Shape(kind=kind, rigid=rigid)
     if kind == 'MESH':
-        raw = mesh.read(ob)
+        raw = mesh.read(ob, seen.setdefault('meshes', {}))
         if raw is None:
             return None
-        seen['co', uid] = raw[0]
+        seen['co', uid] = raw
         # Mirrored objects keep their mirrored triangles: decompose() returns the negative scale.
-        shape.mesh = mesh.build(raw, scale, voxel, history.get(('co', uid)), fps)
+        shape.mesh, shape.scale = mesh.build(raw, scale, voxel, history.get(('co', uid)), fps)
         if shape.mesh is None:
             return None
-        shape.ext = (shape.mesh.hi - shape.mesh.lo) * 0.5
+        shape.ext = (shape.mesh.hi - shape.mesh.lo) * 0.5 * shape.scale
     else:
         if ob.type == 'EMPTY':
             center = Vector()
@@ -84,7 +84,7 @@ def object_shape(ob, uid, history, seen, voxel, fps, kind='AUTO', world=None):
 
 def shape_center(shape):
     if shape.mesh is not None:
-        return shape.rigid @ ((shape.mesh.lo + shape.mesh.hi) * 0.5)
+        return shape.rigid @ ((shape.mesh.lo + shape.mesh.hi) * 0.5 * shape.scale)
     return shape.rigid.translation.copy()
 
 
@@ -150,7 +150,7 @@ def _is_hollow(mode, shape, contains_domain, sources):
     if shape.mesh is None:
         return False
     to_object = shape.rigid.inverted()
-    return any(mesh.contains(shape.mesh, to_object @ p) for p in sources)
+    return any(mesh.contains(shape.mesh, (to_object @ p) / shape.scale) for p in sources)
 
 
 def scene_colliders(depsgraph, domain, grid, everything, skip, sources, history, seen, fps):

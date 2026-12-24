@@ -11,13 +11,15 @@ EMISSION = {'REPLACE': 0, 'ADD': 1, 'CLAMPED': 2}
 
 @dataclass
 class MeshData:
-    """Triangles in object space with the object scale applied."""
+    """Triangles in object space. The scale is applied, except for a uniform part kept in Shape.scale."""
     key: object  # changes with the content
     tris: np.ndarray  # [n, 3, 3] in metres
     velocity: np.ndarray | None  # [n, 3] in m/s, None when the mesh does not deform
     lo: Vector
     hi: Vector
     closed: bool
+    voxel: float  # resolution the distance field needs [m]
+    thickness: float = 0.0  # mean wall thickness of a closed mesh [m]
 
 
 @dataclass
@@ -28,6 +30,7 @@ class Shape:
     motion: Matrix = field(default_factory=Matrix)  # previous world matrix @ inverse current one
     mesh: MeshData | None = None  # only for MESH, `rigid` is then the object origin
     hollow: bool = False  # collide with the surface only, not with the inside
+    scale: float = 1.0  # uniform scale of `mesh`, so that copies of different size share one distance field
     around: str = ""  # name of an object that surrounds an emitter, for a hint in the panel
 
 

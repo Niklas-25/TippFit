@@ -45,6 +45,9 @@ $$\frac{\partial \mathbf{u}}{\partial t} + (\mathbf{u}\cdot\nabla)\mathbf{u} = -
 - Versetztes Gitter (MAC) gegen Schachbrettmuster im Druck
 - Advektion semi-Lagrange, wahlweise MacCormack mit Begrenzer
 - Druck über $\nabla^2 p = \nabla\cdot\mathbf{u}^* - s$ mit Multigrid und Rot-Schwarz-Gauß-Seidel
+- Auf den groben Gittern zählt jede Zellfläche mit ihrem offenen Anteil $a \in [0, 1]$, und die Korrektur wird nicht durch
+  Wände interpoliert. Ohne beides divergiert der Löser an dünnen Wänden: im Ofen des Belastungstests um den Faktor
+  $2{,}4$ pro Zyklus
 
 ### 3. Verbrennung ✅
 
@@ -134,7 +137,7 @@ Bildsequenz und Flipbook als PNG oder EXR, mit den Pässen Combined, Smoke und E
 
 ### 10. Qualitätssicherung und Ausbau 🔶
 
-53 automatische Tests decken Physik, Kraftfelder, Hindernisse, Nodes, alle drei Renderer, Export und Animation ab. Sie laufen unter Blender 5.2.0 und
+57 automatische Tests decken Physik, Kraftfelder, Hindernisse, Nodes, alle drei Renderer, Export und Animation ab. Sie laufen unter Blender 5.2.0 und
 5.3.1. Die Oberfläche wurde unter 5.3.1 mit OpenGL und Vulkan geprüft, allerdings nur mit einem Software-Treiber. Offen, nach Nutzen geordnet:
 
 1. Messung auf der RTX 5060 Ti unter Windows, danach AMD, Intel und Apple
@@ -143,6 +146,23 @@ Bildsequenz und Flipbook als PNG oder EXR, mit den Pässen Combined, Smoke und E
 3. Upscaling, nahtlose Schleifen, Hourglass-Filter
 4. Partikel als Emitter samt Alembic-Export, Vorticles, Vektorfelder
 5. Weitere Pässe (Six-Point, Normalen, Bewegungsvektoren), farbiger Rauch, Sauerstoffmodell, Volume Processing
+
+### Belastungstest
+
+Fünf Szenen mit steigender Schwierigkeit, gerechnet mit einem Software-Treiber auf vier CPU-Kernen. Die Zeiten sagen
+deshalb nichts über eine Grafikkarte aus. In keiner Szene traten ungültige Werte (NaN) auf.
+
+| Szene | Voxel | Hindernisse | Besonderheit |
+|---|---|---|---|
+| Kerzen | $208 \times 112 \times 160$ | 40 | Flammen von 2 cm Höhe |
+| Ofen | $160 \times 128 \times 288$ | 133 | Rost, Scheite, dünne Wände, enge Spalte |
+| Hausbrand | $176 \times 160 \times 224$ | 93 | sechs Brandherde, Fenster, Loch im Dach |
+| Wald | $224 \times 160 \times 128$ | 194 | 29 Kraftfelder, davon 15 von Blender |
+| Explosion | $256 \times 192 \times 176$ | 138 | zwei fliegende Autos, eines brennt, 70 Trümmer |
+
+Gefunden und behoben: kleine Emitter zündeten nicht, der Drucklöser divergierte an dünnen Wänden, Dochte und Drähte
+erstickten die Flamme, ein Wald aus Kopien brauchte 283 statt 6 Distanzfelder, ab dem 513. Objekt fielen Hindernisse
+ohne Meldung weg.
 
 ## Funktionsvergleich
 

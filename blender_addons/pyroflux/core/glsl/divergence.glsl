@@ -19,4 +19,6 @@ void main()
     d -= h * (texelFetch(vel_tx, c, 0).w + expansion * texelFetch(scalar_tx, c, 0).w);
   }
   imageStore(out_img, c, vec4(d, 0.0, 0.0, 1.0));
+  /* The pressure in sealed cavities is only defined up to a constant and would grow for ever. */
+  if (keep < 1.0) { imageStore(p_img, c, vec4(imageLoad(p_img, c).x * keep, 0.0, 0.0, 1.0)); }
 }

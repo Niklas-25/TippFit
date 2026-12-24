@@ -11,11 +11,12 @@ void main()
     for (int a = 0; a < 3; a++) {
       for (int s = -1; s <= 1; s += 2) {
         bool nb;
-        diag += link(c, a, s, nb);
-        if (nb) { sum += imageLoad(p_img, c + axis_i(a) * s).x; }
+        float w = link(c, a, s, nb);
+        diag += w;
+        if (nb) { sum += w * imageLoad(p_img, c + axis_i(a) * s).x; }
       }
     }
-    if (diag > 0.0) { p = (sum - texelFetch(rhs_tx, c, 0).x) / diag; }
+    if (diag > 1e-3) { p = (sum - texelFetch(rhs_tx, c, 0).x) / diag; }
   }
   imageStore(p_img, c, vec4(p, 0.0, 0.0, 1.0));
 }

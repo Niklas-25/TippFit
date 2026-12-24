@@ -127,6 +127,31 @@ class SolverTests(unittest.TestCase):
         self.assertGreater(d[z < 1.4].sum(), 10.0)
         self.assertEqual(d[z > 1.8].sum(), 0.0)
 
+    def test_narrow_rooms_stay_stable(self):
+        """Walls thinner than a coarse cell, slits and sealed cavities once made the solver diverge."""
+        g = grid()
+        h = g.voxel
+        walls = [Shape('BOX', Matrix.Translation((x * 0.25 - 0.9, 0, 0.7)), Vector((0.5 * h, 0.7, 0.6))) for x in range(8)]
+        walls += [Shape('BOX', Matrix.Translation((0, 0, z)), Vector((0.7, 0.4 * h, 0.1))) for z in (0.3, 0.6, 0.9)]
+        walls += [Shape('BOX', Matrix.Translation((0.4, 0.3, 0.4)), Vector((0.3, 0.2, 0.2)), hollow=True)]
+        s = Solver(g)
+        for _ in range(30):
+            s.step(Frame(g, SimParams(cycles=6), emitters=[ball(z=0.6, fuel=1.0, temperature=1500.0)], colliders=walls))
+        speed = np.abs(s.read_velocity()).max()
+        self.assertTrue(np.isfinite(speed) and speed < 8.0, speed)
+        self.assertTrue(np.isfinite(s.read_scalars()).all())
+
+    def test_small_emitters_ignite(self):
+        """The soft edge must not cool an emitter of few voxels, a candle for example."""
+        g = grid()
+        for r in (0.4, 1.0, 2.0):
+            s = Solver(g)
+            for _ in range(3):
+                s.step(Frame(g, SimParams(), emitters=[ball(r=r * g.voxel, temperature=1500.0, fuel=1.0)]))
+            data = s.read_scalars()
+            self.assertGreater(data[..., 1].max(), 1300.0, r)
+            self.assertGreater(data[..., 3].max(), 0.05, r)
+
     def test_wind_dies_down(self):
         """Air flowing in through open sides is at rest, so a wind must not cross the domain for ever."""
         for mode in ('LINEAR', 'SHARP'):
@@ -445,11 +470,11 @@ class SceneTests(BlenderTest):
                 bpy.ops.mesh.primitive_torus_add(major_radius=0.5, minor_radius=0.15, minor_segments=32)
             ob = bpy.context.object.evaluated_get(bpy.context.evaluated_depsgraph_get())
             raw = mesh.read(ob)
-            data = mesh.build(raw, (1, 1, -1), g.voxel)  # a mirrored object
+            data, _uniform = mesh.build(raw, (1, 1, -1), g.voxel)  # a mirrored object
             self.assertTrue(data.closed)
             self.assertLessEqual(len(data.tris), mesh.MAX_TRIS)
             solver = Solver(g)
-            tex, _center, half, _cell = solver._mesh_field(Shape('MESH', mesh=data))
+            tex, _center, half, _cell, _bytes = solver._mesh_field(Shape('MESH', mesh=data))
             sdf = np.array(tex.read(), copy=True).reshape(-1, 4)[..., 3]
             inside = float((sdf < 0).mean() * np.prod([2 * h for h in half]))
             self.assertAlmostEqual(inside / volume, 1.0, delta=0.06, msg=name)
@@ -479,6 +504,52 @@ class SceneTests(BlenderTest):
         i = frame.grid.to_world.inverted() @ Vector((0.2, 0, 2.5))
         self.assertAlmostEqual(float(solver.read_velocity()[int(i.z), int(i.y), int(i.x), 0]), speed, delta=0.2)
         self.assertIsNone(snapshot.at_rest(frame.colliders)[0].mesh.velocity)
+
+    def test_copies_share_one_distance_field(self):
+        """A forest of copies in many sizes is read once and needs few distance fields."""
+        domain, _p = self.setup_effect('SMOKE')
+        self.node(domain, 'Simulation').resolution = 128
+        bpy.ops.mesh.primitive_cone_add(radius1=0.15, depth=0.6, location=(0.0, 0.0, 2.0))
+        first = bpy.context.object
+        for i in range(40):
+            ob = bpy.data.objects.new(f"Tree {i}", first.data)
+            bpy.context.scene.collection.objects.link(ob)
+            ob.scale = [0.75 + 0.015 * i] * 3
+            ob.location = (i % 7 * 0.42 - 1.26, i // 7 * 0.42 - 1.05, 1.0)
+        frame = self.take(domain)
+        self.assertEqual(len(frame.colliders), 41)
+        solver = Solver(frame.grid)
+        solver.step(frame)
+        self.assertLessEqual(len(solver.sdf_cache), 2)
+        mask = np.array(solver.levels[0]['solid'].read(), copy=True)
+        volume = sum(math.pi * 0.15 ** 2 * 0.6 / 3 * s.scale ** 3 for s in frame.colliders)
+        self.assertAlmostEqual(mask.sum() * frame.grid.voxel ** 3 / volume, 1.0, delta=0.12)
+
+    def test_thin_pipe_is_tight(self):
+        """The wall of a closed mesh can be far thinner than its bounds."""
+        domain, _p = self.setup_effect('SMOKE')
+        bpy.ops.mesh.primitive_cylinder_add(radius=0.5, depth=2.0, end_fill_type='NOTHING', location=(0, 0, 1.2))
+        pipe = bpy.context.object
+        pipe.modifiers.new("Wall", 'SOLIDIFY').thickness = 0.01
+        frame = self.take(domain)
+        self.assertTrue(frame.colliders[0].mesh.closed)
+        solver = Solver(frame.grid)
+        solver.step(frame)
+        n = frame.grid.dims
+        mask = np.array(solver.levels[0]['solid'].read(), copy=True).reshape(n[2], n[1], n[0])
+        row = mask[int(1.2 / frame.grid.voxel), n[1] // 2]
+        self.assertTrue(row[:n[0] // 2].any() and row[n[0] // 2:].any())
+        layer = mask[int(1.2 / frame.grid.voxel)] < 0.5  # flood fill from the middle must not get out
+        inside = np.zeros_like(layer)
+        inside[n[1] // 2, n[0] // 2] = True
+        for _ in range(n[0] * 2):
+            grown = inside.copy()
+            grown[1:] |= inside[:-1]
+            grown[:-1] |= inside[1:]
+            grown[:, 1:] |= inside[:, :-1]
+            grown[:, :-1] |= inside[:, 1:]
+            inside = grown & layer
+        self.assertFalse(inside[0].any() or inside[:, 0].any())
 
     def test_burning_object(self):
         """An object that is emitter and obstacle burns outside, its inside stays empty."""
@@ -687,10 +758,11 @@ class RenderTests(BlenderTest):
 
     def check_engine(self, engine):
         domain = self.running()
+        shading, color = self.node(domain, 'Shading'), self.node(domain, 'FireColor')
+        shading.flame_intensity *= 0.3  # the view transform turns a bright core white
         fire = self.render(engine)
         self.assertEqual(runtime.last_error, "")
         self.assertGreater(fire.max(), 0.3)
-        shading, color = self.node(domain, 'Shading'), self.node(domain, 'FireColor')
         self.assertGreater(fire[..., 0].sum(), 1.5 * fire[..., 2].sum(), "an orange flame")
         color.flame_low = color.flame_mid = color.flame_high = (0.02, 0.1, 1.0)
         blue = self.render(engine)

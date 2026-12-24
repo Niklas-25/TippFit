@@ -10,7 +10,9 @@ void main()
     d += noise_amount * fbm(x * noise_freq + vec3(0.0, 0.0, -time * 3.0) + 13.7) *
          (surface > 0.0 ? 2.0 * surface : max(ext.x, max(ext.y, ext.z)));
   }
-  float m = smoothstep(0.5, -0.5 - softness, d);
+  /* The soft edge must not reach the middle of a small emitter: it would never get hot enough to ignite. */
+  float inner = max(-0.5 - softness, 0.87 - (surface > 0.0 ? surface : depth));
+  float m = smoothstep(max(0.5, inner + 0.5), inner, d);
   if (m <= 0.0) { return; }
   vec4 s = imageLoad(scalar_img, c);
   /* Smoke and fuel follow `mode`: 0 replace, 1 add per second, 2 add up to `limit`. */

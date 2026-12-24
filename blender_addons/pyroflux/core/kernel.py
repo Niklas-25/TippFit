@@ -62,7 +62,7 @@ class Kernel:
 
 R, W, RW = {'READ'}, {'WRITE'}, {'READ', 'WRITE'}
 _SIDES = {'closed_lo': 'IVEC3', 'closed_hi': 'IVEC3'}
-_BC = {'dims': 'IVEC3', 'has_solid': 'INT'} | _SIDES
+_BC = {'dims': 'IVEC3', 'has_solid': 'INT', 'coarse': 'INT'} | _SIDES
 _SHAPE = {'dims': 'IVEC3', 'origin': 'IVEC3', 'shape': 'INT', 'to_local': 'MAT4', 'ext': 'VEC3',
           'sdf_scale': 'FLOAT', 'motion': 'MAT4', 'motion_scale': 'FLOAT'}
 FLAME = {'flame_low': 'VEC3', 'flame_mid': 'VEC3', 'flame_high': 'VEC3', 'temp_lo': 'FLOAT',
@@ -83,7 +83,7 @@ SPECS = {
     'emit': (['common', 'shape', 'emit'],
              {'scalar_img': (_H4, _3D, RW), 'vel_img': (_H4, _3D, RW)}, {'sdf_tx': _3D},
              _SHAPE | {'amount': 'VEC3', 'velocity': 'VEC3', 'inherit': 'FLOAT', 'use_velocity': 'INT',
-                       'pressure': 'FLOAT', 'softness': 'FLOAT', 'noise_amount': 'FLOAT',
+                       'pressure': 'FLOAT', 'softness': 'FLOAT', 'depth': 'FLOAT', 'noise_amount': 'FLOAT',
                        'noise_freq': 'FLOAT', 'time': 'FLOAT', 'dt': 'FLOAT', 'mode': 'INT', 'limit': 'FLOAT',
                        'surface': 'FLOAT'}),
     'solid': (['common', 'shape', 'solid'], {'solid_img': (_H4, _3D, W)}, {'sdf_tx': _3D},
@@ -95,7 +95,9 @@ SPECS = {
     'crop': (['crop'], {'out_img': (_H4, _3D, W)}, {'src_tx': _3D},
              {'size': 'IVEC3', 'origin': 'IVEC3', 'velocity': 'INT', 'stride': 'INT'}),
     'solid_mask': (['solid_mask'], {'out_img': ('R16F', _3D, W)}, {'src_tx': _3D},
-                   {'dims': 'IVEC3', 'ratio': 'INT'}),
+                   {'dims': 'IVEC3'}),
+    'open_faces': (['common', 'open_faces'], {'out_img': (_H4, _3D, W)}, {'src_tx': _3D},
+                   {'dims': 'IVEC3', 'from_mask': 'INT'}),
     'combust': (['combust'], {'scalar_img': (_H4, _3D, RW)}, {'solid_tx': _3D},
                 {'dims': 'IVEC3', 'has_solid': 'INT', 'dt': 'FLOAT', 'ignition': 'FLOAT',
                  'burn_rate': 'FLOAT', 'heat': 'FLOAT', 'flame_gain': 'FLOAT', 'burn_smoke': 'FLOAT',
@@ -112,14 +114,15 @@ SPECS = {
                       'radius': 'FLOAT', 'falloff': 'FLOAT', 'noise_freq': 'FLOAT', 'noise_speed': 'FLOAT',
                       'seed': 'FLOAT', 'chaos': 'FLOAT', 'mask': 'FLOAT', 'h': 'FLOAT', 'power_law': 'INT',
                       'min_distance': 'FLOAT', 'speed_limit': 'FLOAT', 'dt': 'FLOAT', 'time': 'FLOAT'}),
-    'divergence': (['common', 'boundary', 'divergence'], {'out_img': (_R32, _3D, W)},
+    'divergence': (['common', 'boundary', 'divergence'], {'out_img': (_R32, _3D, W), 'p_img': (_R32, _3D, RW)},
                    {'vel_tx': _3D, 'scalar_tx': _3D, 'solid_tx': _3D, 'solid_vel_tx': _3D},
-                   _BC | {'h': 'FLOAT', 'expansion': 'FLOAT'}),
+                   _BC | {'h': 'FLOAT', 'expansion': 'FLOAT', 'keep': 'FLOAT'}),
     'smooth': (['common', 'boundary', 'smooth'], {'p_img': (_R32, _3D, RW)},
                {'rhs_tx': _3D, 'solid_tx': _3D}, _BC | {'color': 'INT'}),
     'restrict': (['common', 'boundary', 'restrict'], {'out_img': (_R32, _3D, W)},
                  {'p_tx': _3D, 'rhs_tx': _3D, 'solid_tx': _3D}, _BC, (4, 4, 4)),
-    'prolong': (['prolong'], {'p_img': (_R32, _3D, RW)}, {'coarse_tx': _3D}, {'dims': 'IVEC3'}),
+    'prolong': (['common', 'prolong'], {'p_img': (_R32, _3D, RW)}, {'coarse_tx': _3D, 'weight_tx': _3D},
+                {'dims': 'IVEC3', 'has_solid': 'INT'}),
     'project': (['common', 'boundary', 'project'], {'vel_img': (_H4, _3D, RW)},
                 {'p_tx': _3D, 'solid_tx': _3D, 'solid_vel_tx': _3D}, _BC),
     'tiles': (['tiles'], {'out_img': ('R16F', _3D, W)}, {'scalar_tx': _3D}, {'dims': 'IVEC3'}, (4, 4, 4)),

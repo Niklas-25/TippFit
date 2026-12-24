@@ -15,6 +15,7 @@ SPARK_WIDTH = 256
 MESH_BATCH = 1 << 27
 MESH_WORK = 1 << 33  # total tests per mesh, larger meshes get a coarser distance field
 MESH_MAX_SIDE = 128
+SDF_CACHE = 512 << 20  # bytes of distance fields kept for the next frames
 FLUSH_CELLS = 48_000_000  # voxel steps queued before waiting for the GPU
 KILO = 1000.0  # temperature textures hold 1000 K units
 
@@ -23,7 +24,7 @@ def estimate_bytes(cells, sharp_velocity=False, colliders=False):
     """VRAM of a simulation: velocity 2x8, scalars 3x8, curl 8, pressure + rhs 8 (+1/7), light 1."""
     per_cell = 16 + 24 + 8 + 8 * 8 / 7 + 1
     per_cell += 8 if sharp_velocity else 0
-    per_cell += 8 + 2 * 8 / 7 if colliders else 0
+    per_cell += 8 + 2 + 8 / 7 if colliders else 0
     return int(cells * per_cell)
 
 
@@ -73,14 +74,14 @@ class Solver:
         return lo, [b - a for a, b in zip(lo, hi)]
 
     def _mesh_field(self, shape):
-        """Distance and velocity field of a mesh: (texture, centre, half extents) in object space, or None."""
+        """Distance and velocity field of a mesh: (texture, centre, half extents) in the space of the triangles, or None."""
         mesh, g = shape.mesh, self.grid
         lo, hi = np.array(mesh.lo), np.array(mesh.hi)
-        size = [d * g.voxel for d in g.dims]
-        key = [mesh.key, round(g.voxel, 7)]
+        size = [d * g.voxel / shape.scale for d in g.dims]
+        key = [mesh.key]
         if max(hi - lo) > 1.5 * max(size):
             # Only the part inside the domain, at full resolution.
-            to_object = shape.rigid.inverted() @ g.to_world
+            to_object = Matrix.Scale(1.0 / shape.scale, 4) @ shape.rigid.inverted() @ g.to_world
             corners = np.array([to_object @ Vector([(i >> a & 1) * g.dims[a] for a in range(3)]) for i in range(8)])
             lo, hi = np.maximum(lo, corners.min(0)), np.minimum(hi, corners.max(0))
             if (lo > hi).any():
@@ -91,7 +92,7 @@ class Solver:
             self.sdf_cache[key] = field = self.sdf_cache.pop(key)  # most recently used last
             return field
         count = len(mesh.tris)
-        cell = max(g.voxel, float(max(hi - lo)) / MESH_MAX_SIDE)
+        cell = max(mesh.voxel, float(max(hi - lo)) / MESH_MAX_SIDE)
         dims = np.ceil((hi - lo) / cell).astype(int) + 4
         excess = float(np.prod(dims)) * count / MESH_WORK
         if excess > 1.0:
@@ -116,9 +117,10 @@ class Solver:
             self._queue(cells * n // 256)
         out = make_texture(dims, 'RGBA16F', True)
         kernel('mesh_finish')(dims, out_img=out, acc_tx=acc, tri_tx=tris, dims=dims)
-        while len(self.sdf_cache) >= 64:
-            self.sdf_cache.pop(next(iter(self.sdf_cache)))
-        self.sdf_cache[key] = field = (out, Vector(center), Vector(half), cell)
+        self.sdf_cache[key] = field = (out, Vector(center), Vector(half), cell, dims[0] * dims[1] * dims[2] * 8)
+        used = sum(f[4] for f in self.sdf_cache.values())
+        while used > SDF_CACHE and len(self.sdf_cache) > 1:
+            used -= self.sdf_cache.pop(next(iter(self.sdf_cache)))[4]
         return field
 
     def _queue(self, cells):
@@ -131,12 +133,13 @@ class Solver:
         """(cells, shader arguments, size of a field cell in voxels) or None when outside of the domain."""
         g = self.grid
         h = g.voxel
-        rigid, ext, texture, cell = shape.rigid, Vector(shape.ext), self.dummy, h
+        rigid, ext, texture, cell, scale = shape.rigid, Vector(shape.ext), self.dummy, h, 1.0
         if shape.kind == 'MESH':
             field = self._mesh_field(shape)
             if field is None:
                 return None
-            texture, center, ext, cell = field
+            scale = shape.scale
+            texture, center, ext, cell = field[0], field[1] * scale, field[2] * scale, field[3] * scale
             rigid = rigid @ Matrix.Translation(center)
         to_voxel = g.to_world.inverted()
         local = Matrix.Scale(1.0 / h, 4) @ rigid.inverted() @ g.to_world
@@ -147,7 +150,7 @@ class Solver:
             return None
         return box[1], {
             'dims': self.dims, 'origin': box[0], 'shape': SHAPES[shape.kind], 'to_local': local,
-            'ext': ext / h, 'sdf_tx': texture, 'sdf_scale': 1.0 / h,
+            'ext': ext / h, 'sdf_tx': texture, 'sdf_scale': scale / h,
             'motion': to_voxel @ shape.motion @ g.to_world, 'motion_scale': h / frame_dt,
         }, cell / h
 
@@ -161,11 +164,12 @@ class Solver:
         if self.solid_vel is None:
             self.solid_vel = make_texture(self.dims, 'RGBA16F')
             for i, lv in enumerate(self.levels):
-                lv['solid'] = make_texture(lv['dims'], 'R16F', i == 0)
+                lv['solid'] = make_texture(lv['dims'], 'R16F', True) if i == 0 else \
+                    make_texture(tuple(d + 1 for d in lv['dims']), 'RGBA16F')
         moving = any((s.mesh is not None and s.mesh.velocity is not None) or
                      any(abs(s.motion[r][c] - (r == c)) > 1e-6 for r in range(3) for c in range(4)) for s in colliders)
         key = [tuple(v for row in self.grid.to_world for v in row)]
-        key += [(s.kind, s.hollow, s.mesh.key if s.mesh else None, tuple(s.ext),
+        key += [(s.kind, s.hollow, s.mesh.key if s.mesh else None, s.scale, tuple(s.ext),
                  tuple(v for row in s.rigid for v in row)) for s in colliders]
         if not moving and key == self.solid_key:
             return  # nothing moved since the last frame
@@ -173,25 +177,31 @@ class Solver:
         self.solid_vel.clear(format='FLOAT', value=(0.0, 0.0, 0.0, 0.0))
         to_voxel = self.grid.to_world.inverted()
         for shape in colliders:
+            size = [2.0 * e for e in shape.ext] if shape.mesh is None else (shape.mesh.hi - shape.mesh.lo) * shape.scale
+            if sorted(size)[1] < self.grid.voxel:
+                continue  # a wire or crumb below the resolution, one voxel would already be a thick obstacle
             job = self._shape_args(shape, frame_dt)
             if job is None:
                 continue
             size, args, cell = job
-            thickness = 2.0 * min(args['ext']) if shape.kind != 'MESH' else \
-                min(b - a for a, b in zip(shape.mesh.lo, shape.mesh.hi)) / self.grid.voxel
-            thin = shape.hollow or thickness < 2.0 or (shape.mesh is not None and not shape.mesh.closed)
+            thickness = 0.0
+            if not shape.hollow:
+                thickness = 2.0 * min(args['ext']) if shape.kind != 'MESH' else shape.mesh.thickness * shape.scale / self.grid.voxel
+            # Walls get at least one layer of voxels without gaps: 0.87 = sqrt(3) / 2.
+            shell = max(0.0, 0.87 * max(1.0, cell) - 0.5 * thickness)
             kernel('solid')(size, solid_img=self.solid_vel, hollow=int(shape.hollow), max_speed=max_speed,
-                            shell=0.87 * max(1.0, cell) if thin else 0.0,  # 0.87 = sqrt(3) / 2: no gaps
+                            shell=shell,
                             from_local=(to_voxel @ shape.rigid).to_3x3().normalized().to_4x4(), **args)
-        src, ratio = self.solid_vel, 1
-        for lv in self.levels:
-            kernel('solid_mask')(lv['dims'], out_img=lv['solid'], src_tx=src, dims=lv['dims'], ratio=ratio)
-            src, ratio = lv['solid'], 2
+        kernel('solid_mask')(self.dims, out_img=self.levels[0]['solid'], src_tx=self.solid_vel, dims=self.dims)
+        for i, (fine, lv) in enumerate(zip(self.levels, self.levels[1:])):
+            kernel('open_faces')(tuple(d + 1 for d in lv['dims']), out_img=lv['solid'], src_tx=fine['solid'],
+                                 dims=lv['dims'], from_mask=int(i == 0))
 
     def _bc(self, sim, level=0):
         lv = self.levels[level]
         return {'dims': lv['dims'], 'closed_lo': sim.closed_lo, 'closed_hi': sim.closed_hi,
-                'has_solid': self.has_solid, 'solid_tx': lv['solid'] if self.has_solid else self.dummy}
+                'has_solid': self.has_solid, 'coarse': int(level > 0),
+                'solid_tx': lv['solid'] if self.has_solid else self.dummy}
 
     def _advect(self, sim, k):
         vel, n = self.vel, self.dims
@@ -230,7 +240,8 @@ class Solver:
                 continue
             kernel('emit')(
                 job[0], scalar_img=self.scalar, vel_img=self.vel, **job[1],
-                surface=surface,
+                surface=surface, depth=max(0.5, 0.5 * em.shape.mesh.thickness * em.shape.scale / self.grid.voxel
+                                           if em.shape.mesh is not None else min(em.shape.ext) / self.grid.voxel),
                 amount=(em.smoke, em.temperature / KILO, em.fuel), dt=dt, mode=EMISSION[em.mode], limit=em.limit,
                 velocity=rot @ em.velocity,
                 inherit=em.inherit, use_velocity=int(em.use_velocity or em.inherit > 0.0),
@@ -293,16 +304,19 @@ class Solver:
             self._smooth(sim, last, 12)
             for i in reversed(range(last)):
                 lv = self.levels[i]
-                kernel('prolong')(lv['dims'], p_img=lv['p'], coarse_tx=self.levels[i + 1]['p'], dims=lv['dims'])
+                kernel('prolong')(lv['dims'], p_img=lv['p'], coarse_tx=self.levels[i + 1]['p'], dims=lv['dims'],
+                                  has_solid=self.has_solid,
+                                  weight_tx=self.levels[i + 1]['solid'] if self.has_solid else self.dummy)
                 self._smooth(sim, i, sim.smooth_iterations)
 
-    def _divergence(self, sim, expansion):
+    def _divergence(self, sim, expansion, keep=1.0):
         kernel('divergence')(self.dims, out_img=self.levels[0]['rhs'], vel_tx=self.vel, scalar_tx=self.scalar,
                              solid_vel_tx=self.solid_vel if self.has_solid else self.dummy,
-                             h=self.grid.voxel, expansion=expansion, **self._bc(sim))
+                             h=self.grid.voxel, expansion=expansion, keep=keep, p_img=self.levels[0]['p'],
+                             **self._bc(sim))
 
     def _project(self, sim):
-        self._divergence(sim, sim.expansion)
+        self._divergence(sim, sim.expansion, 0.98)
         self._solve_pressure(sim)
         kernel('project')(self.faces, vel_img=self.vel, p_tx=self.levels[0]['p'],
                           solid_vel_tx=self.solid_vel if self.has_solid else self.dummy, **self._bc(sim))

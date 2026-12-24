@@ -14,7 +14,7 @@ PyroFlux steht in keiner Verbindung zu JangaFX.
 blender --command extension build --source-dir blender_addons/pyroflux
 ```
 
-Das erzeugt `pyroflux-0.2.0.zip`. In Blender: *Edit > Preferences > Get Extensions > Pfeil oben rechts > Install from Disk*.
+Das erzeugt `pyroflux-0.2.1.zip`. In Blender: *Edit > Preferences > Get Extensions > Pfeil oben rechts > Install from Disk*.
 
 ## Erste Schritte
 
@@ -69,7 +69,10 @@ verformt. Ein Objekt, das die Domain oder den Emitter umschließt, gilt als hohl
 
 - Ausnehmen: Objekt auswählen, *Active Object > Ignore*. Objekte mit Anzeige als *Wire* oder *Bounds* zählen nicht.
 - Brennendes Objekt: Rolle *Emitter* und **Also Obstacle** einschalten.
-- Gegenstände, die dünner als ein Voxel sind, werden auf eine Voxelschicht verdickt.
+- Wände, die dünner als ein Voxel sind, werden auf eine Voxelschicht verdickt. Drähte und Krümel, die in zwei
+  Richtungen kleiner als ein Voxel sind, werden ausgelassen.
+- Viele Kopien desselben Meshes sind günstig, wenn sie gleichmäßig skaliert sind: Sie teilen sich ein Distanzfeld.
+  Ungleichmäßig skalierte Kopien brauchen je ein eigenes.
 
 ## Kraftfelder
 
@@ -96,6 +99,8 @@ Lange Rechenaufträge sind in Stücke geteilt, damit Windows den Grafiktreiber n
 Zu langsam? *Target Rate* erhöhen und neu abstimmen, dann *Viewport Resolution* senken, dann *Smoke Advection* auf
 *Linear*. Beim Kompilieren der Shader meldet Blender `Push constants have a minimum supported size of 128 bytes`. Der
 Hinweis ist harmlos, Blender weicht auf einen Uniform-Buffer aus.
+
+Füllt sich die ganze Domain mit Feuer, im Combustion-Node *Expansion* senken. Bei kleinen Flammen reichen Werte bis 5.
 
 Steigt der Speicher unter Vulkan ohne Ende, auf OpenGL wechseln. Mit dem Software-Treiber *llvmpipe* wächst er in
 Blender 5.3.1 auch ohne dieses Add-on, sobald der Viewport neu gezeichnet wird. Auf echten Karten ist das nicht geprüft.
