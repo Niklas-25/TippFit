@@ -187,7 +187,7 @@ Bildsequenz und Flipbook als PNG oder EXR, mit den Pässen Combined, Smoke und E
 
 ### 10. Qualitätssicherung und Ausbau 🔶
 
-76 automatische Tests decken Physik, Kraftfelder, Hindernisse, Nodes, alle drei Renderer, Export und Animation ab. Sie laufen unter Blender 5.2.0 und
+77 automatische Tests decken Physik, Kraftfelder, Hindernisse, Nodes, alle drei Renderer, Export und Animation ab. Sie laufen unter Blender 5.2.0 und
 5.3.1. Die Oberfläche wurde unter 5.3.1 mit OpenGL und Vulkan geprüft, allerdings nur mit einem Software-Treiber. Offen, nach Nutzen geordnet:
 
 1. Messung auf der RTX 5060 Ti unter Windows, danach AMD, Intel und Apple
@@ -227,6 +227,8 @@ Für Version 0.4 wurden alle fünf Szenen mit der neuen Verbrennung neu gerechne
 Gefunden und behoben: Der Docht galt als hohler Raum und füllte sich mit Hitze, Funken waren in Cycles unsichtbar, kleine
 Lampen brannten helle Flecken in Fassaden, Flammen endeten vor Scheiten in Voxelstufen, und schnelle Flammen sprangen
 durch Wände, weil die Rückverfolgung der Advektion bis zu 8 Voxel weit reicht. Sie endet jetzt an der ersten Wand.
+Außerdem beult *Noise* einen Emitter weit über seine Form hinaus aus, am Ofen bis vor die Außenwand. Teile hinter einer
+Wand geben jetzt nichts mehr ab.
 
 ## Funktionsvergleich
 

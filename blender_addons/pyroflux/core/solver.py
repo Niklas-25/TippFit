@@ -244,7 +244,8 @@ class Solver:
                 velocity=rot @ em.velocity,
                 inherit=em.inherit, use_velocity=int(em.use_velocity or em.inherit > 0.0),
                 pressure=em.pressure, softness=em.softness, noise_amount=em.noise,
-                noise_freq=self.grid.voxel / max(em.noise_scale, 1e-3), time=self.time)
+                noise_freq=self.grid.voxel / max(em.noise_scale, 1e-3), time=self.time,
+                has_solid=self.has_solid, solid_tx=self.levels[0]['solid'] if self.has_solid else self.dummy)
 
     def _mix(self, sim, dt):
         amount = sim.mixing * 1e-4 * dt / self.grid.voxel ** 2

@@ -258,6 +258,22 @@ class SolverTests(unittest.TestCase):
             self.assertGreater(smoke[~outside].sum(), 10.0, mode)
             self.assertLess(smoke[outside].sum(), 1e-3 * smoke.sum(), mode)
 
+    def test_noise_does_not_emit_behind_walls(self):
+        """Noise swells an emitter. That part must not burn on the other side of a wall."""
+        g = grid(48)
+        wall = Shape('BOX', Matrix.Translation((0.45, 0, 1.0)), Vector((0.05, 2.0, 2.0)))
+        x = (np.arange(g.dims[0]) + 0.5) * g.voxel + g.to_world.translation.x
+        found = []
+        for colliders in ([], [wall]):
+            s = Solver(g)
+            s.step(Frame(g, SimParams(mixing=0.0, **STILL), colliders=colliders,
+                         emitters=[ball(r=0.35, noise=2.0, noise_scale=0.3)]))
+            smoke = s.read_scalars()[..., 0]
+            found.append((smoke[..., x < 0.4].sum(), smoke[..., x > 0.5].sum()))
+        self.assertGreater(found[0][1], 1.0)
+        self.assertEqual(found[1][1], 0.0)
+        self.assertGreater(found[1][0], 0.95 * found[0][0])
+
     def test_narrow_rooms_stay_stable(self):
         """Walls thinner than a coarse cell, slits and sealed cavities once made the solver diverge."""
         g = grid()
