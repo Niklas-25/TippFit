@@ -119,7 +119,7 @@ class PYROFLUX_PT_combustion(_DomainPanel, bpy.types.Panel):
     bl_label = "Combustion"
 
     def content(self, layout, p):
-        _column(layout, p, "ignition", "burn_rate", "heat", "flame_gain", "burn_smoke", "expansion")
+        _column(layout, p, "ignition", "burn_rate", "needs_air", "mixing", "blue_base", "heat", "radiation", "flame_gain", "burn_smoke", "expansion")
         _column(layout, p, "extinction", "soot")
         _column(layout, p, "smoke_fade", "temperature_fade", "fuel_fade", "flame_fade", heading="Dissipation ×")
         _column(layout, p, "smoke_loss", "fuel_loss", "flame_loss", heading="Dissipation −")
@@ -130,7 +130,7 @@ class PYROFLUX_PT_shading(_DomainPanel, bpy.types.Panel):
 
     def content(self, layout, p):
         _column(layout, p, "density", "smoke_color", "ambient", "shadow", "shadow_steps", "unlit")
-        _column(layout, p, "flame_intensity", "flame_temp", "fire_light", "use_blackbody")
+        _column(layout, p, "flame_intensity", "flame_opacity", "flame_temp", "glow_contrast", "fuel_glow", "fuel_color", "fire_light", "use_blackbody")
         if nodes.owner(p, "use_blackbody").use_blackbody:
             _prop(layout, p, "blackbody_scale")
         else:
@@ -143,7 +143,7 @@ class PYROFLUX_PT_sparks(_DomainPanel, bpy.types.Panel):
     bl_label = "Sparks"
 
     def content(self, layout, p):
-        _column(layout, p, "sparks", "spark_size", "spark_rate", "spark_life", "spark_speed", "spark_drag",
+        _column(layout, p, "sparks", "spark_width", "spark_trail", "spark_size", "spark_rate", "spark_life", "spark_speed", "spark_drag",
                 "spark_gravity")
 
 

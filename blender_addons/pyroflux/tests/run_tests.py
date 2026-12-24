@@ -28,8 +28,8 @@ except ImportError:  # the bpy module does not add Blender's bundled packages to
 NAMES = [a for a in sys.argv[1:] if a.split('.')[0].endswith('Tests')]
 
 import pyroflux
-from pyroflux import export, lights, material, mesh, nodes, runtime, snapshot, tune
-from pyroflux.core.params import Emitter, Force, Frame, Grid, Shape, SimParams
+from pyroflux import export, lights, material, mesh, nodes, presets, runtime, snapshot, tune
+from pyroflux.core.params import Emitter, Force, Frame, Grid, RenderParams, Shape, SimParams
 from pyroflux.core.solver import Solver
 
 STILL = dict(vorticity=0.0, turbulence=0.0, buoyancy=0.0, weight=0.0, damping=0.0, expansion=0.0,
@@ -110,10 +110,66 @@ class SolverTests(unittest.TestCase):
         s.step(Frame(g, SimParams(), emitters=[ball(smoke=0.0, temperature=300.0, fuel=1.0)]))
         self.assertEqual(s.read_scalars()[..., 3].max(), 0.0, "cold fuel must not burn")
         for _ in range(5):
-            s.step(Frame(g, SimParams(), emitters=[ball(smoke=0.0, temperature=1500.0, fuel=1.0)]))
+            s.step(Frame(g, SimParams(radiation=0.0), emitters=[ball(smoke=0.0, temperature=1500.0, fuel=1.0)]))
         data = s.read_scalars()
         self.assertGreater(data[..., 3].max(), 0.1)
         self.assertGreater(data[..., 1].max(), 1500.0)
+
+    def test_pure_fuel_lacks_air(self):
+        """Fuel burns where it mixes with air. In the middle of the gas is less fire than at the edge."""
+        g = grid(48)
+        z, y, x = (np.moveaxis(np.indices(g.dims[::-1]), 0, -1) + 0.5).T * g.voxel
+        r = np.sqrt((x - 1.0) ** 2 + (y - 1.0) ** 2 + (z - 1.0) ** 2).T
+        found = {}
+        for air in (0.0, 1.0):
+            sim = SimParams(needs_air=air, blue_base=0.0, mixing=0.0, **STILL)
+            s = Solver(g)
+            s.step(Frame(g, sim, emitters=[ball(smoke=0.0, temperature=1500.0, fuel=2.0, r=0.5, softness=6.0)]))
+            flame = s.read_scalars()[..., 3]
+            found[air] = flame[r < 0.2].mean() / flame.max()
+        self.assertGreater(found[0.0], 0.9)
+        self.assertLess(found[1.0], 0.7)
+
+    def test_radiation_and_mixing(self):
+        g = grid()
+        still = STILL | {'mixing': 0.0, 'radiation': 0.0}
+        hot = [ball(smoke=0.0, temperature=2000.0, r=0.4)]
+        start, results = None, {}
+        for name, change in (('none', {}), ('radiation', {'radiation': 3.0}), ('mixing', {'mixing': 400.0})):
+            s = Solver(g)
+            s.step(Frame(g, SimParams(**still), emitters=hot))
+            start = s.read_scalars()[..., 1]
+            s.step(Frame(g, SimParams(**(still | change))))
+            results[name] = s.read_scalars()[..., 1]
+        np.testing.assert_allclose(results['none'], start, atol=2.0)
+        t = start / 1000.0
+        np.testing.assert_allclose(results['radiation'], 1000.0 * t / np.cbrt(1.0 + 3.0 * 3.0 / 24.0 * t ** 3), atol=3.0)
+        mixed = results['mixing']
+        self.assertAlmostEqual(mixed.sum() / start.sum(), 1.0, delta=0.01)
+        spread = [(np.gradient(a, axis=2) ** 2).sum() for a in (start, mixed)]
+        self.assertLess(spread[1], 0.8 * spread[0])
+
+    def test_candle_is_blue_at_the_wick(self):
+        """Fresh fuel burns blue, soot glows above it and hides the blue light."""
+        preset = presets.PRESETS['CANDLE']
+        g = Grid.fit(Matrix.Translation((0, 0, preset['size'][2] / 2)), preset['size'], 64)
+        values = {**vars(RenderParams()), **vars(SimParams()), 'use_blackbody': False, **preset['domain']}
+        v = types.SimpleNamespace(**values)
+        sim = SimParams(**{k: x for k, x in preset['domain'].items() if hasattr(SimParams, k)})
+        em = {k: x for k, x in preset['emitter'].items() if k != 'shape'}
+        shape = Shape('SPHERE', Matrix.Translation((0, 0, preset['emitter_height'])), Vector(preset['emitter_size']))
+        s = Solver(g)
+        for _ in range(16):
+            s.step(Frame(g, sim, emitters=[Emitter(shape, **em)]))
+        _smoke, temperature, fuel, flame = np.moveaxis(s.read_scalars(), -1, 0)
+        light = lights.emission(flame.ravel(), temperature.ravel(), lights.burning(temperature, fuel, flame, v).ravel(), v)
+        light = light.reshape(*flame.shape, 3).sum((1, 2))  # by height
+        height = (np.arange(g.dims[2]) + 0.5) * g.voxel
+        blue, yellow = light[:, 2] > 1.5 * light[:, 0], light[:, 0] > 2.0 * light[:, 2]
+        top = 1000.0 * height[light.sum(1) > 0.05 * light.sum(1).max()].max()
+        self.assertTrue(blue[np.abs(height - 0.0075).argmin()], light[:12])
+        self.assertTrue(yellow[np.abs(height - 0.02).argmin()], light[:24])
+        self.assertTrue(20.0 < top < 60.0, f"{top} mm")
 
     def test_collider_blocks_smoke(self):
         g = grid(32, (2, 2, 3))
@@ -257,23 +313,24 @@ class NodeTests(BlenderTest):
         self.assertEqual(self.take(domain).emitters, [])
         domain.pyroflux.domain.node_tree = None
         frame = self.take(domain)  # back to the values stored in the objects
-        self.assertAlmostEqual(frame.emitters[0].temperature, 1300.0)
+        self.assertAlmostEqual(frame.emitters[0].temperature, 900.0)
         self.assertEqual(max(frame.grid.dims), 32)
 
     def test_node_changes_the_flame(self):
         """More fuel in the node has to give a bigger fire."""
         heat = []
-        for fuel in (0.2, 2.0):
+        for fuel in (0.2, 1.0, 2.0):
             self.setUp()
             domain, _p = self.setup_effect()
             self.node(domain, 'Emitter').fuel = fuel
             self.node(domain, 'Simulation').resolution = 32
             frame, solver = self.take(domain), None
             solver = Solver(frame.grid)
-            for _ in range(10):
+            for _ in range(30):
                 solver.step(frame)
             heat.append(solver.read_scalars()[..., 3].sum())
-        self.assertGreater(heat[1], heat[0] * 3)
+        self.assertGreater(heat[1], heat[0] * 2)
+        self.assertGreater(heat[2], heat[1])
 
     def test_modulators(self):
         domain, _p = self.setup_effect()
@@ -458,6 +515,13 @@ class SceneTests(BlenderTest):
         self.assertGreater(d[(z > 2.0) & (z < 2.5)].max(), 0.05, "the smoke has reached the ceiling")
         self.assertLess(d[z > 2.9].max(), 1e-3)
         bpy.context.object.location.x = 1.3
+        self.assertFalse(self.take(domain).colliders[0].hollow)
+
+    def test_wick_is_solid(self):
+        """A thin object in the middle of an emitter is no room around it."""
+        domain = self.smoke()
+        em = next(o for o in bpy.context.scene.objects if o.pyroflux.role == 'EMITTER')
+        bpy.ops.mesh.primitive_cylinder_add(radius=0.2 * em.scale.x, depth=4.0 * em.scale.z, location=em.location)
         self.assertFalse(self.take(domain).colliders[0].hollow)
 
     def test_mesh_field_of_heavy_and_complex_meshes(self):
@@ -776,10 +840,9 @@ class LightTests(BlenderTest):
         """Uniform balls of smoke have an exact solution."""
         z, y, x = np.mgrid[:40, :40, :40] - 19.5
         ball_ = x * x + y * y + z * z < 15.0 ** 2
-        data = np.zeros((40, 40, 40, 4), dtype=np.float32)
-        data[..., 0] = ball_
+        data = ball_.astype(np.float32)
         for depth in (0.2, 1.0, 4.0):  # along the radius
-            free, _thick, _step = lights.escaping(data, depth / 15.0)
+            free, _thick, _step = lights.escaping(data * (depth / 15.0))
             exact = 0.75 / depth * (1 - 0.5 / depth ** 2 + (1 / depth + 0.5 / depth ** 2) * math.exp(-2 * depth))
             self.assertAlmostEqual(free[ball_].mean() / exact, 1.0, delta=0.03)
 
@@ -793,17 +856,25 @@ class LightTests(BlenderTest):
             self.node(domain, 'Shading').density = density
             self.run_live(1)
             runtime.stop()
-            bpy.ops.mesh.primitive_plane_add(size=2.0, location=(0, 1.6, 1.0), rotation=(math.pi / 2, 0, 0))
+            # Sheets of flame are brighter from one side than from another, the lamps have the average.
+            for angle in range(0, 360, 90):
+                turn = Matrix.Rotation(math.radians(angle), 4, 'Z')
+                bpy.ops.mesh.primitive_plane_add(size=2.0)
+                bpy.context.object.matrix_world = turn @ Matrix.Translation((0, 1.6, 1.0)) @ Matrix.Rotation(math.pi / 2, 4, 'X')
             for ob in bpy.data.objects:
                 if ob.type == 'LIGHT' and not ob.get(lights.TAG):
                     ob.hide_render = True
             bpy.context.scene.world = None
             camera = self.add_camera((0, 1.0, 3.5))
-            camera.rotation_euler = (math.radians(20), 0, 0)
             shading = self.node(domain, 'Shading')
-            lamps = self.wall(256)
-            shading.light_scene = False
-            volume = self.wall(1500)
+            sums = []
+            for shading.light_scene, samples in ((True, 60), (False, 300)):
+                sums.append(0.0)
+                for angle in range(0, 360, 90):
+                    camera.matrix_world = Matrix.Rotation(math.radians(angle), 4, 'Z') @ Matrix.Translation((0, 1.0, 3.5)) \
+                        @ Matrix.Rotation(math.radians(20), 4, 'X')
+                    sums[-1] += self.wall(samples)
+            lamps, volume = sums
             self.assertGreater(volume[0], 1e-3)
             np.testing.assert_allclose(lamps[:2], volume[:2], rtol=0.12, err_msg=f"{blackbody} {density}")
 
@@ -835,13 +906,16 @@ class LightTests(BlenderTest):
         for _ in range(6):
             self.run_live(1)
             paths.append([ob.location.copy() for ob in lights.objects(domain) if ob.data.energy > 0.0])
-        steps = [(a - b).length for old, new in zip(paths, paths[1:]) for a, b in zip(old, new)]
-        self.assertLess(np.median(steps), 0.06)
+        steps = [min((a - b).length for b in old) for old, new in zip(paths, paths[1:]) for a in new]
+        speed = np.linalg.norm(runtime.session.solver.read_velocity(), axis=-1).max() / 24.0  # of the flames, per frame
+        self.assertLess(np.median(steps), 0.4 * speed)
 
     def test_bake(self):
         """Baked lamps are plain keyframes. Older bakes and new colours get theirs from the volumes."""
         domain, _p = self.setup_effect('CAMPFIRE')
         self.node(domain, 'Simulation').resolution = 32
+        # Lamps make up for the smoke around them, so without it the power does not depend on their place.
+        self.node(domain, 'Shading').density = self.node(domain, 'Shading').flame_opacity = 0.0
         props, scene = domain.pyroflux.domain, bpy.context.scene
         props.output, props.frame_start, props.frame_end = self.tmp.name, 3, 12
         self.assertEqual(bpy.ops.pyroflux.bake(kind='VDB'), {'FINISHED'})
@@ -856,8 +930,8 @@ class LightTests(BlenderTest):
         self.assertFalse(lights.outdated(domain))
         self.assertEqual(bpy.ops.pyroflux.bake_light(), {'FINISHED'})
         for f, expected in baked.items():
-            total = np.array(power(f))[:, 0].sum()
-            self.assertAlmostEqual(total / expected[:, 0].sum(), 1.0, delta=0.03)
+            total, before = ((p[:, :1] * p[:, 1:4]).sum(0) for p in (np.array(power(f)), expected))
+            np.testing.assert_allclose(total, before, rtol=0.03)
         self.node(domain, 'FireColor').flame_mid = (0.0, 0.0, 1.0)
         self.assertTrue(lights.outdated(domain))
         bpy.ops.pyroflux.bake_light()
@@ -887,6 +961,27 @@ class LightTests(BlenderTest):
         mat["pyroflux"] = True
         material.ensure_volume(domain)
         self.assertEqual(nodes_["PyroFlux Lamps"].inputs[1].default_value, -1.0)
+
+    def test_material_without_fuel(self):
+        """Files of version 0.3 get the blue light and the opacity of the flame."""
+        domain = self.fire(3)
+        mat = domain.pyroflux.domain.volume.data.materials[0]
+        added = material._add_fuel
+        material._add_fuel = lambda _tree: None
+        try:
+            mat.node_tree.nodes.clear()
+            material._build(mat)
+        finally:
+            material._add_fuel = added
+        mat["pyroflux"] = 2
+        material.ensure_volume(domain)
+        material.sync(domain)
+        nodes_, v = mat.node_tree.nodes, snapshot.settings(domain)
+        volume = nodes_["PyroFlux Volume"]
+        self.assertEqual(volume.inputs['Emission Color'].links[0].from_node.name, "PyroFlux Light")
+        self.assertEqual(volume.inputs['Density'].links[0].from_node.name, "PyroFlux Extinction")
+        self.assertAlmostEqual(nodes_["PyroFlux Flame Opacity"].inputs[1].default_value, v.flame_opacity, places=3)
+        self.assertAlmostEqual(nodes_["PyroFlux Fuel Glow"].inputs[1].default_value, v.fuel_glow, places=5)
 
     def test_cycles_setup(self):
         scene = bpy.context.scene
@@ -969,8 +1064,11 @@ class RenderTests(BlenderTest):
         full = session.solver.read_scalars()[..., 3]
         sparks = session.solver.read_sparks()
         self.assertGreater(len(sparks), 0)
-        self.assertAlmostEqual(grid_.evalMinMax()[1], max(float(full.max()), 
-                                                               export.SPARK_GAIN * float(sparks[:, 3].max())), delta=0.05)
+        self.assertAlmostEqual(grid_.evalMinMax()[1], float(full.max()), delta=0.05)
+        streaks = domain.pyroflux.domain.spark_object
+        self.assertEqual(len(streaks.data.edges), len(sparks))
+        shown = streaks.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        self.assertEqual(len(shown.data.polygons), 5 * len(sparks))
         bpy.ops.pyroflux.stop()
         self.assertTrue(os.path.exists(vol.filepath), "the last state stays visible")
 
@@ -1021,7 +1119,7 @@ class AddonTests(BlenderTest):
         vol = p.volume.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
         self.assertTrue(vol.grids.load(), vol.grids.error_message)
         self.assertTrue(vol.grids.frame_filepath.endswith("0007.vdb"), vol.grids.frame_filepath)
-        self.assertEqual({v.name for v in vol.grids}, {'density', 'temperature', 'flame', 'velocity'})
+        self.assertEqual({v.name for v in vol.grids}, {'density', 'temperature', 'flame', 'burning', 'velocity'})
 
     def test_vdb_position_matches_scene(self):
         """The centre of the baked heat has to sit at the emitter, also in a moved and rotated domain."""

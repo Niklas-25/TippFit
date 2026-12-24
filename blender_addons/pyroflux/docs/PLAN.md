@@ -1,6 +1,6 @@
 # 10-Punkte-Plan: EmberGen-Funktionalität in Blender
 
-Stand: 24.12.2026, Version 0.2.0
+Stand: 24.12.2026, Version 0.4.0
 
 ## Ausgangslage
 
@@ -51,9 +51,19 @@ $$\frac{\partial \mathbf{u}}{\partial t} + (\mathbf{u}\cdot\nabla)\mathbf{u} = -
 
 ### 3. Verbrennung ✅
 
-Mit Brennstoff $F$, Temperatur $T$, Flamme $\Phi$ und Rauch $S$ gilt für $T > T_\text{Zünd}$:
+Mit Brennstoff $F$, Temperatur $T$, glühendem Ruß $\Phi$ und Rauch $S$ brennt pro Sekunde der Anteil $k\,b/F$ mit
 
-$$\Delta F = F\left(1 - e^{-k\,\Delta t}\right), \quad T \mathrel{+}= h\,\Delta F, \quad \Phi \mathrel{+}= g\,\Delta F, \quad s = e\,\Phi$$
+$$b = \sigma\!\left(\frac{T}{T_\text{Zünd}}\right)\frac{F}{1 + (2aF)^2}$$
+
+- $\sigma$ steigt von $0{,}8$ bis $1{,}2\,T_\text{Zünd}$ weich von 0 auf 1. $a$ ist *Needs Air*: Reiner Brennstoff brennt
+  langsam, am schnellsten geht es bei $F = \frac{1}{2a}$, also an der Grenze zur Luft. So entstehen Flammenhäute statt
+  gefüllter Wolken.
+- Hitze und Ruß: $T \mathrel{+}= h\,\Delta F$ und
+  $\Phi \mathrel{+}= g\,\Delta F\left[1 - \beta + \beta\,\min(0{,}1 + 15\,\Phi,\,1)\right]$. Ruß wächst auf Ruß, mit *Blue Base* $\beta$ bleibt
+  frisches Gas deshalb zuerst rußfrei und blau.
+- Strahlung $\dot T = -c\,T^4$, exakt gelöst: $T' = T\left(1 + 3c\,\Delta t\,T^3\right)^{-1/3}$ mit $T$ in $1000\,\mathrm{K}$
+- Mischung von $T$, $F$ und $\Phi$ durch Diffusion in physikalischen Einheiten, dazu ein kleiner Anteil, der mit der
+  Geschwindigkeit wächst und die Wirbel unterhalb der Voxelgröße ersetzt
 
 Unter $T_\text{Ext}$ wird $\Phi$ zu $S$. Beide Dissipationsarten von EmberGen (× und −) sind vorhanden.
 
@@ -102,18 +112,25 @@ aktuellen Szene und wählt danach die Auflösung. Feste Vorgaben wären ohne Mes
 Raymarching mit Lichtvolumen: Lampen der Szene mit Schatten, Umgebungslicht, Feuerschein auf dem Rauch,
 Farbverlauf oder Schwarzkörper, Funken. Die Tiefe wird geschrieben, damit Szenenobjekte das Volumen verdecken.
 
+**Farbe der Flamme:** Mit $t = \frac{T - T_\text{min}}{T_\text{max} - T_\text{min}} \in [0, 1]$, Farbverlauf $\mathbf{c}(t)$ und Kontrast $\gamma$ strahlt
+ein Voxel pro Meter
+
+$$\mathbf{j} = I\left[\Phi\,t^{\gamma}\,\mathbf{c}(t) + q\,\mathbf{c}_\text{Gas}\,b\,\min(4b, 1)\,e^{-10\,\Phi}\right], \qquad \kappa = \rho\,S + \kappa_\Phi\,\Phi$$
+
+Der zweite Teil ist das blaue Leuchten der Verbrennung selbst. Es kommt aus brennstoffreichem Gas vor der Rußzone. Der Ruß
+verschluckt über $\kappa_\Phi$ auch Licht, das gibt der Flamme Tiefe. Vorschau, Material und Lampen rechnen mit derselben Formel.
+
+**Funken** sind Kanten in einem Mesh, eine je Funke und Bild. Geometry Nodes blenden das aktuelle Bild ein und geben den
+Kanten eine Dicke. Der Bake braucht dafür weder Zusatzdateien noch das Add-on.
+
 **Alle Renderer:** Der Draw-Callback schreibt den aktuellen Zustand als VDB in den temporären Ordner, der Timer weist die
 Datei einem Volume-Objekt zu. Dessen Material rechnet dieselben Farben wie die Vorschau. Mittlere Helligkeit (Rot) im
-Vergleich, linear gemessen:
+Vergleich, linear gemessen mit Version 0.3:
 
 | Szene | Vorschau | EEVEE | Cycles |
 |---|---|---|---|
 | Lagerfeuer ohne Funken | 0,0197 | 0,0194 | 0,0197 |
-| Lagerfeuer mit Funken, Auflösung 64 | 0,0242 | 0,0345 | 0,0350 |
 | Rauch mit Sonne | 0,0037 | 0,0037 | 0,0045 |
-
-Funken sind im VDB mindestens einen Voxel groß, in der Vorschau nur wenige Pixel. Daher der Unterschied bei kleiner
-Auflösung.
 
 **Feuer als Lichtquelle (Cycles):** Cycles sampelt leuchtende Volumen nicht gezielt, ein Strahl muss die Flamme zufällig
 treffen. Deshalb teilt `lights.py` die Flamme in Gruppen, und jede wird zu einer Kugellampe. Strahlt das Volumen $j$ pro
@@ -122,7 +139,9 @@ Meter ab, gilt für die Leistung einer Lampe am Ort $\mathbf{x}_L$
 $$P = \frac{4\pi}{\bar T(\mathbf{x}_L)} \int j\,\bar T\,\mathrm{d}V, \qquad \bar T(\mathbf{x}) = \frac{1}{4\pi}\oint e^{-\tau(\mathbf{x},\,\omega)}\,\mathrm{d}\omega$$
 
 $\bar T$ ist der Teil des Lichts, der den Rauch verlässt, berechnet über die 26 Lebedev-Richtungen. Er entscheidet, wo die
-Lampen sitzen: Bei einem Feuerball kommt fast alles Licht aus der Außenschicht. Das Material blendet das eigene Licht des
+Lampen sitzen: Bei einem Feuerball kommt fast alles Licht aus der Außenschicht. Eine Lampe mit Radius $r$ ragt aus dem Rauch
+heraus, deshalb wird $\bar T(\mathbf{x}_L)$ für jede Lampe ab dem Abstand $\frac{2}{3}r$ neu verfolgt. An Hindernissen endet der Radius,
+sonst schiene die Lampe durch dünne Wände. Das Material blendet das eigene Licht des
 Volumens für diffuse Strahlen aus, damit nichts doppelt zählt. Rauch, Spiegelungen und Kamera sehen weiter die Flamme.
 
 Licht auf den Flächen der Testszenen, die nur das Feuer beleuchtet, verglichen mit reiner Pfadverfolgung (100 gegen 400
@@ -163,7 +182,7 @@ Bildsequenz und Flipbook als PNG oder EXR, mit den Pässen Combined, Smoke und E
 
 ### 10. Qualitätssicherung und Ausbau 🔶
 
-66 automatische Tests decken Physik, Kraftfelder, Hindernisse, Nodes, alle drei Renderer, Export und Animation ab. Sie laufen unter Blender 5.2.0 und
+71 automatische Tests decken Physik, Kraftfelder, Hindernisse, Nodes, alle drei Renderer, Export und Animation ab. Sie laufen unter Blender 5.2.0 und
 5.3.1. Die Oberfläche wurde unter 5.3.1 mit OpenGL und Vulkan geprüft, allerdings nur mit einem Software-Treiber. Offen, nach Nutzen geordnet:
 
 1. Messung auf der RTX 5060 Ti unter Windows, danach AMD, Intel und Apple
@@ -171,7 +190,7 @@ Bildsequenz und Flipbook als PNG oder EXR, mit den Pässen Combined, Smoke und E
    werden überall gerechnet
 3. Upscaling, nahtlose Schleifen, Hourglass-Filter
 4. Partikel als Emitter samt Alembic-Export, Vorticles, Vektorfelder
-5. Weitere Pässe (Six-Point, Normalen, Bewegungsvektoren), farbiger Rauch, Sauerstoffmodell, Volume Processing
+5. Weitere Pässe (Six-Point, Normalen, Bewegungsvektoren), farbiger Rauch, Volume Processing
 
 ### Belastungstest
 
@@ -194,7 +213,7 @@ ohne Meldung weg.
 
 | EmberGen | PyroFlux |
 |---|---|
-| Simulation, Combustion, Dissipation, Projection | ✅ ohne Diffusion, Sauerstoff und Masken |
+| Simulation, Combustion, Dissipation, Projection | ✅ Sauerstoff nur angenähert (*Needs Air*), ohne Masken |
 | Emitter: Volume | ✅ |
 | Emitter: Particles | 🔶 nur sichtbare Funken, sie speisen nichts in die Simulation ein |
 | Collider | ✅ ohne Reibung und Abprallen |

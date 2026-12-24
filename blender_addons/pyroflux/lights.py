@@ -26,7 +26,8 @@ CONSTANT = 0  # interpolation of keyframes
 # Weights of the 26 directions of a cube, by the number of axes involved: exact up to the 7th degree on a sphere
 LEBEDEV = {1: 1.0 / 21.0, 2: 4.0 / 105.0, 3: 9.0 / 280.0}
 FREEDOM = 1.2  # lamps stand where this much more light gets out than on average, higher values push them into walls
-REACH = 0.3  # largest lamp radius, as a part of the mean free path in the smoke
+ROOM = 6  # cells around a lamp that are searched for walls
+REACH = 0.9  # largest lamp radius, as a part of the mean free path in the smoke
 BINS = 24  # cells along the longest side of the flame that are grouped
 # Blackbody node of Cycles: upper limit [K], then a / T + b * T + c for red and green, a cubic polynomial for blue
 _BLACKBODY = np.array((
@@ -55,12 +56,21 @@ def blackbody(kelvin):
     return np.maximum(np.stack((red, green, blue), -1), 0.0).astype(np.float32)
 
 
-def emission(flame, temperature, v):
-    """Emitted light per metre at a flame intensity of 1, [n] -> [n, 3]. Same formula as in the material."""
+def burning(temperature, fuel, flame, v):
+    """Fuel that burns with its own colour, see core/glsl/burning.glsl and flame_color.glsl."""
+    hot = np.clip((temperature / max(v.ignition, 1.0) - 0.8) / 0.4, 0.0, 1.0)
+    rate = hot * hot * (3.0 - 2.0 * hot) * fuel / (1.0 + (2.0 * v.needs_air * fuel) ** 2)
+    return rate * np.minimum(4.0 * rate, 1.0) * np.exp(-10.0 * flame)
+
+
+def emission(flame, temperature, burnt, v):
+    """Emitted light per metre at a flame intensity of 1, [n] -> [n, 3]. Same formula as in the material.
+
+    `burnt`: result of `burning`."""
     lo, hi = v.flame_temp
     t = np.clip((temperature - lo) / max(hi - lo, 1.0), 0.0, 1.0)
     if v.use_blackbody:
-        color, gain = blackbody(temperature * v.blackbody_scale), t
+        color = blackbody(temperature * v.blackbody_scale)
     else:
         def ease(a, b):
             x = np.clip((t - a) / (b - a), 0.0, 1.0)
@@ -68,22 +78,23 @@ def emission(flame, temperature, v):
 
         low, mid, high = (np.array(c, dtype=np.float32) for c in (v.flame_low, v.flame_mid, v.flame_high))
         color = low + (mid - low) * ease(0.0, 0.5)
-        color, gain = color + (high - color) * ease(0.5, 1.0), 0.15 + 0.85 * t
-    return color * (gain * flame)[:, None]
+        color = color + (high - color) * ease(0.5, 1.0)
+    fuel = np.array(v.fuel_color, dtype=np.float32) * v.fuel_glow
+    return color * (t ** v.glow_contrast * flame)[:, None] + fuel * burnt[:, None]
 
 
-def escaping(data, density):
+def escaping(extinction):
     """Part of the light of every voxel that leaves the smoke, on average over 26 directions.
 
-    `density`: extinction [1/voxel] per unit of smoke. Returns this part and the extinction [1/voxel] as coarser grids,
+    `extinction`: [1/voxel]. Returns this part and the extinction [1/voxel] as coarser grids,
     and the size of their cells."""
-    smoke = data[..., 0]
+    smoke = extinction
     step = max(1, math.ceil(max(smoke.shape) / 96))
     if step > 1:
         smoke = np.pad(smoke, [(0, -n % step) for n in smoke.shape])
         z, y, x = (n // step for n in smoke.shape)
         smoke = smoke.reshape(z, step, y, step, x, step).mean((1, 3, 5))
-    depth = smoke * (density * step)
+    depth = smoke * step
     result = np.zeros_like(depth)
     for direction in itertools.product((-1, 0, 1), repeat=3):
         steps = sum(map(abs, direction))
@@ -105,31 +116,69 @@ def escaping(data, density):
     return result, depth / step, step
 
 
-def group(data, v, count, old=None, density=0.0):
+def leaving(extinction, centres, radii, step):
+    """Part of the light of round lamps that leaves the smoke, on average over 26 directions.
+
+    `extinction`: [1/voxel] in cells of `step` voxels, `centres` [n, (z, y, x)] and `radii` in cells."""
+    directions = np.array([d for d in itertools.product((-1, 0, 1), repeat=3) if any(d)], dtype=np.float32)
+    weights = np.array([LEBEDEV[int(np.abs(d).sum())] for d in directions])
+    directions /= np.linalg.norm(directions, axis=1, keepdims=True)
+    smoke = np.pad(extinction, 1)  # nothing outside
+    # The side that is seen is a disc, on average it lies 2/3 of the radius in front of the centre.
+    place = centres[:, None] + directions * (radii[:, None, None] * 2.0 / 3.0) + 1.0
+    depth = np.zeros(place.shape[:2])
+    for i in range(math.ceil(math.sqrt(3) * max(extinction.shape))):
+        cells = np.clip(place + directions * (i + 0.5), 0, np.array(smoke.shape) - 1).astype(int)
+        depth += smoke[cells[..., 0], cells[..., 1], cells[..., 2]]
+    return np.exp(-depth * step) @ weights
+
+
+def clearance(solid, step):
+    """Free cells between every cell of `step` voxels and the next obstacle, up to ROOM."""
+    if step > 1:
+        solid = np.pad(solid, [(0, -n % step) for n in solid.shape])
+        z, y, x = (n // step for n in solid.shape)
+        solid = solid.reshape(z, step, y, step, x, step).max((1, 3, 5))
+    near = np.pad(solid > 0.0, 1)
+    result = np.zeros(near.shape, dtype=np.float32)
+    for _ in range(ROOM):
+        result += ~near
+        grown = near.copy()
+        for axis in range(3):
+            a, b = np.moveaxis(near, axis, 0), np.moveaxis(grown, axis, 0)
+            b[1:] |= a[:-1]
+            b[:-1] |= a[1:]
+        near = grown
+    return result[1:-1, 1:-1, 1:-1]
+
+
+def group(data, v, count, old=None, voxel=0.0):
     """Split the flame into at most `count` groups.
 
-    `data`: [z, y, x, channels] of the solver. Returns (centres [n, 3], radii [n], emitted light [n, 3]) in voxels, or
-    None without fire. `old`: centres of the last frame, so that the lamps move instead of jumping. `density`: see
-    `escaping`."""
-    burning = np.nonzero(data[..., 3] > 0.002)
-    if not len(burning[0]) or count < 1:
+    `data`: [z, y, x, (smoke, temperature, burning fuel, flame, maybe obstacles)]. Returns (centres [n, 3], radii [n],
+    emitted light [n, 3]) in voxels, or None without fire. `old`: centres of the last frame, so that the lamps move instead
+    of jumping. `voxel`: size [m], 0 ignores that smoke and flames absorb light."""
+    bright = np.nonzero(data[..., 3] + (data[..., 2] if v.fuel_glow > 0.0 else 0.0) > 0.002)
+    if not len(bright[0]) or count < 1:
         return None
-    first = np.array([a.min() for a in burning])
-    box = np.pad(data[tuple(slice(a.min(), a.max() + 1) for a in burning)][..., (3, 1)], ((1, 1),) * 3 + ((0, 0),))
+    first = np.array([a.min() for a in bright])
+    box = np.pad(data[tuple(slice(a.min(), a.max() + 1) for a in bright)][..., (3, 1, 2)], ((1, 1),) * 3 + ((0, 0),))
     # The renderer blends between the voxels. Simpson's rule: 1/3 of the voxels, 2/3 of the points between them.
     middle = box
     for axis in range(3):
         middle = 0.5 * (np.take(middle, range(1, middle.shape[axis]), axis) +
                         np.take(middle, range(middle.shape[axis] - 1), axis))
-    free, thick, step = escaping(data, density) if density > 0.0 else (None, None, 1)
+    dense = voxel > 0.0 and max(v.density, v.flame_opacity) > 0.0
+    free, thick, step = escaping((data[..., 0] * v.density + data[..., 3] * v.flame_opacity) * voxel) \
+        if dense else (None, None, 1)
 
     def look(field, place):  # [n, (z, y, x)]
         return field[tuple(np.clip(place / step, 0, np.array(field.shape) - 1).astype(int).T)]
 
     light, pos = [], []
     for values, share, offset in ((box, 1.0 / 3.0, -0.5), (middle, 2.0 / 3.0, 0.0)):
-        cells = np.nonzero(values[..., 0] > 1e-3)
-        glow = emission(values[(*cells, 0)], values[(*cells, 1)], v) * share
+        cells = np.nonzero(values[..., 0] + values[..., 2] > 1e-3)
+        glow = emission(*values[cells].T, v) * share
         place = np.stack(cells, -1) + first + offset  # z, y, x
         if free is not None:
             glow *= look(free, place)[:, None]
@@ -187,14 +236,20 @@ def group(data, v, count, old=None, density=0.0):
         return centres, radii, lights
     # Deep in the smoke small moves change a lot, the light would flicker. So take a place with less smoke.
     clear = look(free, points[:, ::-1])
+    walls = clearance(data[..., 4], step) if data.shape[-1] > 4 else None
+    room = look(walls, points[:, ::-1]) if walls is not None else np.full(len(points), ROOM)
     for i, name in enumerate(np.nonzero(used)[0]):
         members = np.nonzero(nearest == name)[0]
         typical = np.average(clear[members], weights=total[members])
-        good = members[clear[members] >= min(FREEDOM * typical, 0.98 * clear[members].max())]
+        off_wall = members[room[members] >= min(3, room[members].max())]
+        good = off_wall[clear[off_wall] >= min(FREEDOM * typical, 0.98 * clear[off_wall].max())]
         centres[i] = points[good[gaps[good, i].argmin()]]
-    lights = lights / np.maximum(look(free, centres[:, ::-1]), 0.02)[:, None]
-    # In dense smoke the near side of a large lamp would shine through while its centre does not.
+    # Small lamps burn spots into near walls, large ones reach out of the smoke that their light has to cross.
     radii = np.minimum(radii, REACH / np.maximum(look(thick, centres[:, ::-1]), 1e-6))
+    if walls is not None:  # light must not reach through a wall
+        distance = look(walls, centres[:, ::-1])
+        radii = np.where(distance < ROOM, np.minimum(radii, np.maximum(distance - 0.5, 0.25) * step), radii)
+    lights = lights / np.maximum(leaving(thick, centres[:, ::-1] / step, radii / step, step), 0.02)[:, None]
     return centres, radii, lights
 
 
@@ -208,7 +263,7 @@ def lamps(data, to_world, v, old=()):
     if old:
         inverse = to_world.inverted()
         old = np.array([inverse @ item[0] for item in old])
-    result = group(data, v, v.fire_lamps, old if len(old) else None, v.density * voxel)
+    result = group(data, v, v.fire_lamps, old if len(old) else None, voxel)
     if result is None:
         return []
     return [(to_world @ Vector(centre), float(radius) * voxel, tuple(float(c) for c in light / light.max()),
@@ -347,7 +402,7 @@ def sync(domain, values):
 
 def color_key(v):
     """Settings a bake of the lamps depends on. The brightness is not one of them."""
-    parts = [v.fire_lamps, *v.flame_temp, v.use_blackbody, v.density]
+    parts = [v.fire_lamps, *v.flame_temp, v.use_blackbody, v.density, v.flame_opacity, v.glow_contrast, v.fuel_glow, *v.fuel_color]
     parts += [v.blackbody_scale] if v.use_blackbody else [*v.flame_low, *v.flame_mid, *v.flame_high]
     return " ".join(f"{float(p):.4g}" for p in parts)
 
@@ -357,14 +412,14 @@ def from_vdb(path, v, old=()):
     import openvdb as vdb
 
     grids = {g.name: g for g in vdb.readAll(path)[0]}
-    flame = grids.get('flame')
-    if flame is None or not flame.activeVoxelCount():
+    if not any(name in grids and grids[name].activeVoxelCount() for name in ('flame', 'burning')):
         return []
+    flame = grids.get('flame', grids.get('burning'))
     boxes = [g.evalActiveVoxelBoundingBox() for name, g in grids.items()
-             if name in {'flame', 'density'} and g.activeVoxelCount()]
+             if name in {'flame', 'burning', 'density'} and g.activeVoxelCount()]
     lo, hi = np.min([b[0] for b in boxes], 0), np.max([b[1] for b in boxes], 0)
-    data = np.zeros((*(hi - lo + 1)[::-1], 4), dtype=np.float32)
-    for name, channel in (('flame', 3), ('temperature', 1), ('density', 0)):
+    data = np.zeros((*(hi - lo + 1)[::-1], 5 if 'solid' in grids else 4), dtype=np.float32)
+    for name, channel in (('flame', 3), ('burning', 2), ('temperature', 1), ('density', 0), ('solid', 4)):
         if name in grids:
             values = np.zeros(tuple(hi - lo + 1), dtype=np.float32)
             grids[name].copyToArray(values, ijk=tuple(int(c) for c in lo))

@@ -66,7 +66,8 @@ _BC = {'dims': 'IVEC3', 'has_solid': 'INT', 'coarse': 'INT'} | _SIDES
 _SHAPE = {'dims': 'IVEC3', 'origin': 'IVEC3', 'shape': 'INT', 'to_local': 'MAT4', 'ext': 'VEC3',
           'sdf_scale': 'FLOAT', 'motion': 'MAT4', 'motion_scale': 'FLOAT'}
 FLAME = {'flame_low': 'VEC3', 'flame_mid': 'VEC3', 'flame_high': 'VEC3', 'temp_lo': 'FLOAT',
-         'temp_hi': 'FLOAT', 'flame_intensity': 'FLOAT', 'use_blackbody': 'INT', 'blackbody_scale': 'FLOAT'}
+         'temp_hi': 'FLOAT', 'flame_intensity': 'FLOAT', 'use_blackbody': 'INT', 'blackbody_scale': 'FLOAT',
+         'glow_contrast': 'FLOAT', 'flame_opacity': 'FLOAT', 'fuel_glow': 'FLOAT', 'fuel_color': 'VEC3', 'ignition': 'FLOAT', 'needs_air': 'FLOAT'}
 _3D, _H4, _R32 = 'FLOAT_3D', 'RGBA16F', 'R32F'
 _TRACE = {'dims': 'IVEC3', 'k': 'FLOAT'}
 
@@ -98,10 +99,12 @@ SPECS = {
                    {'dims': 'IVEC3'}),
     'open_faces': (['common', 'open_faces'], {'out_img': (_H4, _3D, W)}, {'src_tx': _3D},
                    {'dims': 'IVEC3', 'from_mask': 'INT'}),
-    'combust': (['combust'], {'scalar_img': (_H4, _3D, RW)}, {'solid_tx': _3D},
+    'combust': (['burning', 'combust'], {'scalar_img': (_H4, _3D, RW)}, {'solid_tx': _3D},
                 {'dims': 'IVEC3', 'has_solid': 'INT', 'dt': 'FLOAT', 'ignition': 'FLOAT',
-                 'burn_rate': 'FLOAT', 'heat': 'FLOAT', 'flame_gain': 'FLOAT', 'burn_smoke': 'FLOAT',
+                 'burn_rate': 'FLOAT', 'needs_air': 'FLOAT', 'blue_base': 'FLOAT', 'radiation': 'FLOAT', 'heat': 'FLOAT', 'flame_gain': 'FLOAT', 'burn_smoke': 'FLOAT',
                  'extinction': 'FLOAT', 'soot': 'FLOAT', 'keep': 'VEC4', 'loss': 'VEC4'}),
+    'diffuse': (['common', 'diffuse'], {'out_img': (_H4, _3D, W)}, {'src_tx': _3D, 'tile_tx': _3D, 'solid_tx': _3D,
+                'vel_tx': _3D}, {'dims': 'IVEC3', 'has_solid': 'INT', 'amount': 'FLOAT', 'k': 'FLOAT'}),
     'curl': (['vel_sample', 'curl'], {'out_img': (_H4, _3D, W)}, {'vel_tx': _3D}, {'dims': 'IVEC3'}),
     'confine': (['common', 'confine'], {'out_img': (_H4, _3D, W)}, {'curl_tx': _3D}, {'dims': 'IVEC3'}),
     'forces': (['common', 'forces'], {'vel_img': (_H4, _3D, RW)}, {'scalar_tx': _3D, 'conf_tx': _3D},
@@ -128,12 +131,12 @@ SPECS = {
     'tiles': (['tiles'], {'out_img': ('R16F', _3D, W)}, {'scalar_tx': _3D}, {'dims': 'IVEC3'}, (4, 4, 4)),
     'tiles_dilate': (['tiles_dilate'], {'out_img': ('R16F', _3D, W)}, {'src_tx': _3D},
                      {'dims': 'IVEC3'}, (4, 4, 4)),
-    'light': (['common', 'flame_color', 'light'], {'out_img': (_H4, _3D, W)},
+    'light': (['common', 'burning', 'flame_color', 'light'], {'out_img': (_H4, _3D, W)},
               {'scalar_tx': _3D, 'tile_tx': _3D},
               FLAME | {'dims': 'IVEC3', 'h': 'FLOAT', 'density': 'FLOAT', 'shadow': 'FLOAT',
                        'shadow_steps': 'INT', 'fire_light': 'FLOAT', 'light_count': 'INT',
                        'light_pos': ('VEC4', 4), 'light_col': ('VEC4', 4)}, (4, 4, 4)),
-    'raymarch': (['flame_color', 'raymarch'],
+    'raymarch': (['burning', 'flame_color', 'raymarch'],
                  {'color_img': (_H4, 'FLOAT_2D', W), 'depth_img': (_R32, 'FLOAT_2D', W)},
                  {'scalar_tx': _3D, 'light_tx': _3D, 'tile_tx': _3D},
                  FLAME | {'ndc_to_voxel': 'MAT4', 'voxel_to_ndc': 'MAT4', 'dims': 'IVEC3',

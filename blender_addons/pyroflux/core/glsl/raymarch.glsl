@@ -33,12 +33,13 @@ void main()
     }
     vec3 uv = p / vec3(dims);
     vec4 s = textureLod(scalar_tx, uv, 0.0);
-    float sigma = s.x * density * h;
-    vec3 em = flame_color(s.w, s.y) * h;
-    if (sigma + s.w > 1e-4) {
+    float smoke = s.x * density * h;
+    float sigma = smoke + s.w * flame_opacity * h;  /* soot in the flame only absorbs */
+    vec3 em = flame_color(s) * h;
+    if (sigma + s.w + s.z > 1e-4) {
       float ab = 1.0 - exp(-sigma * step_size);
       vec4 li = (unlit != 0) ? vec4(0.8) : textureLod(light_tx, uv, 0.0);
-      vec3 c = smoke_color * (li.rgb + ambient * li.w) * ab + em * step_size;
+      vec3 c = smoke_color * (li.rgb + ambient * li.w) * ab * smoke / max(sigma, 1e-9) + em * step_size;
       col += trans * c;
       float w = trans * max(ab, min(dot(em, vec3(0.3)) * step_size, 1.0));
       zsum += w * t;

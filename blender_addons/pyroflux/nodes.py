@@ -159,7 +159,7 @@ Simulation = _node(
     output=('Simulation', "Simulation"))
 Combustion = _node(
     'Combustion', "Combustion", 'LIGHT_HEMI', _D,
-    values=('ignition', 'burn_rate', 'heat', 'flame_gain', 'burn_smoke', 'expansion', 'extinction', 'soot'),
+    values=('ignition', 'burn_rate', 'needs_air', 'mixing', 'blue_base', 'heat', 'radiation', 'flame_gain', 'burn_smoke', 'expansion', 'extinction', 'soot'),
     output=('Settings', "Combustion"))
 Dissipation = _node(
     'Dissipation', "Dissipation", 'MOD_OPACITY', _D,
@@ -172,18 +172,18 @@ Motion = _node(
 Sparks = _node(
     'Sparks', "Sparks", 'PARTICLES', _D,
     values=('spark_rate', 'spark_life', 'spark_speed', 'spark_drag', 'spark_gravity'),
-    buttons=('sparks', 'spark_size'), output=('Settings', "Sparks"))
+    buttons=('sparks', 'spark_width', 'spark_trail', 'spark_size'), output=('Settings', "Sparks"))
 Shading = _node(
     'Shading', "Shading", 'SHADING_RENDERED', _D,
-    values=('density', 'flame_intensity', 'fire_light', 'shadow', 'exposure'),
+    values=('density', 'flame_intensity', 'flame_opacity', 'glow_contrast', 'fuel_glow', 'fire_light', 'shadow', 'exposure'),
     buttons=('smoke_color', 'ambient', 'flame_temp', 'light_scene', 'fire_lamps', 'light_strength', 'shadow_steps',
              'step_size', 'unlit'),
     links=(('Color', "Fire Color", False),), output=('Shading', "Shading"))
 FireColor = _node(
     'FireColor', "Fire Color", 'COLOR', _D, values=('blackbody_scale',),
-    buttons=('use_blackbody', 'flame_low', 'flame_mid', 'flame_high'), refresh=('use_blackbody',),
+    buttons=('use_blackbody', 'flame_low', 'flame_mid', 'flame_high', 'fuel_color'), refresh=('use_blackbody',),
     output=('Color', "Fire Color"),
-    used=lambda self, n: n == 'use_blackbody' or (n == 'blackbody_scale') == self.use_blackbody)
+    used=lambda self, n: n in {'use_blackbody', 'fuel_color'} or (n == 'blackbody_scale') == self.use_blackbody)
 
 
 def _emitter_used(self, name):

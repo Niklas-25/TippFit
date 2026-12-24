@@ -82,10 +82,15 @@ def object_shape(ob, uid, history, seen, voxel, fps, kind='AUTO', world=None):
     return shape
 
 
-def shape_center(shape):
+def shape_points(shape):
+    """The centre and the six ends of the axes, slightly inside."""
+    centre, half = Vector(), shape.ext
     if shape.mesh is not None:
-        return shape.rigid @ ((shape.mesh.lo + shape.mesh.hi) * 0.5 * shape.scale)
-    return shape.rigid.translation.copy()
+        centre = (shape.mesh.lo + shape.mesh.hi) * 0.5 * shape.scale
+        half = (shape.mesh.hi - shape.mesh.lo) * 0.5 * shape.scale
+    ends = [centre + Vector([sign * 0.9 * half[i] if i == axis else 0.0 for i in range(3)])
+            for axis in range(3) for sign in (-1, 1)]
+    return [shape.rigid @ p for p in (centre, *ends)]
 
 
 def emitter_active(em, time):
@@ -150,7 +155,9 @@ def _is_hollow(mode, shape, contains_domain, sources):
     if shape.mesh is None:
         return False
     to_object = shape.rigid.inverted()
-    return any(mesh.contains(shape.mesh, (to_object @ p) / shape.scale) for p in sources)
+    # A wick or a log is in the middle of the fire, too. Only what holds most of an emitter is a room.
+    inside = ([mesh.contains(shape.mesh, (to_object @ p) / shape.scale) for p in points] for points in sources)
+    return any(found[0] and sum(found) > 3 for found in inside)
 
 
 def scene_colliders(depsgraph, domain, grid, everything, skip, sources, history, seen, fps):
@@ -275,7 +282,7 @@ def take(scene, depsgraph, domain, time, history, colliders=None):
                 frame.emitters.append(make_emitter(shape, pf.emitter, grid.voxel))
 
     # Burning obstacles are full, only free emitters show that something is hollow.
-    sources = [shape_center(e.shape) for e in frame.emitters if not e.solid]
+    sources = [shape_points(e.shape) for e in frame.emitters if not e.solid]
     for hollow, contains, shape in solid:
         shape.hollow = _is_hollow(hollow, shape, contains, sources)
         frame.colliders.append(shape)

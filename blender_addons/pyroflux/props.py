@@ -85,6 +85,10 @@ class PYROFLUX_PG_domain(bpy.types.PropertyGroup):
     damping: _f("Damping", _S.damping, soft=5.0)
     # Combustion
     ignition: _f("Ignition Temperature", _S.ignition, soft=3000.0, desc="[K]")
+    needs_air: _f("Needs Air", _S.needs_air, hi=1.0, subtype='FACTOR', desc="1 burns only where fuel mixes with air, in thin sheets with a dark core. 0 brings its own air, like in explosives")
+    mixing: _f("Mixing", _S.mixing, soft=50.0, desc="How fast heat, fuel and flame mix with the air [cm²/s]. About 0.5 for candles, more for large fires")
+    blue_base: _f("Blue Base", _S.blue_base, hi=1.0, subtype='FACTOR', desc="Delays the glowing soot, so that fresh fuel burns blue at first")
+    radiation: _f("Radiation", _S.radiation, soft=3.0, desc="Cooling by the glow, much faster for hot flames. Gives tips an orange and red colour")
     burn_rate: _f("Burn Rate", _S.burn_rate, soft=20.0, desc="How fast fuel is used up [1/s]")
     heat: _f("Heat Gain", _S.heat, soft=5000.0, desc="Temperature gained per unit of fuel [K]")
     flame_gain: _f("Flame Gain", _S.flame_gain, soft=5.0)
@@ -120,10 +124,14 @@ class PYROFLUX_PG_domain(bpy.types.PropertyGroup):
     flame_low: _color("Cool", _R.flame_low)
     flame_mid: _color("Middle", _R.flame_mid)
     flame_high: _color("Hot", _R.flame_high)
+    flame_opacity: _look("Flame Opacity", _R.flame_opacity, soft=200.0, desc="Glowing soot hides what is behind it, this gives flames depth and sharp sheets [1/m]. Small flames need more")
+    glow_contrast: _look("Glow Contrast", _R.glow_contrast, soft=6.0, desc="How much brighter hot soot glows than cool soot")
+    fuel_glow: _look("Fuel Glow", _R.fuel_glow, soft=0.1, desc="Light of the burning fuel itself, blue around a wick. Hidden where soot glows")
+    fuel_color: _color("Fuel", _R.fuel_color)
     flame_temp: FloatVectorProperty(name="Temperature Range", size=2, default=_R.flame_temp, min=0.0, max=1e4,
                                     description="Temperatures mapped to the first and last colour [K]",
                                     update=sync_materials)
-    flame_intensity: _look("Flame Intensity", _R.flame_intensity, soft=100.0)
+    flame_intensity: _look("Flame Intensity", _R.flame_intensity, soft=1000.0)
     fire_light: _f("Smoke Glow", _R.fire_light, soft=10.0, desc="How strongly fire lights the smoke in the preview")
     light_scene: BoolProperty(name="Light the Scene", default=True, update=sync_materials,
                               description="The fire lights its surroundings in Cycles, with the power, colour and "
@@ -134,7 +142,10 @@ class PYROFLUX_PG_domain(bpy.types.PropertyGroup):
                           desc="1 is as bright as the visible flame, other values are artistic")
     exposure: _f("Exposure", _R.exposure, soft=8.0, desc="Brightness of the preview in Solid view and of image exports")
     step_size: _f("Step Size", _R.step_size, lo=0.25, hi=8.0, desc="Raymarching step [voxels]")
-    spark_size: _f("Spark Size", _R.spark_size, lo=1.0, hi=64.0, soft=12.0, desc="[px]")
+    spark_size: _f("Preview Size", _R.spark_size, lo=1.0, hi=64.0, soft=12.0, desc="Size of the sparks in Solid view [px]")
+    spark_width: FloatProperty(name="Width", default=0.002, min=0.0, soft_max=0.05, precision=4, subtype='DISTANCE',
+                               description="Thickness of the glowing streaks in the renderers", update=sync_materials)
+    spark_trail: _f("Trail", 0.5, soft=2.0, desc="Length of the streaks, as the exposure time in frames")
     viewport_scale: _f("Viewport Resolution", 0.6, lo=0.1, hi=1.0, subtype='FACTOR')
     render_sync: BoolProperty(
         name="Feed Renderers", default=True,
@@ -152,7 +163,7 @@ class PYROFLUX_PG_domain(bpy.types.PropertyGroup):
     vdb_temperature: BoolProperty(name="Temperature", default=True)
     vdb_flame: BoolProperty(name="Flame", default=True)
     vdb_fuel: BoolProperty(name="Fuel", default=False)
-    vdb_sparks: BoolProperty(name="Sparks", default=True, description="Add the sparks to the flame as single voxels")
+    vdb_sparks: BoolProperty(name="Sparks", default=True, description="Keep the sparks in the file as glowing streaks")
     vdb_velocity: BoolProperty(name="Velocity", default=False, description="Needed for motion blur in Cycles")
     vdb_threshold: _f("Threshold", 0.002, hi=1.0, desc="Voxels below are not stored")
     image_format: EnumProperty(name="Format", default='PNG', items=(
@@ -170,6 +181,8 @@ class PYROFLUX_PG_domain(bpy.types.PropertyGroup):
     lamps: PointerProperty(name="Lamps", type=bpy.types.Collection, description="Lamps that follow the fire")
     lamp_action: PointerProperty(type=bpy.types.Action, options={'HIDDEN'})
     lamp_key: StringProperty(options={'HIDDEN'})
+    spark_object: PointerProperty(type=bpy.types.Object, options={'HIDDEN'})
+    spark_bake: PointerProperty(type=bpy.types.Mesh, options={'HIDDEN'})
     baked_file: StringProperty(options={'HIDDEN'})
     baked_start: IntProperty(options={'HIDDEN'})
     baked_frames: IntProperty(options={'HIDDEN'})

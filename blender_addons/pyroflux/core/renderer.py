@@ -83,7 +83,9 @@ class Renderer:
         return {'flame_low': rp.flame_low, 'flame_mid': rp.flame_mid, 'flame_high': rp.flame_high,
                 'temp_lo': rp.flame_temp[0] / 1000.0, 'temp_hi': rp.flame_temp[1] / 1000.0,
                 'flame_intensity': rp.flame_intensity, 'use_blackbody': int(rp.use_blackbody),
-                'blackbody_scale': rp.blackbody_scale}
+                'blackbody_scale': rp.blackbody_scale, 'glow_contrast': rp.glow_contrast, 'flame_opacity': rp.flame_opacity,
+                'fuel_glow': rp.fuel_glow, 'fuel_color': rp.fuel_color, 'ignition': rp.ignition / 1000.0,
+                'needs_air': rp.needs_air}
 
     def update_light(self, solver, rp):
         n = solver.dims

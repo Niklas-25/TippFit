@@ -11,6 +11,7 @@ from .params import EMISSION, FORCES, SHAPES, Frame, Grid
 # A back-trace must stay inside the one-tile margin of the active-tile mask (8 voxels).
 MAX_CFL = 7.0
 SPARK_WIDTH = 256
+MAX_MIXING = 8  # diffusion steps per substep
 # Triangle-voxel tests per dispatch. Keeps each one far below the 2 s limit of the Windows GPU watchdog.
 MESH_BATCH = 1 << 27
 MESH_WORK = 1 << 33  # total tests per mesh, larger meshes get a coarser distance field
@@ -248,6 +249,15 @@ class Solver:
                 pressure=em.pressure, softness=em.softness, noise_amount=em.noise,
                 noise_freq=self.grid.voxel / max(em.noise_scale, 1e-3), time=self.time)
 
+    def _mix(self, sim, dt):
+        amount = sim.mixing * 1e-4 * dt / self.grid.voxel ** 2
+        steps = min(MAX_MIXING, max(1, math.ceil(amount / 0.12)))  # more than 1/6 per step is unstable
+        for _ in range(steps):
+            kernel('diffuse')(self.dims, out_img=self.scalar_b, src_tx=self.scalar, tile_tx=self.tiles,
+                              solid_tx=self._bc(sim)['solid_tx'], has_solid=self.has_solid, dims=self.dims,
+                              vel_tx=self.vel, amount=amount / steps, k=dt / self.grid.voxel / steps)
+            self.scalar, self.scalar_b = self.scalar_b, self.scalar
+
     def _forces(self, sim, forces, dt, up):
         n, h = self.dims, self.grid.voxel
         if sim.vorticity > 0.0:
@@ -352,11 +362,12 @@ class Solver:
         self._update_solids(frame.colliders, frame_dt, MAX_CFL * self.grid.voxel / dt)
         for _ in range(steps):
             self._advect(sim, dt / self.grid.voxel)
+            self._mix(sim, dt)  # needs the tiles, which do not know new emission yet
             self._emit(frame.emitters, dt, frame_dt)
             kernel('combust')(
                 self.dims, scalar_img=self.scalar, solid_tx=self._bc(sim)['solid_tx'],
                 has_solid=self.has_solid, dims=self.dims, dt=dt, ignition=sim.ignition / KILO,
-                burn_rate=sim.burn_rate, heat=sim.heat / KILO, flame_gain=sim.flame_gain,
+                burn_rate=sim.burn_rate, needs_air=sim.needs_air, blue_base=sim.blue_base, radiation=sim.radiation, heat=sim.heat / KILO, flame_gain=sim.flame_gain,
                 burn_smoke=sim.burn_smoke, extinction=sim.extinction / KILO, soot=sim.soot,
                 keep=[max(0.0, 1.0 - f) ** dt for f in (sim.smoke_fade, sim.temperature_fade,
                                                         sim.fuel_fade, sim.flame_fade)],
@@ -387,14 +398,14 @@ class Solver:
         return tuple(int(v) for v in lo), tuple(int(v) for v in hi - lo)
 
     def read_sparks(self):
-        """[n, 4]: position in voxels and remaining heat 0..1 of the living sparks."""
+        """[n, 7]: position in voxels, remaining heat 0..1 and velocity [m/s] of the living sparks."""
         if self.spark_pos is None:
-            return np.zeros((0, 4), dtype=np.float32)
+            return np.zeros((0, 7), dtype=np.float32)
         pos = np.array(self.spark_pos.read(), copy=True, dtype=np.float32).reshape(-1, 4)
-        life = np.array(self.spark_vel.read(), copy=False).reshape(-1, 4)[:, 3]
+        vel = np.array(self.spark_vel.read(), copy=True, dtype=np.float32).reshape(-1, 4)
         alive = (pos[:, 3] > 0.0) & (pos[:, :3] >= 0.0).all(1) & (pos[:, :3] < self.dims).all(1)
-        pos[:, 3] = np.clip(pos[:, 3] / np.maximum(life, 1e-3), 0.0, 1.0)
-        return pos[alive]
+        pos[:, 3] = np.clip(pos[:, 3] / np.maximum(vel[:, 3], 1e-3), 0.0, 1.0)
+        return np.hstack((pos, vel[:, :3]))[alive]
 
     def read_box(self, origin, size, velocity=False, stride=1):
         """Copy a box from the GPU: [z, y, x, 4], scalars or cell centred velocity along the domain axes."""
@@ -406,6 +417,17 @@ class Solver:
         if not velocity:
             data[..., 1] *= KILO
         return data
+
+    def read_solid(self, origin, size, stride=1):
+        """1 inside of obstacles: [z, y, x], None without any."""
+        if not self.has_solid:
+            return None
+        size = tuple(n // stride for n in size)
+        tex = make_texture(size, 'RGBA16F')
+        kernel('crop')(size, out_img=tex, src_tx=self.levels[0]['solid'], size=size, origin=origin, velocity=0,
+                       stride=stride)
+        return (np.array(tex.read(), copy=False, dtype=np.float32).reshape(size[2], size[1], size[0], 4)[..., 0]
+                >= 0.5).astype(np.float32)
 
     def read_scalars(self):
         """[z, y, x, (smoke, temperature [K], fuel, flame)] as float32."""

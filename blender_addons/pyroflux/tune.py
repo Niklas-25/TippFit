@@ -105,6 +105,9 @@ def renderer_settings(scene):
     gpu_ready = bool(devices) and addon.preferences.compute_device_type != 'NONE'
     wanted = [(scene.render, 'engine', 'CYCLES'), (scene.cycles, 'use_light_tree', True),
               (scene.cycles, 'use_denoising', True), (scene.cycles, 'volume_bounces', max(2, scene.cycles.volume_bounces))]
+    view = scene.view_settings
+    if view.view_transform == 'AgX' and view.look == 'None':  # the default, it turns bright flames pale pink
+        wanted += [(view, 'view_transform', 'Filmic'), (view, 'look', 'High Contrast')]
     if gpu_ready:
         wanted.append((scene.cycles, 'device', 'GPU'))
     for holder, name, value in wanted:

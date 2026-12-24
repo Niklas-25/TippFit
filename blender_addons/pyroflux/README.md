@@ -14,12 +14,12 @@ PyroFlux steht in keiner Verbindung zu JangaFX.
 blender --command extension build --source-dir blender_addons/pyroflux
 ```
 
-Das erzeugt `pyroflux-0.3.0.zip`. In Blender: *Edit > Preferences > Get Extensions > Pfeil oben rechts > Install from Disk*.
+Das erzeugt `pyroflux-0.4.0.zip`. In Blender: *Edit > Preferences > Get Extensions > Pfeil oben rechts > Install from Disk*.
 
 ## Erste Schritte
 
 1. Im 3D-Viewport `N` drücken und den Reiter **PyroFlux** öffnen.
-2. **Add Effect** wählen, zum Beispiel *Campfire*. Es entstehen Domain, Emitter und ein Node-Baum. In Blenders
+2. **Add Effect** wählen: *Campfire*, *Candle*, *Gas Torch*, *Explosion* oder *Smoke*. Es entstehen Domain, Emitter und ein Node-Baum. In Blenders
    Startszene vorher den Würfel löschen, sonst brennt das Feuer in seinem Inneren.
 3. *Simulation > Auto-Tune* klicken. Das misst die Grafikkarte und stellt die höchste Auflösung ein, die *Target Rate*
    noch erreicht.
@@ -40,6 +40,30 @@ Motion, Sparks ──────────┘   Fire Color ─ Shading ┘
 - `M` schaltet einen Node stumm, damit sind einzelne Emitter oder Kräfte schnell aus und wieder an.
 - Verbundene Nodes ersetzen die Werte der Domain. Das Seitenpanel bearbeitet dieselben Werte. Ein Objekt, das in einem
   Node steht, gehorcht nur dem Node.
+
+## Aussehen der Flammen
+
+Brennstoff verbrennt erst dort, wo er sich mit Luft mischt. Frisches Gas leuchtet dabei blau, weiter oben entsteht
+Ruß, der gelb bis rot glüht, beim Abkühlen dunkler wird und verdeckt, was hinter ihm liegt.
+
+| Einstellung | Node | Wirkung |
+|---|---|---|
+| *Needs Air* | Combustion | 1: dünne Flammenhäute mit dunklem Kern. 0: brennt überall zugleich, wie Sprengstoff |
+| *Blue Base* | Combustion | verzögert den Ruß, der Fuß der Flamme bleibt blau |
+| *Flame Gain* | Combustion | Menge an Ruß. Fast 0 ergibt eine blaue Gasflamme |
+| *Mixing* | Combustion | wie schnell sich Gas und Luft mischen, in $\mathrm{cm^2/s}$. Kerze etwa 1, Lagerfeuer 4, Hausbrand 40 |
+| *Radiation* | Combustion | Abkühlung durch das Glühen, färbt die Spitzen orange und rot |
+| *Fuel Glow*, *Fuel* | Shading, Fire Color | Stärke und Farbe des blauen Leuchtens |
+| *Flame Opacity* | Shading | Tiefe und scharfe Kanten. Kleine Flammen brauchen höhere Werte: Kerze 60, Lagerfeuer 40, Explosion 8 |
+| *Glow Contrast* | Shading | wie viel heller heißer Ruß glüht als kühler |
+
+- **Wird die Flamme weiß oder blass,** ist sie überbelichtet: *Exposure* oder *Flame Intensity* senken.
+- **Farbdarstellung:** *Set Up Cycles* wählt *Filmic* mit *High Contrast*, solange die Szene noch auf Blenders Vorgabe
+  *AgX* steht. AgX lässt helle Flammen blass und rosa wirken.
+- **Echte Größe:** Die Kerze ist in Lebensgröße, ihre Domain 10 cm hoch. Je Kerze eine eigene Domain verwenden, denn
+  ein Voxel sollte höchstens $0{,}8\,\mathrm{mm}$ groß sein.
+- **Szenen aus 0.3** sehen mit 0.4 anders aus, weil anders verbrannt wird. Preset neu anwenden oder die Werte oben
+  einstellen. Fertige Bakes behalten ihre Form, bekommen aber das neue Material.
 
 ## Rendern
 
@@ -69,7 +93,8 @@ wie viel Licht der Rauch verschluckt. Beim Bake werden sie zu Keyframes und brau
 | *Flame Intensity* | macht Flamme und Licht gemeinsam heller, auch nach dem Bake |
 
 - **Belichtung:** Eine Flamme ist viel heller als alles, was sie beleuchtet. Bei Nacht deshalb wie ein Fotograf belichten:
-  *Render Properties > Color Management > Exposure* etwa 2 bis 6, je nach Größe des Feuers.
+  *Render Properties > Color Management > Exposure* anheben. Bei 0 ist die Flamme selbst richtig belichtet, für den
+  Raum um sie herum sind 2 bis 6 nötig, dann brennt ihr Kern aus.
 - Nach dem Bake Farben oder *Smoke Density* geändert, oder ein Bake aus einer älteren Version? **Update Fire Light** liest
   die Volumen neu ein.
 - Farbe wie bei echtem Feuer: im Fire-Color-Node *Blackbody* einschalten.
@@ -78,8 +103,7 @@ wie viel Licht der Rauch verschluckt. Beim Bake werden sie zu Keyframes und brau
 - **Render Image** rendert genau den aktuellen Zustand. F12 zeigt den zuletzt übergebenen, meist weniger als eine
   Sekunde alt.
 - **Bake and Render Animation** schreibt erst alle Frames als VDB und rendert dann mit der eingestellten Engine.
-- Funken sind in EEVEE und Cycles so groß wie ein Voxel und bei kleiner Auflösung deutlich größer als in der Vorschau.
-  Abhilfe: höhere Auflösung oder im Sparks-Node *Count* senken.
+- Funken sind in EEVEE und Cycles dünne, glühende Striche. *Width* und *Trail* im Sparks-Node bestimmen Dicke und Länge.
 - Ruckelt die Rendered-Ansicht, *Render and Export > Detail* auf *Half* stellen. Bei Pause wird wieder voll aufgelöst.
 
 - Blender hält übergebene Volumen im Arbeitsspeicher, bis *Preferences > System > Memory Cache Limit* erreicht ist
@@ -88,7 +112,8 @@ wie viel Licht der Rauch verschluckt. Beim Bake werden sie zu Keyframes und brau
 ## Hindernisse
 
 Jede sichtbare Fläche in der Domain ist ein Hindernis: Meshes, Kurven, Text, Metaballs und Instanzen, auch bewegt oder
-verformt. Ein Objekt, das die Domain oder den Emitter umschließt, gilt als hohl, zum Beispiel ein Raum.
+verformt. Ein Objekt, das die Domain oder den Emitter umschließt, gilt als hohl, zum Beispiel ein Raum. Ein Docht oder
+Holzscheit mitten im Emitter bleibt massiv.
 
 - Ausnehmen: Objekt auswählen, *Active Object > Ignore*. Objekte mit Anzeige als *Wire* oder *Bounds* zählen nicht.
 - Brennendes Objekt: Rolle *Emitter* und **Also Obstacle** einschalten.
@@ -134,4 +159,4 @@ Blender 5.3.1 auch ohne dieses Add-on, sobald der Viewport neu gezeichnet wird. 
 blender --background --factory-startup --python blender_addons/pyroflux/tests/run_tests.py -- SolverTests
 ```
 
-Weitere Klassen: `NodeTests`, `SceneTests`, `FieldTests`, `AddonTests`, `RenderTests`. Ohne Namen laufen alle.
+Weitere Klassen: `NodeTests`, `SceneTests`, `FieldTests`, `LightTests`, `AddonTests`, `RenderTests`. Ohne Namen laufen alle.

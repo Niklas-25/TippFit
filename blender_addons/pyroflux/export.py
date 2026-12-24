@@ -5,19 +5,18 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 
-from . import lights, material, snapshot
+from . import lights, material, snapshot, sparks
 from .core.renderer import Renderer
 from .core.solver import Solver
 
-SPARK_GAIN = 5.0
-
 
 def write_vdb(path, solver, temperature=True, flame=True, fuel=False, velocity=False, threshold=0.002, stride=1,
-              spark_temperature=0.0):
+              burning=None):
     """Write the part of the domain that holds smoke or fire. `stride` 2 halves the resolution.
 
-    With a `spark_temperature` [K] the sparks become small flames, so that all renderers show them.
-    Returns the data [z, y, x, channel] and the matrix from its voxels to the world."""
+    `burning`: settings with the ignition temperature and the need for air, adds the fuel that burns right now.
+    Returns the data [z, y, x, (smoke, temperature, burning fuel, flame, obstacles)] and the matrix from its voxels to
+    the world. The last channel is missing without obstacles."""
     import openvdb as vdb
 
     grid = solver.grid
@@ -27,32 +26,26 @@ def write_vdb(path, solver, temperature=True, flame=True, fuel=False, velocity=F
     matrix[3, :3] += 0.5 * matrix[:3, :3].sum(axis=0)
     transform = vdb.createLinearTransform(matrix.tolist())
     origin, size = solver.active_box() or ((0, 0, 0), (0, 0, 0))
-    sparks = solver.read_sparks() if spark_temperature > 0.0 else ()
-    if len(sparks):  # they fly further than the smoke
-        cells = sparks[:, :3].astype(int)
-        lo, hi = cells.min(0) // 8 * 8, (cells.max(0) // 8 + 1) * 8
-        if size[0]:
-            lo, hi = np.minimum(lo, origin), np.maximum(hi, np.add(origin, size))
-        origin, size = tuple(int(v) for v in lo), tuple(int(v) for v in hi - lo)
     size = tuple(s or 8 for s in size)
     corner = tuple(o // stride for o in origin)
     data = solver.read_box(origin, size, stride=stride)
-    if len(sparks):
-        x, y, z = ((cells - origin) // stride).T
-        # A spark is smaller than its voxel: brighter and hotter, so that it survives the interpolation.
-        np.maximum.at(data[..., 3], (z, y, x), SPARK_GAIN * sparks[:, 3])
-        np.maximum.at(data[..., 1], (z, y, x), 2.0 * spark_temperature)
-    names = [('density', 0, threshold)]
+    unburnt = data[..., 2].copy() if fuel else None
+    data[..., 2] = lights.burning(data[..., 1], data[..., 2], data[..., 3], burning) if burning is not None else 0.0
+    names = [('density', data[..., 0], threshold)]
     if flame:
-        names.append(('flame', 3, threshold))
+        names.append(('flame', data[..., 3], threshold))
+        if burning is not None:
+            names.append(('burning', data[..., 2], threshold))
     if temperature:
-        names.append(('temperature', 1, 1.0))
+        names.append(('temperature', data[..., 1], 1.0))
     if fuel:
-        names.append(('fuel', 2, threshold))
+        names.append(('fuel', unburnt, threshold))
+    solid = solver.read_solid(origin, size, stride) if flame else None
+    if solid is not None and solid.any():  # keeps the lamps out of the walls
+        names.append(('solid', solid, 0.5))
     grids = []
-    for name, channel, limit in names:
+    for name, values, limit in names:
         # [z, y, x] -> [x, y, z]; small values become inactive background.
-        values = data[..., channel]
         values = np.ascontiguousarray(np.where(values > limit, values, 0.0).transpose(2, 1, 0), dtype=np.float32)
         g = vdb.FloatGrid()
         g.copyFromArray(values, ijk=corner)
@@ -72,6 +65,8 @@ def write_vdb(path, solver, temperature=True, flame=True, fuel=False, velocity=F
         g.transform = transform
         grids.append(g)
     vdb.write(path, grids=grids)
+    if solid is not None:
+        data = np.concatenate((data, solid[..., None]), axis=-1)
     return data, grid.to_world @ Matrix.Translation(Vector(corner) * stride) @ Matrix.Scale(stride, 4)
 
 
@@ -128,6 +123,7 @@ class Bake:
         self.atlas = None
         self.files = []
         self.lamps = []  # light of the fire, one list per file
+        self.sparks = []
 
     @property
     def progress(self):
@@ -177,11 +173,13 @@ class Bake:
                     max(1, r.resolution_y * r.resolution_percentage // 100))
             if self.kind == 'VDB':
                 path = self._path(f"{self.frame:04d}.vdb")
-                sparks = snapshot.settings(domain, self.time).flame_temp[1] if props.vdb_sparks else 0.0
+                v = snapshot.settings(domain, self.time)
                 data, to_world = write_vdb(
                     path, self.solver, props.vdb_temperature, props.vdb_flame, props.vdb_fuel, props.vdb_velocity,
-                    props.vdb_threshold, spark_temperature=sparks)
+                    props.vdb_threshold, burning=v)
                 self.files.append(path)
+                self.sparks.append(sparks.read(self.solver, v.spark_trail * scene.render.fps_base / scene.render.fps)
+                                   if props.vdb_sparks else np.zeros((0, 7), dtype=np.float32))
                 old = next((s for s in reversed(self.lamps) if s), ())
                 self.lamps.append(lights.lamps(data, to_world, snapshot.settings(domain), old) if props.vdb_flame else [])
             elif self.kind == 'SEQUENCE':
@@ -217,6 +215,7 @@ class Bake:
             props = domain.pyroflux.domain
             props.baked_file, props.baked_start, props.baked_frames = first, self.start, len(self.files)
             lights.bake(domain, self.lamps, self.start)
+            sparks.bake(domain, self.sparks, self.start)
             props.lamp_key = lights.color_key(snapshot.settings(domain))
             material.show_bake(domain)
         self.solver = None

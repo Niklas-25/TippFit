@@ -31,7 +31,8 @@ void main()
     for (int i = 0; i < shadow_steps; i++) {
       vec3 q = p + d * t;
       if (t > reach || outside(q)) { break; }
-      tau += field(q).x * st;
+      vec4 f = field(q);
+      tau += (f.x + f.w * flame_opacity / max(density, 1e-3)) * st;
       t += st;
       st *= 1.12;
     }
@@ -52,8 +53,8 @@ void main()
       vec3 q = p + d * t;
       if (outside(q)) { break; }
       vec4 f = field(q);
-      tau += f.x * st * ext;
-      glow += flame_color(f.w, f.y) * exp(-tau) * st * h / (1.0 + t * h * 4.0);
+      tau += (f.x * ext + f.w * flame_opacity * h) * st;
+      glow += flame_color(f) * exp(-tau) * st * h / (1.0 + t * h * 4.0);
       t += st;
       st *= 1.5;
     }
