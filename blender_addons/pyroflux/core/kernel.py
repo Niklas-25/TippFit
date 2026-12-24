@@ -61,7 +61,8 @@ class Kernel:
 
 
 R, W, RW = {'READ'}, {'WRITE'}, {'READ', 'WRITE'}
-_BC = {'dims': 'IVEC3', 'closed_lo': 'IVEC3', 'closed_hi': 'IVEC3', 'has_solid': 'INT'}
+_SIDES = {'closed_lo': 'IVEC3', 'closed_hi': 'IVEC3'}
+_BC = {'dims': 'IVEC3', 'has_solid': 'INT'} | _SIDES
 _SHAPE = {'dims': 'IVEC3', 'origin': 'IVEC3', 'shape': 'INT', 'to_local': 'MAT4', 'ext': 'VEC3',
           'sdf_scale': 'FLOAT', 'motion': 'MAT4', 'motion_scale': 'FLOAT'}
 FLAME = {'flame_low': 'VEC3', 'flame_mid': 'VEC3', 'flame_high': 'VEC3', 'temp_lo': 'FLOAT',
@@ -70,20 +71,29 @@ _3D, _H4, _R32 = 'FLOAT_3D', 'RGBA16F', 'R32F'
 _TRACE = {'dims': 'IVEC3', 'k': 'FLOAT'}
 
 SPECS = {
-    'advect_vel': (['common', 'vel_sample', 'advect_vel'], {'out_img': (_H4, _3D, W)},
-                   {'vel_tx': _3D, 'src_tx': _3D}, _TRACE),
-    'correct_vel': (['common', 'vel_sample', 'correct_vel'], {'out_img': (_H4, _3D, W)},
-                    {'vel_tx': _3D, 'src_tx': _3D, 'fwd_tx': _3D}, _TRACE),
+    'advect_vel': (['common', 'vel_sample', 'inflow', 'advect_vel'], {'out_img': (_H4, _3D, W)},
+                   {'vel_tx': _3D, 'src_tx': _3D}, _TRACE | _SIDES),
+    'correct_vel': (['common', 'vel_sample', 'inflow', 'correct_vel'], {'out_img': (_H4, _3D, W)},
+                    {'vel_tx': _3D, 'src_tx': _3D, 'fwd_tx': _3D}, _TRACE | _SIDES),
     'advect_scalar': (['common', 'vel_sample', 'advect_scalar'], {'out_img': (_H4, _3D, W)},
-                      {'vel_tx': _3D, 'src_tx': _3D, 'tile_tx': _3D}, _TRACE),
+                      {'vel_tx': _3D, 'src_tx': _3D, 'tile_tx': _3D, 'solid_tx': _3D},
+                      _TRACE | {'has_solid': 'INT'}),
     'correct_scalar': (['common', 'vel_sample', 'correct_scalar'], {'out_img': (_H4, _3D, W)},
                        {'vel_tx': _3D, 'src_tx': _3D, 'fwd_tx': _3D, 'tile_tx': _3D}, _TRACE),
     'emit': (['common', 'shape', 'emit'],
              {'scalar_img': (_H4, _3D, RW), 'vel_img': (_H4, _3D, RW)}, {'sdf_tx': _3D},
              _SHAPE | {'amount': 'VEC3', 'velocity': 'VEC3', 'inherit': 'FLOAT', 'use_velocity': 'INT',
                        'pressure': 'FLOAT', 'softness': 'FLOAT', 'noise_amount': 'FLOAT',
-                       'noise_freq': 'FLOAT', 'time': 'FLOAT', 'dt': 'FLOAT', 'mode': 'INT', 'limit': 'FLOAT'}),
-    'solid': (['common', 'shape', 'solid'], {'solid_img': (_H4, _3D, W)}, {'sdf_tx': _3D}, _SHAPE),
+                       'noise_freq': 'FLOAT', 'time': 'FLOAT', 'dt': 'FLOAT', 'mode': 'INT', 'limit': 'FLOAT',
+                       'surface': 'FLOAT'}),
+    'solid': (['common', 'shape', 'solid'], {'solid_img': (_H4, _3D, W)}, {'sdf_tx': _3D},
+              _SHAPE | {'from_local': 'MAT4', 'shell': 'FLOAT', 'hollow': 'INT', 'max_speed': 'FLOAT'}),
+    'mesh_accumulate': (['mesh_accumulate'], {'acc_img': ('RGBA32F', _3D, RW)}, {'tri_tx': 'FLOAT_2D'},
+                        {'dims': 'IVEC3', 'lo': 'VEC3', 'cell': 'FLOAT', 'first': 'INT', 'count': 'INT'}, (4, 4, 4)),
+    'mesh_finish': (['mesh_finish'], {'out_img': (_H4, _3D, W)}, {'acc_tx': _3D, 'tri_tx': 'FLOAT_2D'},
+                    {'dims': 'IVEC3'}, (4, 4, 4)),
+    'crop': (['crop'], {'out_img': (_H4, _3D, W)}, {'src_tx': _3D},
+             {'size': 'IVEC3', 'origin': 'IVEC3', 'velocity': 'INT', 'stride': 'INT'}),
     'solid_mask': (['solid_mask'], {'out_img': ('R16F', _3D, W)}, {'src_tx': _3D},
                    {'dims': 'IVEC3', 'ratio': 'INT'}),
     'combust': (['combust'], {'scalar_img': (_H4, _3D, RW)}, {'solid_tx': _3D},
@@ -91,15 +101,17 @@ SPECS = {
                  'burn_rate': 'FLOAT', 'heat': 'FLOAT', 'flame_gain': 'FLOAT', 'burn_smoke': 'FLOAT',
                  'extinction': 'FLOAT', 'soot': 'FLOAT', 'keep': 'VEC4', 'loss': 'VEC4'}),
     'curl': (['vel_sample', 'curl'], {'out_img': (_H4, _3D, W)}, {'vel_tx': _3D}, {'dims': 'IVEC3'}),
-    'forces': (['common', 'forces'], {'vel_img': (_H4, _3D, RW)}, {'scalar_tx': _3D, 'curl_tx': _3D},
+    'confine': (['common', 'confine'], {'out_img': (_H4, _3D, W)}, {'curl_tx': _3D}, {'dims': 'IVEC3'}),
+    'forces': (['common', 'forces'], {'vel_img': (_H4, _3D, RW)}, {'scalar_tx': _3D, 'conf_tx': _3D},
                {'dims': 'IVEC3', 'up': 'VEC3', 'dt': 'FLOAT', 'buoyancy': 'FLOAT', 'weight': 'FLOAT',
                 'vorticity': 'FLOAT', 'turbulence': 'FLOAT', 'turb_freq': 'FLOAT',
                 'turb_speed': 'FLOAT', 'damping': 'FLOAT', 'shredding': 'FLOAT', 'shred_temp': 'FLOAT', 'max_speed': 'FLOAT', 'time': 'FLOAT'}),
-    'force_object': (['common', 'force_object'], {'vel_img': (_H4, _3D, RW)}, {},
+    'force_object': (['common', 'force_object'], {'vel_img': (_H4, _3D, RW)}, {'scalar_tx': _3D},
                      {'dims': 'IVEC3', 'origin': 'IVEC3', 'type': 'INT', 'center': 'VEC3',
                       'axis': 'VEC3', 'push': 'FLOAT', 'twist': 'FLOAT', 'repel': 'FLOAT', 'ring': 'FLOAT',
                       'radius': 'FLOAT', 'falloff': 'FLOAT', 'noise_freq': 'FLOAT', 'noise_speed': 'FLOAT',
-                      'seed': 'FLOAT', 'dt': 'FLOAT', 'time': 'FLOAT'}),
+                      'seed': 'FLOAT', 'chaos': 'FLOAT', 'mask': 'FLOAT', 'h': 'FLOAT', 'power_law': 'INT',
+                      'min_distance': 'FLOAT', 'speed_limit': 'FLOAT', 'dt': 'FLOAT', 'time': 'FLOAT'}),
     'divergence': (['common', 'boundary', 'divergence'], {'out_img': (_R32, _3D, W)},
                    {'vel_tx': _3D, 'scalar_tx': _3D, 'solid_tx': _3D, 'solid_vel_tx': _3D},
                    _BC | {'h': 'FLOAT', 'expansion': 'FLOAT'}),

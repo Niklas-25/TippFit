@@ -5,9 +5,10 @@ void main()
   if (any(greaterThanEqual(c, dims))) { return; }
   vec3 x = vec3(c) + 0.5;
   float d = shape_sdf((to_local * vec4(x, 1.0)).xyz);
+  if (surface > 0.0) { d = abs(d) - surface; }
   if (noise_amount > 0.0) {
     d += noise_amount * fbm(x * noise_freq + vec3(0.0, 0.0, -time * 3.0) + 13.7) *
-         max(ext.x, max(ext.y, ext.z));
+         (surface > 0.0 ? 2.0 * surface : max(ext.x, max(ext.y, ext.z)));
   }
   float m = smoothstep(0.5, -0.5 - softness, d);
   if (m <= 0.0) { return; }

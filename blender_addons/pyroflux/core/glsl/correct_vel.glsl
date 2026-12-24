@@ -11,9 +11,11 @@ void main()
     ivec3 e = axis_i(a);
     if (any(greaterThanEqual(c, dims + e))) { continue; }
     vec3 p = vec3(c) + 0.5 - 0.5 * vec3(e);
+    vec3 q = trace(p, k);
+    if (from_outside(q)) { continue; }
     vec3 back = clamp(trace(p, -k), vec3(0.0), vec3(dims));
     float v = textureLod(fwd_tx, (back + 0.5 * vec3(e)) / vec3(size), 0.0)[a];
-    vec3 q = clamp(trace(p, k), vec3(0.0), vec3(dims)) + 0.5 * vec3(e) - 0.5;
+    q = clamp(q, vec3(0.0), vec3(dims)) + 0.5 * vec3(e) - 0.5;
     ivec3 b = ivec3(floor(q));
     float lo = 1e30;
     float hi = -1e30;

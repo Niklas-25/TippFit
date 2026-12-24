@@ -1,6 +1,6 @@
 # 10-Punkte-Plan: EmberGen-Funktionalität in Blender
 
-Stand: 24.12.2026, Version 0.1.0
+Stand: 24.12.2026, Version 0.2.0
 
 ## Ausgangslage
 
@@ -32,8 +32,9 @@ Quelle ist, wenn nicht anders angegeben, die [Node List](https://docs.jangafx.co
 ### 1. Architektur festlegen ✅
 
 `core/` enthält den Solver ohne Bezug zu Szene oder UI. `snapshot.py` übersetzt die Szene in reine Daten,
-`runtime.py` steuert die Echtzeit, `export.py` schreibt Dateien. Statt eines Node-Editors dienen Blender-Objekte als
-Domain, Emitter, Collider und Force. So funktionieren Gizmos, Keyframes, Driver und Constraints ohne Zusatzcode.
+`runtime.py` steuert die Echtzeit, `export.py` schreibt Dateien. `nodes.py` ist der Node-Editor mit derselben
+Verdrahtung wie in EmberGen. Objekte geben Ort und Form vor, die Nodes alle Werte. Ohne Node-Baum gelten die Werte an
+den Objekten.
 
 ### 2. Strömungslöser ✅
 
@@ -57,26 +58,59 @@ Unter $T_\text{Ext}$ wird $\Phi$ zu $S$. Beide Dissipationsarten von EmberGen (�
 
 Auftrieb $\mathbf{f} = \left(\beta\,T - w\,S\right) g\,\hat{\mathbf{z}}$ mit $T$ in $1000\,\mathrm{K}$, Vorticity Confinement
 $\mathbf{f} = \varepsilon\,(\mathbf{N}\times\boldsymbol{\omega})$, Turbulenz und Shredding. Dazu Kraftobjekte:
-Line, Point, Toroidal, Noise, Drag und Wind.
+Line, Point, Toroidal, Noise, Drag und Wind, sowie sieben von Blenders eigenen Kraftfeldern.
+
+Luft, die durch offene Seiten einströmt, ist in Ruhe. Sonst schaukelt sich ein Querwind auf, den nichts bremst:
+im Test bis $2\,\mathrm{m/s}$ ohne jede Kraft, mit der Regel höchstens $0{,}02\,\mathrm{m/s}$.
+
+Eine Kraft $\mathbf{f} = f(r)\,\hat{\mathbf{r}}$ auf die gesamte Luft ist wirbelfrei ($\nabla\times\mathbf{f} = 0$). Die
+Druckprojektion hebt sie auf, sie bliebe also ohne sichtbare Wirkung. Deshalb wirken Kräfte standardmäßig nur dort, wo
+Rauch oder Feuer ist. Gegen endlose Beschleunigung nähert sich die Strömung der Grenze $v_\text{max}$:
+
+$$v(t + \Delta t) = v_\text{max} + \left(v(t) - v_\text{max}\right) e^{-f\,\Delta t / v_\text{max}}$$
 
 ### 5. Emitter und Collider ✅
 
 Fünf Grundformen und beliebige Meshes über Distanzfelder, auch verformt. Rauschen, Druck, Anfangsgeschwindigkeit,
 Übertragung der Objektbewegung und Bursts.
 
+Alle sichtbaren Flächen der Szene sind Hindernisse, ohne dass man sie auswählen muss. Die Distanzfelder berechnet die
+GPU aus den Dreiecken, das Vorzeichen folgt aus der Windungszahl
+$w(\mathbf{p}) = \frac{1}{4\pi}\sum_i \Omega_i(\mathbf{p})$. Meshes mit mehr als $24\,000$ Dreiecken werden vorher
+vereinfacht. Ruhende Objekte werden nicht neu berechnet.
+
 ### 6. Leistung ✅ (Messung auf echter GPU offen)
 
 - Kacheln aus $8^3$ Voxeln ohne Inhalt werden bei Rauch-Advektion, Licht und Raymarching übersprungen
 - Emitter, Collider und Kräfte rechnen nur in ihrem Umfeld
-- Kein Zurücklesen im Live-Betrieb, 16-Bit-Texturen, Speicher für Extras erst bei Bedarf
+- Zurückgelesen wird nur der Bereich mit Rauch, und nur für die Renderer: höchstens die Hälfte der Zeit bei
+  offener Rendered-Ansicht, sonst ein Fünftel. 16-Bit-Texturen, Speicher für Extras erst bei Bedarf
 
 Speicherbedarf: rund $58\,\mathrm{Byte}$ je Voxel, mit allen Optionen rund $76\,\mathrm{Byte}$. Für $256^3$ sind das
 $0{,}9$ bis $1{,}2\,\mathrm{GiB}$, für $512^3$ $7{,}3$ bis $9{,}6\,\mathrm{GiB}$.
+
+**Zielsystem Windows 11, RTX 5060 Ti 16 GB** ([4608 Kerne, $448\,\mathrm{GB/s}$](https://www.pugetsystems.com/parts/Video-Card/NVIDIA-GeForce-RTX-5060-Ti-16GB-16282/)):
+Auto-Tune liest den Speicher über `nvidia-smi` aus, weil es die Karte auch mit 8 GB gibt, misst den Löser mit der
+aktuellen Szene und wählt danach die Auflösung. Feste Vorgaben wären ohne Messung auf dieser Karte geraten.
+[Vulkan](https://developer.blender.org/docs/release_notes/5.3/eevee/) ist in Blender 5.3 unter Windows Standard.
 
 ### 7. Echtzeit-Rendering im Viewport ✅
 
 Raymarching mit Lichtvolumen: Lampen der Szene mit Schatten, Umgebungslicht, Feuerschein auf dem Rauch,
 Farbverlauf oder Schwarzkörper, Funken. Die Tiefe wird geschrieben, damit Szenenobjekte das Volumen verdecken.
+
+**Alle Renderer:** Der Draw-Callback schreibt den aktuellen Zustand als VDB in den temporären Ordner, der Timer weist die
+Datei einem Volume-Objekt zu. Dessen Material rechnet dieselben Farben wie die Vorschau. Mittlere Helligkeit (Rot) im
+Vergleich, linear gemessen:
+
+| Szene | Vorschau | EEVEE | Cycles |
+|---|---|---|---|
+| Lagerfeuer ohne Funken | 0,0197 | 0,0194 | 0,0197 |
+| Lagerfeuer mit Funken, Auflösung 64 | 0,0242 | 0,0345 | 0,0350 |
+| Rauch mit Sonne | 0,0037 | 0,0037 | 0,0045 |
+
+Funken sind im VDB mindestens einen Voxel groß, in der Vorschau nur wenige Pixel. Daher der Unterschied bei kleiner
+Auflösung.
 
 ### 8. Integration in Blender ✅
 
@@ -87,6 +121,8 @@ Regeln, damit das Add-on stabil läuft:
   [Undo kann sie ungültig machen](https://docs.blender.org/api/dev/info_gotchas_crashes.html). Gemerkt wird nur `session_uid`
 - Keine Threads, denn Blenders Python-Schnittstelle ist dafür nicht ausgelegt
 - Ein Fehler beendet die Simulation mit Meldung, statt sich bei jedem Neuzeichnen zu wiederholen
+- Kein `NodeTree.update()`: Blender ruft es beim Registrieren auf, wenn die Sockets vorhandener Bäume noch keinen Typ
+  haben, und stürzt ab
 - `unregister()` entfernt Timer, Handler und Shader vollständig
 - Paket als [Extension](https://docs.blender.org/manual/en/5.0/advanced/extensions/getting_started.html) mit
   Manifest und begründeter Berechtigung
@@ -98,10 +134,10 @@ Bildsequenz und Flipbook als PNG oder EXR, mit den Pässen Combined, Smoke und E
 
 ### 10. Qualitätssicherung und Ausbau 🔶
 
-21 automatische Tests decken Physik, Export, Registrierung und Animation ab. Sie laufen unter Blender 5.2.0 und
+53 automatische Tests decken Physik, Kraftfelder, Hindernisse, Nodes, alle drei Renderer, Export und Animation ab. Sie laufen unter Blender 5.2.0 und
 5.3.1. Die Oberfläche wurde unter 5.3.1 mit OpenGL und Vulkan geprüft, allerdings nur mit einem Software-Treiber. Offen, nach Nutzen geordnet:
 
-1. Messung und Abstimmung auf NVIDIA, AMD, Intel und Apple
+1. Messung auf der RTX 5060 Ti unter Windows, danach AMD, Intel und Apple
 2. Dünn besetztes Gitter wie in EmberGen 2. Bisher ist der Speicher dicht belegt und Druck und Geschwindigkeit
    werden überall gerechnet
 3. Upscaling, nahtlose Schleifen, Hourglass-Filter
@@ -116,12 +152,14 @@ Bildsequenz und Flipbook als PNG oder EXR, mit den Pässen Combined, Smoke und E
 | Emitter: Volume | ✅ |
 | Emitter: Particles | 🔶 nur sichtbare Funken, sie speisen nichts in die Simulation ein |
 | Collider | ✅ ohne Reibung und Abprallen |
-| Force: Line, Point, Toroidal, Noise | ✅ ohne Chaos und Masking |
+| Force: Line, Point, Toroidal, Noise | ✅ mit Chaos, Maske nur nach Rauch und Feuer |
+| – | ✅ Blenders Felder Wind, Force, Vortex, Turbulence, Drag, Harmonic, Charge |
 | Force: Vorticles, Vector Field | ❌ |
 | Shapes | 🔶 Kugel, Box, Zylinder, Kegel, Torus, Mesh |
-| Modulators, Import, Camera | ✅ über Blenders Keyframes, Driver, Importer und Kamera |
+| Modulators | ✅ Oscillator, Flicker, Envelope, Time, Math, Map Range, Value. ❌ MIDI |
+| Import, Camera | ✅ über Blender |
 | Shading | 🔶 ohne Schärfung und Emissive Masking |
 | Export: VDB, Bilder, Flipbook | ✅ |
 | Export: Alembic-Partikel | ❌ |
 | Volume Processing, Loop, Upscaling | ❌ |
-| Node-Editor | ❌ bewusst durch Objekte ersetzt |
+| Node-Editor | ✅ ohne Node-Gruppen |

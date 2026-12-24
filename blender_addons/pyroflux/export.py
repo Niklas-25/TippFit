@@ -4,44 +4,67 @@ import os
 import bpy
 import numpy as np
 
-from . import snapshot
+from . import material, snapshot
 from .core.renderer import Renderer
 from .core.solver import Solver
 
+SPARK_GAIN = 5.0
 
-def write_vdb(path, solver, props):
+
+def write_vdb(path, solver, temperature=True, flame=True, fuel=False, velocity=False, threshold=0.002, stride=1,
+              spark_temperature=0.0):
+    """Write the part of the domain that holds smoke or fire. `stride` 2 halves the resolution.
+
+    With a `spark_temperature` [K] the sparks become small flames, so that all renderers show them."""
     import openvdb as vdb
 
     grid = solver.grid
     # OpenVDB uses row vectors, and index i is the centre of voxel i.
     matrix = np.array(grid.to_world.transposed(), dtype=np.float64)
+    matrix[:3, :3] *= stride
     matrix[3, :3] += 0.5 * matrix[:3, :3].sum(axis=0)
     transform = vdb.createLinearTransform(matrix.tolist())
-    data = solver.read_scalars()
-    channels = [('density', data[..., 0], props.vdb_threshold)]
-    if props.vdb_temperature:
-        channels.append(('temperature', data[..., 1], 1.0))
-    if props.vdb_flame:
-        channels.append(('flame', data[..., 3], props.vdb_threshold))
-    if props.vdb_fuel:
-        channels.append(('fuel', data[..., 2], props.vdb_threshold))
+    origin, size = solver.active_box() or ((0, 0, 0), (0, 0, 0))
+    sparks = solver.read_sparks() if spark_temperature > 0.0 else ()
+    if len(sparks):  # they fly further than the smoke
+        cells = sparks[:, :3].astype(int)
+        lo, hi = cells.min(0) // 8 * 8, (cells.max(0) // 8 + 1) * 8
+        if size[0]:
+            lo, hi = np.minimum(lo, origin), np.maximum(hi, np.add(origin, size))
+        origin, size = tuple(int(v) for v in lo), tuple(int(v) for v in hi - lo)
+    size = tuple(s or 8 for s in size)
+    corner = tuple(o // stride for o in origin)
+    data = solver.read_box(origin, size, stride=stride)
+    if len(sparks):
+        x, y, z = ((cells - origin) // stride).T
+        # A spark is smaller than its voxel: brighter and hotter, so that it survives the interpolation.
+        np.maximum.at(data[..., 3], (z, y, x), SPARK_GAIN * sparks[:, 3])
+        np.maximum.at(data[..., 1], (z, y, x), 2.0 * spark_temperature)
+    names = [('density', 0, threshold)]
+    if flame:
+        names.append(('flame', 3, threshold))
+    if temperature:
+        names.append(('temperature', 1, 1.0))
+    if fuel:
+        names.append(('fuel', 2, threshold))
     grids = []
-    for name, values, threshold in channels:
+    for name, channel, limit in names:
         # [z, y, x] -> [x, y, z]; small values become inactive background.
-        values = np.ascontiguousarray(np.where(values > threshold, values, 0.0).transpose(2, 1, 0), dtype=np.float32)
+        values = data[..., channel]
+        values = np.ascontiguousarray(np.where(values > limit, values, 0.0).transpose(2, 1, 0), dtype=np.float32)
         g = vdb.FloatGrid()
-        g.copyFromArray(values)
+        g.copyFromArray(values, ijk=corner)
         g.name = name
         g.gridClass = 'fog volume'
         g.saveFloatAsHalf = True
         g.transform = transform
         grids.append(g)
-    if props.vdb_velocity:
+    if velocity:
         rot = np.array(grid.to_world.to_quaternion().to_matrix(), dtype=np.float32)
-        vel = solver.read_velocity() @ rot.T
-        vel[data.sum(axis=-1) <= props.vdb_threshold] = 0.0
+        vel = solver.read_box(origin, size, velocity=True)[..., :3] @ rot.T
+        vel[data.sum(axis=-1) <= threshold] = 0.0
         g = vdb.Vec3SGrid()
-        g.copyFromArray(np.ascontiguousarray(vel.transpose(2, 1, 0, 3), dtype=np.float32))
+        g.copyFromArray(np.ascontiguousarray(vel.transpose(2, 1, 0, 3), dtype=np.float32), ijk=corner)
         g.name = 'velocity'
         g.saveFloatAsHalf = True
         g.transform = transform
@@ -69,74 +92,6 @@ def write_image(path, rgba, file_format):
         image.save(filepath=path)
     finally:
         bpy.data.images.remove(image)
-
-
-def make_material(domain):
-    """Principled Volume that reads the exported grids."""
-    name = f"{domain.name} Fire"
-    mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
-    props = domain.pyroflux.domain
-    tree = mat.node_tree
-    tree.nodes.clear()
-
-    def node(kind, x, y, **attrs):
-        n = tree.nodes.new(kind)
-        n.location = (x, y)
-        for k, v in attrs.items():
-            setattr(n, k, v)
-        return n
-
-    out = node('ShaderNodeOutputMaterial', 600, 0)
-    vol = node('ShaderNodeVolumePrincipled', 300, 0)
-    dens = node('ShaderNodeAttribute', -500, 200, attribute_name='density')
-    temp = node('ShaderNodeAttribute', -700, -100, attribute_name='temperature')
-    flame = node('ShaderNodeAttribute', -500, -400, attribute_name='flame')
-    mul_d = node('ShaderNodeMath', -200, 200, operation='MULTIPLY')
-    mul_d.inputs[1].default_value = props.density
-    mul_f = node('ShaderNodeMath', -200, -400, operation='MULTIPLY')
-    mul_f.inputs[1].default_value = props.flame_intensity
-    remap = node('ShaderNodeMapRange', -500, -100)
-    remap.inputs['From Min'].default_value, remap.inputs['From Max'].default_value = props.flame_temp
-    ramp = node('ShaderNodeValToRGB', -250, -100)
-    el = ramp.color_ramp.elements
-    el[0].color = (*props.flame_low, 1.0)
-    el[1].color = (*props.flame_high, 1.0)
-    el.new(0.5).color = (*props.flame_mid, 1.0)
-    vol.inputs['Color'].default_value = (*props.smoke_color, 1.0)
-    # The attributes are wired explicitly, the built-in density attribute would multiply twice.
-    vol.inputs['Density Attribute'].default_value = ""
-    link = tree.links.new
-    link(dens.outputs['Fac'], mul_d.inputs[0])
-    link(mul_d.outputs[0], vol.inputs['Density'])
-    link(temp.outputs['Fac'], remap.inputs['Value'])
-    link(remap.outputs[0], ramp.inputs[0])
-    link(ramp.outputs['Color'], vol.inputs['Emission Color'])
-    link(flame.outputs['Fac'], mul_f.inputs[0])
-    link(mul_f.outputs[0], vol.inputs['Emission Strength'])
-    link(vol.outputs['Volume'], out.inputs['Volume'])
-    return mat
-
-
-def link_volume(domain, first_file, start, duration):
-    """Create or update the volume object that shows the baked sequence."""
-    props = domain.pyroflux.domain
-    ob = props.volume
-    if ob is None:
-        data = bpy.data.volumes.new(f"{domain.name} Volume")
-        ob = bpy.data.objects.new(data.name, data)
-        collection = domain.users_collection[0] if domain.users_collection else bpy.context.scene.collection
-        collection.objects.link(ob)
-        props.volume = ob
-    vol = ob.data
-    vol.filepath = first_file
-    vol.is_sequence = duration > 1
-    vol.frame_start = start
-    vol.frame_duration = duration
-    vol.frame_offset = start - 1  # Blender counts files from 1 at `frame_start`
-    vol.sequence_mode = 'CLIP'
-    vol.materials.clear()
-    vol.materials.append(make_material(domain))
-    return ob
 
 
 class Bake:
@@ -179,7 +134,7 @@ class Bake:
 
     def _render(self, scene, depsgraph, domain, size):
         props = domain.pyroflux.domain
-        rp = snapshot.render_params(scene, depsgraph, domain)
+        rp = snapshot.render_params(scene, depsgraph, domain, self.time)
         rp.step_size = min(rp.step_size, 0.4)  # final quality, hides the sampling pattern
         if props.render_pass == 'SMOKE':
             rp.flame_intensity = 0.0
@@ -202,8 +157,8 @@ class Bake:
         if domain is None:
             raise RuntimeError("The domain was removed while baking")
         props = domain.pyroflux.domain
-        time = (self.frame - self.sim_start) * scene.render.fps_base / scene.render.fps
-        frame = snapshot.take(scene, depsgraph, domain, time, self.matrices)
+        self.time = (self.frame - self.sim_start) * scene.render.fps_base / scene.render.fps
+        frame = snapshot.take(scene, depsgraph, domain, self.time, self.matrices)
         if self.solver is None:
             self.solver = Solver(frame.grid)
         elif self.solver.dims != frame.grid.dims:
@@ -218,7 +173,9 @@ class Bake:
                     max(1, r.resolution_y * r.resolution_percentage // 100))
             if self.kind == 'VDB':
                 path = self._path(f"{self.frame:04d}.vdb")
-                write_vdb(path, self.solver, props)
+                write_vdb(path, self.solver, props.vdb_temperature, props.vdb_flame, props.vdb_fuel,
+                          props.vdb_velocity, props.vdb_threshold,
+                          spark_temperature=snapshot.settings(domain, self.time).flame_temp[1] if props.vdb_sparks else 0.0)
                 self.files.append(path)
             elif self.kind == 'SEQUENCE':
                 path = self._path(f"{self.frame:04d}{ext}")
@@ -250,6 +207,8 @@ class Bake:
             first = self.files[0]
             if domain.pyroflux.domain.output.startswith("//"):
                 first = bpy.path.relpath(first)
-            link_volume(domain, first, self.start, len(self.files))
+            props = domain.pyroflux.domain
+            props.baked_file, props.baked_start, props.baked_frames = first, self.start, len(self.files)
+            material.show_bake(domain)
         self.solver = None
         scene.frame_set(self.original_frame)

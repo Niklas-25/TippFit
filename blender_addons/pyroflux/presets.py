@@ -51,7 +51,7 @@ PRESETS = {
 def apply(group, values):
     """Reset a property group to its defaults, then set `values`. Pointers and paths are kept."""
     for prop in group.bl_rna.properties:
-        if prop.identifier in {'rna_type', 'name'} or prop.is_readonly or prop.type in {'POINTER', 'STRING'}:
+        if prop.identifier in {'rna_type', 'name'} or prop.is_readonly or prop.type in {'POINTER', 'STRING'} or prop.is_hidden:
             continue
         if prop.identifier not in KEEP:
             group.property_unset(prop.identifier)
@@ -59,5 +59,5 @@ def apply(group, values):
         setattr(group, key, value)
 
 
-KEEP = {'resolution', 'playback', 'viewport_scale', 'frame_start', 'frame_end', 'frame_step',
+KEEP = {'resolution', 'playback', 'collide', 'render_sync', 'render_scale', 'target_fps', 'viewport_scale', 'frame_start', 'frame_end', 'frame_step',
         'flipbook_columns', 'flipbook_rows', 'image_format', 'render_pass', 'output', 'enabled'}

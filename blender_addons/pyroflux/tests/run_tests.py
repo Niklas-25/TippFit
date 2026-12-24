@@ -1,13 +1,14 @@
 """Headless tests. Run with Blender or with the bpy module (needs a Vulkan or OpenGL driver):
 
     blender --background --factory-startup --python tests/run_tests.py
-    python tests/run_tests.py
+    python tests/run_tests.py [SolverTests | NodeTests | SceneTests | FieldTests | AddonTests | RenderTests ...]
 """
 import glob
 import math
 import os
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 
@@ -24,8 +25,10 @@ except ImportError:  # the bpy module does not add Blender's bundled packages to
     sys.path += glob.glob(str(root / "python/lib/python*/site-packages"))
     import openvdb
 
+NAMES = [a for a in sys.argv[1:] if a.split('.')[0].endswith('Tests')]
+
 import pyroflux
-from pyroflux import mesh_sdf, runtime, snapshot
+from pyroflux import export, material, mesh, nodes, runtime, snapshot, tune
 from pyroflux.core.params import Emitter, Force, Frame, Grid, Shape, SimParams
 from pyroflux.core.solver import Solver
 
@@ -124,6 +127,21 @@ class SolverTests(unittest.TestCase):
         self.assertGreater(d[z < 1.4].sum(), 10.0)
         self.assertEqual(d[z > 1.8].sum(), 0.0)
 
+    def test_wind_dies_down(self):
+        """Air flowing in through open sides is at rest, so a wind must not cross the domain for ever."""
+        for mode in ('LINEAR', 'SHARP'):
+            g = grid()
+            s = Solver(g)
+            sim = SimParams(vel_advection=mode, **STILL)
+            blow = Force('LINE', Vector((0, 0, 1)), axis=Vector((1, 0, 0)), push=20.0)
+            for _ in range(10):
+                s.step(Frame(g, sim, forces=[blow]))
+            start = s.read_velocity()[..., 0].mean()
+            self.assertGreater(start, 0.5)
+            for _ in range(60):
+                s.step(Frame(g, sim))
+            self.assertLess(abs(s.read_velocity()[..., 0].mean()), 0.2 * start, mode)
+
     def test_moving_collider_pushes_air(self):
         g = grid()
         box = Shape('BOX', Matrix.Translation((0, 0, 1)), Vector((0.3, 0.3, 0.3)),
@@ -163,7 +181,7 @@ class SolverTests(unittest.TestCase):
         self.assertTrue(np.isfinite(s.read_scalars()).all())
 
 
-class AddonTests(unittest.TestCase):
+class BlenderTest(unittest.TestCase):
     def setUp(self):
         bpy.ops.wm.read_factory_settings(use_empty=True)
         self.tmp = tempfile.TemporaryDirectory()
@@ -173,7 +191,7 @@ class AddonTests(unittest.TestCase):
         self.assertEqual(bpy.ops.pyroflux.quick_setup(preset=preset), {'FINISHED'})
         domain = bpy.context.object
         p = domain.pyroflux.domain
-        p.resolution = resolution
+        nodes.owner(domain, 'resolution').resolution = p.resolution = resolution
         p.output = self.tmp.name
         p.frame_start, p.frame_end = 5, 12
         return domain, p
@@ -188,22 +206,567 @@ class AddonTests(unittest.TestCase):
         r.resolution_x, r.resolution_y, r.resolution_percentage = 64, 96, 100
         return cam
 
+    def take(self, domain, history=None, time=0.0):
+        bpy.context.view_layer.update()
+        return snapshot.take(bpy.context.scene, bpy.context.evaluated_depsgraph_get(), domain, time,
+                             {} if history is None else history)
+
+    def node(self, domain, kind):
+        return next(n for n in domain.pyroflux.domain.node_tree.nodes if n.bl_idname == 'PyroFluxNode' + kind)
+
+
+class NodeTests(BlenderTest):
+    def test_nodes_replace_settings(self):
+        domain, _p = self.setup_effect()
+        em = self.node(domain, 'Emitter')
+        em.temperature, em.fuel = 2345.0, 1.5
+        self.node(domain, 'Combustion').burn_rate = 7.0
+        self.node(domain, 'Simulation').resolution = 48
+        frame = self.take(domain)
+        self.assertEqual(len(frame.emitters), 1, "the emitter object must not act twice")
+        self.assertAlmostEqual(frame.emitters[0].temperature, 2345.0)
+        self.assertAlmostEqual(frame.emitters[0].fuel, 1.5)
+        self.assertAlmostEqual(frame.sim.burn_rate, 7.0)
+        self.assertEqual(max(frame.grid.dims), 48)
+        em.mute = True
+        self.assertEqual(self.take(domain).emitters, [])
+        domain.pyroflux.domain.node_tree = None
+        frame = self.take(domain)  # back to the values stored in the objects
+        self.assertAlmostEqual(frame.emitters[0].temperature, 1300.0)
+        self.assertEqual(max(frame.grid.dims), 32)
+
+    def test_node_changes_the_flame(self):
+        """More fuel in the node has to give a bigger fire."""
+        heat = []
+        for fuel in (0.2, 2.0):
+            self.setUp()
+            domain, _p = self.setup_effect()
+            self.node(domain, 'Emitter').fuel = fuel
+            self.node(domain, 'Simulation').resolution = 32
+            frame, solver = self.take(domain), None
+            solver = Solver(frame.grid)
+            for _ in range(10):
+                solver.step(frame)
+            heat.append(solver.read_scalars()[..., 3].sum())
+        self.assertGreater(heat[1], heat[0] * 3)
+
+    def test_modulators(self):
+        domain, _p = self.setup_effect()
+        tree, em = domain.pyroflux.domain.node_tree, self.node(domain, 'Emitter')
+        osc = tree.nodes.new('PyroFluxNodeOscillator')
+        osc.center, osc.amplitude, osc.frequency = 1.0, 0.5, 1.0
+        mul = tree.nodes.new('PyroFluxNodeMath')
+        mul.b = 2.0
+        reroute = tree.nodes.new('NodeReroute')
+        tree.links.new(osc.outputs[0], nodes.find_input(mul, 'a'))
+        tree.links.new(mul.outputs[0], reroute.inputs[0])
+        tree.links.new(reroute.outputs[0], nodes.find_input(em, 'fuel'))
+        self.assertAlmostEqual(self.take(domain, time=0.25).emitters[0].fuel, 3.0, places=4)
+        self.assertAlmostEqual(self.take(domain, time=0.75).emitters[0].fuel, 1.0, places=4)
+        env = tree.nodes.new('PyroFluxNodeEnvelope')
+        env.peak, env.sustain, env.attack, env.decay, env.hold, env.release = 1.0, 0.5, 1.0, 1.0, 1.0, 1.0
+        for time, value in ((0.0, 0.0), (0.5, 0.5), (1.5, 0.75), (2.5, 0.5), (3.5, 0.25), (5.0, 0.0)):
+            self.assertAlmostEqual(env.evaluate(time), value, places=5)
+        for cls in nodes._modulators:  # every modulator gives a finite number
+            self.assertTrue(math.isfinite(tree.nodes.new(cls.bl_idname).evaluate(0.3)), cls.bl_label)
+
+    def test_loop_and_wrong_links_are_harmless(self):
+        domain, _p = self.setup_effect()
+        tree, em = domain.pyroflux.domain.node_tree, self.node(domain, 'Emitter')
+        a, b = (tree.nodes.new('PyroFluxNodeMath') for _ in range(2))
+        tree.links.new(a.outputs[0], b.inputs[0])
+        tree.links.new(b.outputs[0], a.inputs[0])
+        tree.links.new(b.outputs[0], nodes.find_input(em, 'fuel'))
+        tree.links.new(self.node(domain, 'Combustion').outputs[0], em.inputs["Shapes"])
+        self.assertEqual(len(self.take(domain).emitters), 1)
+
+    def test_keyframes_on_nodes(self):
+        domain, _p = self.setup_effect()
+        em = self.node(domain, 'Emitter')
+        for frame, value in ((1, 0.0), (11, 2.0)):
+            em.fuel = value
+            em.keyframe_insert('fuel', frame=frame)
+        bpy.context.scene.frame_set(11)
+        self.assertAlmostEqual(self.take(domain).emitters[0].fuel, 2.0, places=4)
+        bpy.context.scene.frame_set(1)
+        self.assertAlmostEqual(self.take(domain).emitters[0].fuel, 0.0, places=4)
+
+    def test_register_with_existing_tree(self):
+        domain, _p = self.setup_effect()
+        count = len(domain.pyroflux.domain.node_tree.links)
+        name = domain.name
+        for _ in range(2):
+            pyroflux.unregister()
+            pyroflux.register()
+        self.assertEqual(len(bpy.data.objects[name].pyroflux.domain.node_tree.links), count)
+        self.assertEqual(len(self.take(bpy.data.objects[name]).emitters), 1)
+
+    def test_links_reach_the_material(self):
+        """Without a running session, too."""
+        domain, _p = self.setup_effect()
+        mat = material.ensure_volume(domain).data.materials[0]
+        tree, shading = domain.pyroflux.domain.node_tree, self.node(domain, 'Shading')
+        value = tree.nodes.new('PyroFluxNodeValue')
+        value.value = 7.0
+        bpy.context.view_layer.update()
+        tree.links.new(value.outputs[0], nodes.find_input(shading, 'density'))
+        bpy.context.view_layer.update()
+        self.assertAlmostEqual(mat.node_tree.nodes["PyroFlux Density"].inputs[1].default_value, 7.0)
+
+    def test_all_node_types(self):
+        domain, _p = self.setup_effect()
+        tree = domain.pyroflux.domain.node_tree
+        sim = self.node(domain, 'Simulation')
+        for _label, classes in nodes.CATEGORIES:
+            for cls in classes:
+                node = tree.nodes.new(cls.bl_idname)
+                self.assertTrue(node.read(0.0) or cls.bl_label == "Output", cls.bl_label)
+        prim, col, force = (next(n for n in reversed(tree.nodes) if n.bl_idname == 'PyroFluxNode' + k)
+                            for k in ('PrimitiveShape', 'Collider', 'Force'))
+        prim.shape, prim.offset, prim.size = 'BOX', (0.0, 0.0, 1.0), (0.4, 0.4, 0.2)
+        tree.links.new(prim.outputs[0], col.inputs["Shapes"])
+        tree.links.new(col.outputs[0], sim.inputs["Colliders"])
+        tree.links.new(force.outputs[0], sim.inputs["Forces"])
+        domain.location.x += 3
+        frame = self.take(domain)
+        self.assertEqual((len(frame.colliders), len(frame.forces)), (1, 1))
+        self.assertLess((frame.colliders[0].rigid.translation - Vector((3, 0, 1))).length, 1e-4)
+        self.assertLess((frame.forces[0].location - Vector((3, 0, 0.5))).length, 1e-4)
+
+    def test_nodes_from_existing_scene(self):
+        self.setup_effect()
+        bpy.ops.pyroflux.quick_setup(preset='TORCH', use_nodes=False)
+        domain = bpy.context.object
+        bpy.ops.pyroflux.add_force(kind='POINT')
+        bpy.context.view_layer.objects.active = domain
+        before = self.take(domain)
+        bpy.ops.pyroflux.nodes()
+        after = self.take(domain)
+        self.assertIsNotNone(domain.pyroflux.domain.node_tree)
+        self.assertEqual((len(before.emitters), len(before.forces)), (len(after.emitters), len(after.forces)))
+        self.assertEqual(before.sim, after.sim)
+        bpy.ops.pyroflux.apply_preset(preset='SMOKE')
+        self.assertAlmostEqual(self.take(domain).sim.buoyancy, 0.8, places=5)
+
+
+class SceneTests(BlenderTest):
+    """Obstacles without any role."""
+
+    def simulate(self, domain, frames=30):
+        history, solver = {}, None
+        for i in range(frames):
+            frame = self.take(domain, history, i / 24)
+            solver = solver or Solver(frame.grid)
+            solver.step(frame)
+        z = (np.arange(frame.grid.dims[2]) + 0.5) * frame.grid.voxel
+        return solver, z, frame
+
+    def smoke(self):
+        domain, _p = self.setup_effect('SMOKE')
+        self.node(domain, 'Simulation').resolution = 32
+        self.node(domain, 'Motion').buoyancy = 1.5
+        return domain
+
+    def test_every_object_type_blocks(self):
+        """A closed mesh, an open plane and a curve stop the smoke without a role."""
+        for name in ('nothing', 'cube', 'plane', 'curve', 'instance'):
+            self.setUp()
+            domain = self.smoke()
+            if name == 'cube':
+                bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 1.2), scale=(6, 6, 0.3))
+            elif name == 'plane':
+                bpy.ops.mesh.primitive_plane_add(size=20, location=(0, 0, 1.2))
+            elif name == 'curve':
+                bpy.ops.curve.primitive_bezier_circle_add(radius=4, location=(0, 0, 1.2))
+                bpy.context.object.data.dimensions = '2D'
+                bpy.context.object.data.fill_mode = 'BOTH'
+            elif name == 'instance':
+                bpy.ops.mesh.primitive_plane_add(size=20)
+                ob = bpy.context.object
+                col = bpy.data.collections.new("Source")
+                col.objects.link(ob)
+                bpy.context.scene.collection.objects.unlink(ob)
+                empty = bpy.data.objects.new("Instance", None)
+                empty.instance_type, empty.instance_collection = 'COLLECTION', col
+                empty.location.z = 1.2
+                bpy.context.scene.collection.objects.link(empty)
+            solver, z, frame = self.simulate(domain, 45)
+            self.assertEqual(len(frame.colliders), int(name != 'nothing'), name)
+            d = solver.read_scalars()[..., 0]
+            self.assertGreater(d[z < 1.0].sum(), 5.0, name)
+            if name == 'nothing':
+                self.assertGreater(d[z > 1.5].max(), 0.1, "without an obstacle the smoke gets through")
+            else:
+                self.assertLess(d[z > 1.5].max(), 1e-3, name)
+
+    def test_which_objects_collide(self):
+        domain = self.smoke()
+        bpy.ops.mesh.primitive_cube_add(size=0.5, location=(0, 0, 2.5))
+        cube = bpy.context.object
+        self.assertEqual(len(self.take(domain).colliders), 1)
+        cube.pyroflux.role = 'IGNORE'
+        self.assertEqual(len(self.take(domain).colliders), 0)
+        cube.pyroflux.role = 'NONE'
+        cube.hide_viewport = True
+        self.assertEqual(len(self.take(domain).colliders), 0)
+        cube.hide_viewport = False
+        cube.location.x = 50
+        self.assertEqual(len(self.take(domain).colliders), 0)
+        cube.location.x = 0
+        self.node(domain, 'Simulation').collide = 'ROLE'
+        self.assertEqual(len(self.take(domain).colliders), 0)
+        cube.pyroflux.role = 'COLLIDER'
+        self.assertEqual(len(self.take(domain).colliders), 1)
+
+    def test_room_is_hollow(self):
+        """Smoke fills a closed room around the domain or the emitter, but a rock stays solid."""
+        domain = self.smoke()
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 2), scale=(20, 20, 20))
+        self.assertTrue(self.take(domain).colliders[0].hollow)
+        bpy.context.object.scale = (0.1, 0.1, 0.12)  # 2 x 2 x 2.4 m, the operator scales the mesh itself
+        bpy.context.object.location.z = 1.4
+        solver, z, frame = self.simulate(domain, 110)
+        self.assertTrue(frame.colliders[0].hollow)
+        self.assertEqual(frame.colliders[0].around, bpy.context.object.name)
+        d = solver.read_scalars()[..., 0]
+        self.assertGreater(d[z < 2.4].sum(), 5.0)
+        self.assertGreater(d[(z > 2.0) & (z < 2.5)].max(), 0.05, "the smoke has reached the ceiling")
+        self.assertLess(d[z > 2.9].max(), 1e-3)
+        bpy.context.object.location.x = 1.3
+        self.assertFalse(self.take(domain).colliders[0].hollow)
+
+    def test_mesh_field_of_heavy_and_complex_meshes(self):
+        """The volume of the distance field matches the mesh, also after the simplification."""
+        g = Grid.fit(Matrix.Translation((0, 0, 1)), (2, 2, 2), 48)
+        for name, volume in (('sphere', 4 / 3 * math.pi * 0.5 ** 3), ('torus', 2 * math.pi ** 2 * 0.5 * 0.15 ** 2)):
+            if name == 'sphere':
+                bpy.ops.mesh.primitive_uv_sphere_add(segments=256, ring_count=160, radius=0.5)
+            else:
+                bpy.ops.mesh.primitive_torus_add(major_radius=0.5, minor_radius=0.15, minor_segments=32)
+            ob = bpy.context.object.evaluated_get(bpy.context.evaluated_depsgraph_get())
+            raw = mesh.read(ob)
+            data = mesh.build(raw, (1, 1, -1), g.voxel)  # a mirrored object
+            self.assertTrue(data.closed)
+            self.assertLessEqual(len(data.tris), mesh.MAX_TRIS)
+            solver = Solver(g)
+            tex, _center, half, _cell = solver._mesh_field(Shape('MESH', mesh=data))
+            sdf = np.array(tex.read(), copy=True).reshape(-1, 4)[..., 3]
+            inside = float((sdf < 0).mean() * np.prod([2 * h for h in half]))
+            self.assertAlmostEqual(inside / volume, 1.0, delta=0.06, msg=name)
+            self.assertEqual(mesh.contains(data, Vector((0, 0, 0))), name == 'sphere')
+            self.assertEqual(mesh.contains(data, Vector((0.5, 0, 0.01))), name == 'torus')
+
+    def test_deforming_mesh_pushes_air(self):
+        domain = self.smoke()
+        self.node(domain, 'Emitter').mute = True
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 2.5))
+        cube = bpy.context.object
+        cube.shape_key_add(name="Basis")
+        key = cube.shape_key_add(name="Move")
+        for point in key.points:
+            point.co.x += 1.0
+        for frame, value in ((1, 0.0), (11, 1.0)):
+            key.value = value
+            key.keyframe_insert('value', frame=frame)
+        history = {}
+        for f in (3, 4):
+            bpy.context.scene.frame_set(f)
+            frame = self.take(domain, history)
+        speed = np.abs(frame.colliders[0].mesh.velocity[:, 0]).max()
+        self.assertGreater(speed, 1.5)
+        solver = Solver(frame.grid)
+        solver.step(frame)
+        i = frame.grid.to_world.inverted() @ Vector((0.2, 0, 2.5))
+        self.assertAlmostEqual(float(solver.read_velocity()[int(i.z), int(i.y), int(i.x), 0]), speed, delta=0.2)
+        self.assertIsNone(snapshot.at_rest(frame.colliders)[0].mesh.velocity)
+
+    def test_burning_object(self):
+        """An object that is emitter and obstacle burns outside, its inside stays empty."""
+        domain = self.smoke()
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 1.5))
+        cube = bpy.context.object
+        cube.pyroflux.role = 'EMITTER'
+        cube.pyroflux.emitter.solid = True
+        self.node(domain, 'Emitter').mute = True
+        frame = self.take(domain)
+        self.assertEqual((len(frame.emitters), len(frame.colliders)), (1, 1))
+        solver = Solver(frame.grid)
+        solver.step(frame)
+        d = solver.read_scalars()[..., 0]
+        i = frame.grid.to_world.inverted() @ Vector((0, 0, 1.5))
+        self.assertEqual(d[int(i.z), int(i.y), int(i.x)], 0.0)
+        self.assertGreater(d.sum(), 1.0)
+
+
+class FieldTests(BlenderTest):
+    """Own forces and Blender's force fields."""
+    everywhere = True  # test the fields in clear air
+
+    def flow(self, force, frames=1, **sim):
+        """Velocity [z, y, x, 3] of a force in still air, before the projection hides it."""
+        g = grid(32)
+        s = Solver(g)
+        s._project = lambda _sim: None
+        for _ in range(frames):
+            s.step(Frame(g, SimParams(**(STILL | sim)), forces=force, emitters=[]))
+        axis = (np.arange(32) + 0.5) * g.voxel
+        z, y, x = np.meshgrid(axis, axis - 1, axis - 1, indexing='ij')
+        return s.read_velocity(), x, y, z
+
+    def test_strength_is_an_acceleration(self):
+        v, *_ = self.flow([Force('LINE', push=24.0)])
+        self.assertAlmostEqual(float(v[16, 16, 16, 2]), 1.0, delta=0.02)
+        v, *_ = self.flow([Force('LINE', push=24.0)], substeps=3)
+        self.assertAlmostEqual(float(v[16, 16, 16, 2]), 1.0, delta=0.02)
+
+    def test_directions(self):
+        c = Vector((0, 0, 1))
+        v, x, y, z = self.flow([Force('POINT', c, repel=-24.0)])
+        self.assertLess((v[..., 0] * x + v[..., 1] * y + v[..., 2] * (z - 1)).max(), 1e-3, "attracts everywhere")
+        v, x, y, z = self.flow([Force('LINE', c, push=0.0, twist=24.0)])
+        self.assertGreater((x * v[..., 1] - y * v[..., 0]).min(), -1e-3, "turns counter-clockwise everywhere")
+        self.assertLess(np.abs(v[..., 2]).max(), 1e-3)
+        v, x, y, z = self.flow([Force('TOROIDAL', c, ring=0.5, push=24.0, radius=0.4)])
+        r = np.hypot(x, y)
+        near = np.abs(z - 1) < 0.1
+        self.assertGreater(v[..., 2][near & (r < 0.45) & (r > 0.2)].mean() * -1 *
+                           v[..., 2][near & (r > 0.55) & (r < 0.8)].mean(), 0.01, "rolls around the ring")
+        v, *_ = self.flow([Force('WIND', c, axis=Vector((1, 0, 0)), push=3.0)], frames=48,
+                         closed_lo=(1, 1, 1), closed_hi=(1, 1, 1))  # no calm air from outside
+        self.assertAlmostEqual(float(v[16, 16, 16, 0]), 3.0, delta=0.05)
+        v, *_ = self.flow([Force('WIND', c, push=3.0), Force('DRAG', c, push=50.0)], frames=20)
+        self.assertLess(np.abs(v).max(), 0.6)
+
+    def test_falloff_chaos_mask(self):
+        c = Vector((0, 0, 1))
+        v, x, y, z = self.flow([Force('POINT', c, repel=24.0, radius=0.5)])
+        far = np.sqrt(x ** 2 + y ** 2 + (z - 1) ** 2) > 0.6
+        self.assertEqual(np.abs(v[far]).max(), 0.0)
+        self.assertGreater(np.abs(v).max(), 0.3)
+        v, *_ = self.flow([Force('LINE', push=24.0, chaos=1.0, noise_scale=0.3)])
+        self.assertGreater(v[..., 2].std(), 0.1)
+        v, *_ = self.flow([Force('LINE', push=24.0, mask=1.0)])
+        self.assertEqual(np.abs(v).max(), 0.0, "no smoke, no force")
+
+    def test_rotated_domain(self):
+        g = Grid.fit(Matrix.Translation((0, 0, 1)) @ Matrix.Rotation(math.pi / 2, 4, 'Y'), (2, 2, 2), 32)
+        s = Solver(g)
+        s._project = lambda _sim: None
+        s.step(Frame(g, SimParams(**STILL), forces=[Force('LINE', push=24.0)]))
+        v = g.to_world.to_quaternion() @ Vector(s.read_velocity()[16, 16, 16])
+        self.assertLess((v - Vector((0, 0, 1))).length, 0.03)
+
+    def field(self, kind, **values):
+        self.setUp()
+        domain, _p = self.setup_effect('SMOKE')
+        ob = bpy.data.objects.new("Field", None)
+        bpy.context.scene.collection.objects.link(ob)
+        ob.location = (0, 0, 1)
+        bpy.context.view_layer.objects.active = ob
+        ob.select_set(True)
+        if ob.field is None or ob.field.type == 'NONE':
+            bpy.ops.object.forcefield_toggle()
+        ob.field.type = kind
+        for name, value in values.items():
+            setattr(ob.field, name, value)
+        forces = self.take(domain).forces
+        if self.everywhere:
+            for force in forces:
+                force.mask = 0.0
+        return domain, ob, forces
+
+    def test_blender_fields(self):
+        c = (16, 16)
+        _d, _o, forces = self.field('WIND', strength=24.0)
+        v, *_ = self.flow(forces)
+        self.assertAlmostEqual(float(v[16, 16, 16, 2]), 1.0, delta=0.05)
+        self.assertEqual(forces[0].mask, 0.0 if self.everywhere else 1.0)
+        _d, _o, forces = self.field('FORCE', strength=-24.0)
+        v, x, y, z = self.flow(forces)
+        self.assertLess(v[(16, *c)][0] * x[(16, *c)], 1e-3)
+        self.assertLess((v[..., 0] * x).max(), 1e-3)
+        _d, _o, forces = self.field('VORTEX', strength=24.0)
+        v, x, y, z = self.flow(forces)
+        self.assertGreater((x * v[..., 1] - y * v[..., 0]).mean(), 0.3)
+        _d, _o, forces = self.field('TURBULENCE', strength=24.0, size=0.5)
+        v, *_ = self.flow(forces)
+        self.assertGreater(v.std(), 0.05)
+        _d, _o, forces = self.field('DRAG', linear_drag=20.0)
+        v, *_ = self.flow([Force('LINE', push=24.0)] + forces, frames=10)
+        self.assertLess(float(v[16, 16, 16, 2]), 2.5)
+        _d, _o, forces = self.field('HARMONIC', strength=24.0)
+        v, x, y, z = self.flow(forces)
+        self.assertLess((v[..., 0] * x).max(), 1e-3)
+
+    def push_smoke(self, forces, frames=24):
+        """A ball of smoke at (0.4, 0, 1) under the influence of forces: centre, velocity, solver, density."""
+        g = grid(32)
+        s = Solver(g)
+        start = Emitter(Shape('SPHERE', Matrix.Translation((0.4, 0, 1)), Vector((0.25,) * 3)), smoke=1.0,
+                        temperature=0.0, fuel=0.0, noise=0.0)
+        s.step(Frame(g, SimParams(**STILL), emitters=[start]))
+        for _ in range(frames):
+            s.step(Frame(g, SimParams(closed_lo=(0, 0, 0), **STILL), forces=forces))
+        d = s.read_scalars()[..., 0].astype(np.float64)
+        axis = (np.arange(32) + 0.5) * g.voxel
+        center = [(d.sum((0, 1)) * (axis - 1)).sum(), (d.sum((0, 2)) * (axis - 1)).sum(), (d.sum((1, 2)) * axis).sum()]
+        return Vector(center) / d.sum(), s.read_velocity(), d
+
+    def test_fields_move_the_smoke(self):
+        """With the pressure solver: every field has to have a visible effect in the right direction."""
+        self.everywhere = False
+        rest, *_ = self.push_smoke([])
+        self.assertLess((rest - Vector((0.4, 0, 1))).length, 0.03)
+        for kind, values, check in (
+                ('WIND', dict(strength=3.0), lambda c: c.z - 1.0),
+                ('FORCE', dict(strength=-3.0), lambda c: 0.4 - c.x),
+                ('FORCE', dict(strength=3.0), lambda c: c.x - 0.4),
+                ('HARMONIC', dict(strength=6.0, harmonic_damping=0.0), lambda c: 0.4 - c.x),
+                ('CHARGE', dict(strength=3.0), lambda c: c.x - 0.4),
+                ('VORTEX', dict(strength=3.0), lambda c: c.y)):
+            _d, _o, forces = self.field(kind, **values)
+            center, *_ = self.push_smoke(forces, 16)
+            self.assertGreater(check(center), 0.08, (kind, values, center))
+        for force in (Force('POINT', Vector((0, 0, 1)), repel=-3.0, mask=1.0),
+                      Force('TOROIDAL', Vector((0, 0, 1)), ring=0.4, push=6.0, mask=1.0),
+                      Force('WIND', axis=Vector((0, 1, 0)), push=1.0)):
+            center, *_ = self.push_smoke([force], 16)
+            # The torus rolls the smoke around the ring, so its centre moves less.
+            self.assertGreater((center - rest).length, 0.04 if force.kind == 'TOROIDAL' else 0.08, (force.kind, center))
+
+    def test_speed_limit(self):
+        for frames in (24, 96):
+            v, *_ = self.flow([Force('LINE', push=10.0, speed_limit=2.0)], frames=frames)
+            self.assertAlmostEqual(float(v[16, 16, 16, 2]), 2.0, delta=0.15)
+
+    def test_blender_field_falloff_and_scale(self):
+        """(1 + d - min) ^ -power up to the maximum distance, as in Blender."""
+        domain, ob, forces = self.field('WIND', strength=24.0, falloff_power=2.0, use_max_distance=True,
+                                        distance_max=0.8, use_min_distance=True, distance_min=0.2)
+        v, x, y, z = self.flow(forces)
+        d = np.sqrt(x ** 2 + y ** 2 + (z - 1) ** 2)
+        want = np.where(d > 0.8, 0.0, (1 + np.maximum(d - 0.2, 0)) ** -2.0)
+        smooth = np.abs(d - 0.8) > 0.1
+        self.assertLess(np.abs(v[..., 2] - want)[smooth].max(), 0.05)
+        self.node(domain, 'Simulation').field_strength = 0.0
+        self.assertEqual(self.take(domain).forces, [])
+        self.node(domain, 'Simulation').field_strength = 0.5
+        self.assertAlmostEqual(self.take(domain).forces[0].push, 12.0)
+        ob.pyroflux.role = 'IGNORE'
+        self.assertEqual(self.take(domain).forces, [])
+
+
+class RenderTests(BlenderTest):
+    """The running simulation in the render engines."""
+
+    def render(self, engine):
+        scene = bpy.context.scene
+        scene.render.engine = engine
+        if engine == 'CYCLES':
+            scene.cycles.samples, scene.cycles.use_denoising = 8, False
+        path = os.path.join(self.tmp.name, "out.png")
+        self.assertEqual(bpy.ops.pyroflux.render(), {'FINISHED'})
+        bpy.data.images['Render Result'].save_render(path)
+        img = bpy.data.images.load(path, check_existing=False)
+        px = np.array(img.pixels[:]).reshape(96, 64, 4)
+        bpy.data.images.remove(img)
+        return px[..., :3]
+
+    def running(self):
+        domain, _p = self.setup_effect('CAMPFIRE')
+        self.node(domain, 'Simulation').resolution = 32
+        self.add_camera((0, -6, 1.2))
+        bpy.ops.pyroflux.start()
+        for _ in range(12):
+            runtime.session.next_time = 0.0
+            runtime._tick()
+            self.assertEqual(runtime.last_error, "")
+            runtime.session.simulate()
+        runtime._tick()
+        return domain
+
+    def check_engine(self, engine):
+        domain = self.running()
+        fire = self.render(engine)
+        self.assertEqual(runtime.last_error, "")
+        self.assertGreater(fire.max(), 0.3)
+        shading, color = self.node(domain, 'Shading'), self.node(domain, 'FireColor')
+        self.assertGreater(fire[..., 0].sum(), 1.5 * fire[..., 2].sum(), "an orange flame")
+        color.flame_low = color.flame_mid = color.flame_high = (0.02, 0.1, 1.0)
+        blue = self.render(engine)
+        self.assertGreater(blue[..., 2].sum(), 1.5 * blue[..., 0].sum(), "the node colours the render")
+        shading.flame_intensity = shading.density = 0.0
+        self.assertLess(self.render(engine).max(), 0.05)
+
+    def test_cycles(self):
+        self.check_engine('CYCLES')
+
+    def test_eevee(self):
+        self.check_engine('BLENDER_EEVEE')
+
+    def test_workbench(self):
+        domain = self.running()
+        with_volume = self.render('BLENDER_WORKBENCH')
+        volume = domain.pyroflux.domain.volume
+        self.assertLess(volume.data.display.density, 1e-3, "hidden again for the Solid view")
+        volume.hide_render = True
+        self.assertGreater(np.abs(with_volume - self.render('BLENDER_WORKBENCH')).max(), 0.05)
+
+    def test_volume_follows_the_simulation(self):
+        domain = self.running()
+        vol = domain.pyroflux.domain.volume.data
+        first = vol.filepath
+        self.assertTrue(os.path.exists(first))
+        session = runtime.session
+        session.next_time = session.export_due = 0.0
+        runtime._tick()
+        session.simulate()
+        runtime._tick()
+        self.assertNotEqual(vol.filepath, first)
+        self.assertLessEqual(len(session.files), 2)
+        grid_ = openvdb.read(vol.filepath, 'flame')
+        self.assertGreater(grid_.activeVoxelCount(), 50)
+        full = session.solver.read_scalars()[..., 3]
+        sparks = session.solver.read_sparks()
+        self.assertGreater(len(sparks), 0)
+        self.assertAlmostEqual(grid_.evalMinMax()[1], max(float(full.max()), 
+                                                               export.SPARK_GAIN * float(sparks[:, 3].max())), delta=0.05)
+        bpy.ops.pyroflux.stop()
+        self.assertTrue(os.path.exists(vol.filepath), "the last state stays visible")
+
+    def test_bake_returns_after_live_session(self):
+        domain, p = self.setup_effect()
+        self.node(domain, 'Simulation').resolution = 32
+        bpy.ops.pyroflux.bake(kind='VDB')
+        vol = p.volume.data
+        baked = vol.filepath
+        self.assertTrue(vol.is_sequence)
+        bpy.ops.pyroflux.start()
+        runtime._tick()
+        runtime.session.simulate()
+        runtime._tick()
+        self.assertFalse(vol.is_sequence)
+        bpy.ops.pyroflux.stop()
+        self.assertEqual((vol.filepath, vol.is_sequence), (baked, True))
+
+    def test_user_changes_in_the_material_survive(self):
+        domain = self.running()
+        mat = domain.pyroflux.domain.volume.data.materials[0]
+        extra = mat.node_tree.nodes.new('ShaderNodeValue')
+        extra.name = "Mine"
+        mat.node_tree.nodes.remove(mat.node_tree.nodes["PyroFlux Density"])
+        self.node(domain, 'Shading').density = 3.0
+        runtime._tick()
+        self.assertEqual(runtime.last_error, "")
+        self.assertIn("Mine", mat.node_tree.nodes)
+
+
+class AddonTests(BlenderTest):
     def test_register_twice(self):
         for _ in range(2):
             pyroflux.unregister()
             self.assertFalse(hasattr(bpy.types.Object, "pyroflux"))
             pyroflux.register()
-
-    def test_mesh_sdf_sign_and_distance(self):
-        bpy.ops.mesh.primitive_cube_add(size=2.0)
-        ob = bpy.context.object
-        dg = bpy.context.evaluated_depsgraph_get()
-        key, sdf, center, half = mesh_sdf.mesh_sdf(ob.evaluated_get(dg), Vector((1, 1, 2)), 1)
-        mid = tuple(n // 2 for n in sdf.shape)
-        self.assertAlmostEqual(float(sdf[mid]), -1.0, delta=0.15)
-        self.assertGreater(float(sdf[0, 0, 0]), 0.0)
-        inside = (sdf < 0).mean() * np.prod([2 * h for h in half])
-        self.assertAlmostEqual(inside, 16.0, delta=2.0)
 
     def test_bake_vdb(self):
         domain, p = self.setup_effect()
@@ -218,7 +781,7 @@ class AddonTests(unittest.TestCase):
         vol = p.volume.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
         self.assertTrue(vol.grids.load(), vol.grids.error_message)
         self.assertTrue(vol.grids.frame_filepath.endswith("0007.vdb"), vol.grids.frame_filepath)
-        self.assertEqual({g.name for g in vol.grids}, {'density', 'temperature', 'flame', 'velocity'})
+        self.assertEqual({v.name for v in vol.grids}, {'density', 'temperature', 'flame', 'velocity'})
 
     def test_vdb_position_matches_scene(self):
         """The centre of the baked heat has to sit at the emitter, also in a moved and rotated domain."""
@@ -227,7 +790,7 @@ class AddonTests(unittest.TestCase):
         domain.location = (3, -2, 5)
         domain.rotation_euler = (0.3, 0.5, 0.7)
         em.location = (3.2, -2.1, 5.3)
-        em.pyroflux.emitter.noise = 0.0
+        self.node(domain, 'Emitter').noise = 0.0
         bpy.context.scene.frame_start = 1
         p.frame_start = p.frame_end = 1
         bpy.ops.pyroflux.bake(kind='VDB')
@@ -327,10 +890,57 @@ class AddonTests(unittest.TestCase):
         bpy.ops.pyroflux.start()
         self.assertIsNotNone(runtime._tick(), runtime.last_error)
         self.assertEqual(len(runtime.session.pending), 1)
+        runtime.session.next_time = 0.0
         runtime._tick()
         self.assertEqual(len(runtime.session.pending), 1, "must wait for the viewport")
         bpy.ops.pyroflux.stop()
         self.assertIsNone(runtime._tick())
+
+    def test_static_obstacles_are_reused(self):
+        domain, _p = self.setup_effect()
+        bpy.ops.mesh.primitive_cube_add(size=0.3, location=(0, 0, 1.5))
+        cube = bpy.context.object
+        bpy.ops.pyroflux.start()
+        session, scene, dg = runtime.session, bpy.context.scene, bpy.context.evaluated_depsgraph_get
+        for _ in range(3):
+            session.request(scene, dg(), domain)
+        self.assertIs(session.pending[2].colliders[0].mesh, session.pending[1].colliders[0].mesh)
+        cube.location.x = 0.2
+        bpy.context.view_layer.update()
+        session.request(scene, dg(), domain)
+        self.assertAlmostEqual(session.pending[3].colliders[0].motion.translation.x, -0.2, places=5)
+        session.request(scene, dg(), domain)
+        self.assertEqual(session.pending[4].colliders[0].motion.translation.x, 0.0)
+        self.assertAlmostEqual(session.pending[4].colliders[0].rigid.translation.x, 0.2, places=5)
+
+    def test_gpu_memory(self):
+        """The memory of the card comes from the driver, because some cards are sold with 8 and 16 GiB."""
+        run = tune.subprocess.run
+        answer = types.SimpleNamespace(stdout="NVIDIA GeForce RTX 5060 Ti, 16311\n")
+        fake = types.SimpleNamespace(platform=types.SimpleNamespace(
+            renderer_get=lambda: "NVIDIA GeForce RTX 5060 Ti/PCIe/SSE2", vendor_get=lambda: "NVIDIA Corporation"))
+        real = tune.gpu
+        try:
+            tune.gpu = fake
+            tune.subprocess.run = lambda *_a, **_k: answer
+            _name, size, measured = tune.gpu_memory()
+            self.assertTrue(measured)
+            self.assertAlmostEqual(size / tune.GIB, 15.9, delta=0.1)
+
+            def missing(*_a, **_k):
+                raise FileNotFoundError
+            tune.subprocess.run = missing
+            self.assertEqual(tune.gpu_memory()[1:], (8 * tune.GIB, False))
+        finally:
+            tune.gpu, tune.subprocess.run = real, run
+
+    def test_tune(self):
+        domain, _p = self.setup_effect()
+        sim = self.node(domain, 'Simulation')
+        domain.pyroflux.domain.target_fps = 5
+        self.assertEqual(bpy.ops.pyroflux.tune(), {'FINISHED'})
+        self.assertTrue(48 <= sim.resolution <= tune.MAX_RESOLUTION and sim.resolution % 16 == 0)
+        self.assertGreater(tune.gpu_memory()[1], 0)
 
     def test_benchmark(self):
         self.setup_effect()
@@ -340,7 +950,7 @@ class AddonTests(unittest.TestCase):
 if __name__ == "__main__":
     gpu.init()
     pyroflux.register()
-    result = unittest.main(argv=["pyroflux"], exit=False, verbosity=2).result
+    result = unittest.main(argv=["pyroflux", *NAMES], exit=False, verbosity=2).result
     pyroflux.unregister()
     sys.stdout.flush()
     os._exit(not result.wasSuccessful())

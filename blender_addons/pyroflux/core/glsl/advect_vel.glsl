@@ -8,6 +8,7 @@ void main()
     ivec3 e = axis_i(a);
     if (any(greaterThanEqual(c, dims + e))) { continue; }
     vec3 q = trace(vec3(c) + 0.5 - 0.5 * vec3(e), k);
+    if (from_outside(q)) { continue; }
     q = clamp(q, vec3(0.0), vec3(dims));
     vec3 uv = (q + 0.5 * vec3(e)) / vec3(textureSize(src_tx, 0));
     r[a] = textureLod(src_tx, uv, 0.0)[a];

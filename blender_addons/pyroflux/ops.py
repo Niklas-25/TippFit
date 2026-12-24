@@ -1,10 +1,7 @@
-import time
-
 import bpy
-from bpy.props import EnumProperty, IntProperty
+from bpy.props import BoolProperty, EnumProperty, IntProperty
 
-from . import runtime, snapshot
-from .core.solver import Solver
+from . import nodes, runtime, snapshot, tune
 from .export import Bake
 from .presets import PRESETS, apply
 
@@ -37,6 +34,9 @@ class PYROFLUX_OT_quick_setup(bpy.types.Operator):
     bl_options = {'REGISTER', 'UNDO'}
 
     preset: EnumProperty(name="Preset", items=_preset_items())
+    sharp: BoolProperty(name="Sharp Volumes in EEVEE", default=True,
+                        description="Raise the volume quality of the scene, the default blurs flames")
+    use_nodes: BoolProperty(name="Node Setup", default=True, description="Create a node tree with all settings")
 
     @classmethod
     def poll(cls, context):
@@ -72,6 +72,10 @@ class PYROFLUX_OT_quick_setup(bpy.types.Operator):
             ob.select_set(False)
         domain.select_set(True)
         context.view_layer.objects.active = domain
+        if self.sharp:
+            tune.renderer_settings(context.scene)
+        if self.use_nodes:
+            nodes.build(domain, [emitter])
         return {'FINISHED'}
 
 
@@ -84,7 +88,9 @@ class PYROFLUX_OT_apply_preset(_NeedsDomain, bpy.types.Operator):
     preset: EnumProperty(name="Preset", items=_preset_items())
 
     def execute(self, context):
-        apply(find_domain(context).pyroflux.domain, PRESETS[self.preset]['domain'])
+        domain = find_domain(context)
+        apply(domain.pyroflux.domain, PRESETS[self.preset]['domain'])
+        nodes.push(domain)
         return {'FINISHED'}
 
 
@@ -95,7 +101,7 @@ class PYROFLUX_OT_set_role(bpy.types.Operator):
     bl_options = {'REGISTER', 'UNDO'}
 
     role: EnumProperty(name="Role", items=(
-        ('NONE', "None", ""), ('EMITTER', "Emitter", ""), ('COLLIDER', "Collider", ""), ('FORCE', "Force", "")))
+        ('NONE', "Automatic", ""), ('IGNORE', "Ignore", ""), ('EMITTER', "Emitter", ""), ('COLLIDER', "Collider", ""), ('FORCE', "Force", "")))
 
     @classmethod
     def poll(cls, context):
@@ -134,6 +140,36 @@ class PYROFLUX_OT_add_force(bpy.types.Operator):
             ob.pyroflux.force.repel = 5.0
         context.collection.objects.link(ob)
         context.view_layer.objects.active = ob
+        return {'FINISHED'}
+
+
+class PYROFLUX_OT_nodes(_NeedsDomain, bpy.types.Operator):
+    """Edit the simulation as nodes. Creates them from the current settings when there are none"""
+    bl_idname = "pyroflux.nodes"
+    bl_label = "Open Node Editor"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    def execute(self, context):
+        domain = find_domain(context)
+        if domain.pyroflux.domain.node_tree is None:
+            nodes.build(domain, [o for o in context.scene.objects if o.pyroflux.role in {'EMITTER', 'COLLIDER', 'FORCE'}])
+        if context.window is None:
+            return {'FINISHED'}
+        areas = context.window.screen.areas
+        area = next((a for a in areas if a.ui_type == nodes.TREE), None)
+        if area is None:
+            view = max((a for a in areas if a.type == 'VIEW_3D'), key=lambda a: a.width * a.height, default=None)
+            if view is None or context.window.screen.show_fullscreen:
+                self.report({'INFO'}, "Switch any area to the PyroFlux Editor to see the nodes")
+                return {'FINISHED'}
+            before = {a.as_pointer() for a in areas}
+            with context.temp_override(area=view, region=next(g for g in view.regions if g.type == 'WINDOW')):
+                bpy.ops.screen.area_split(direction='HORIZONTAL', factor=0.45)
+            area = next((a for a in context.window.screen.areas if a.as_pointer() not in before), None)
+            if area is None:
+                return {'FINISHED'}
+            area.ui_type = nodes.TREE
+        area.tag_redraw()
         return {'FINISHED'}
 
 
@@ -189,6 +225,32 @@ class PYROFLUX_OT_pause(_NeedsSession, bpy.types.Operator):
         return {'FINISHED'}
 
 
+class PYROFLUX_OT_render(_NeedsDomain, bpy.types.Operator):
+    """Render the image with exactly the current state of the simulation"""
+    bl_idname = "pyroflux.render"
+    bl_label = "Render Image"
+
+    def execute(self, context):
+        session = runtime.session
+        if session is not None and session.solver is not None:
+            session.paused = True
+            session.export(force=True)
+            session.show(session.domain(context.scene) or find_domain(context))
+        return bpy.ops.render.render('EXEC_DEFAULT' if bpy.app.background else 'INVOKE_DEFAULT')
+
+
+class PYROFLUX_OT_sharp_volumes(bpy.types.Operator):
+    """Raise the volume quality of EEVEE in this scene, the default blurs flames"""
+    bl_idname = "pyroflux.sharp_volumes"
+    bl_label = "Sharp Volumes in EEVEE"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    def execute(self, context):
+        changed = tune.renderer_settings(context.scene)
+        self.report({'INFO'}, f"Changed {len(changed)} setting(s)")
+        return {'FINISHED'}
+
+
 class PYROFLUX_OT_bake(_NeedsDomain, bpy.types.Operator):
     """Simulate the frame range and write files. Esc cancels"""
     bl_idname = "pyroflux.bake"
@@ -198,12 +260,17 @@ class PYROFLUX_OT_bake(_NeedsDomain, bpy.types.Operator):
         ('VDB', "OpenVDB", "Volume sequence for Cycles and EEVEE"),
         ('SEQUENCE', "Image Sequence", "Rendered through the scene camera"),
         ('FLIPBOOK', "Flipbook", "All frames in one image")))
+    render: BoolProperty(name="Render Animation", default=False, options={'SKIP_SAVE'},
+                         description="Render the scene animation with the scene's engine afterwards")
 
     _timer = None
     _bake = None
 
     def _begin(self, context):
-        runtime.stop()
+        runtime.stop(show_bake=False)
+        if self.render:  # the bake has to cover the whole animation
+            props = find_domain(context).pyroflux.domain
+            props.frame_start, props.frame_end = context.scene.frame_start, context.scene.frame_end
         try:
             self._bake = Bake(context.scene, find_domain(context), self.kind)
         except (ValueError, OSError) as ex:
@@ -225,6 +292,8 @@ class PYROFLUX_OT_bake(_NeedsDomain, bpy.types.Operator):
         bake.finish(context.scene, completed)
         if completed:
             self.report({'INFO'}, f"Baked {len(bake.files)} file(s) to {bake.directory}")
+            if self.render:
+                bpy.ops.render.render('EXEC_DEFAULT' if bpy.app.background else 'INVOKE_DEFAULT', animation=True)
 
     def execute(self, context):
         if not self._begin(context):
@@ -279,27 +348,36 @@ class PYROFLUX_OT_benchmark(_NeedsDomain, bpy.types.Operator):
 
     def execute(self, context):
         runtime.stop()
-        scene, domain = context.scene, find_domain(context)
-        frame = snapshot.take(scene, context.evaluated_depsgraph_get(), domain, 0.0, {})
-        solver = Solver(frame.grid)
-        for _ in range(5):  # compile shaders and fill the domain a little
-            solver.step(frame)
-        solver.finish()
-        start = time.perf_counter()
-        for i in range(self.steps):
-            solver.step(frame)
-            if i % 8 == 7:
-                solver.finish()  # keep the command queue short
-        solver.finish()
-        ms = (time.perf_counter() - start) * 1000.0 / self.steps
+        frame = snapshot.take(context.scene, context.evaluated_depsgraph_get(), find_domain(context), 0.0, {})
+        ms = tune.measure(frame, self.steps, 60.0) * 1000.0
         mvox = frame.grid.cells / 1e6
         self.report({'INFO'}, f"{'x'.join(map(str, frame.grid.dims))} = {mvox:.1f} MVox: {ms:.2f} ms per frame, "
                               f"{mvox * frame.sim.substeps / ms * 1000.0:.0f} MVox/s")
         return {'FINISHED'}
 
 
+class PYROFLUX_OT_tune(_NeedsDomain, bpy.types.Operator):
+    """Measure this computer and set the highest resolution that reaches the target rate (takes some seconds)"""
+    bl_idname = "pyroflux.tune"
+    bl_label = "Auto-Tune"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    def execute(self, context):
+        runtime.stop()
+        domain = find_domain(context)
+        fps = snapshot.settings(domain).target_fps
+        resolution, ms, memory = tune.auto(context.scene, context.evaluated_depsgraph_get(), domain, fps)
+        nodes.owner(domain, 'resolution').resolution = resolution
+        tune.renderer_settings(context.scene)
+        name, total, _measured = tune.gpu_memory()
+        self.report({'INFO'}, f"{name} ({total / tune.GIB:.0f} GiB): resolution {resolution}, {ms:.1f} ms per frame, "
+                              f"{memory / tune.GIB:.2f} GiB")
+        return {'FINISHED'}
+
+
 _classes = (
     PYROFLUX_OT_quick_setup, PYROFLUX_OT_apply_preset, PYROFLUX_OT_set_role, PYROFLUX_OT_add_force,
+    PYROFLUX_OT_nodes, PYROFLUX_OT_render, PYROFLUX_OT_sharp_volumes, PYROFLUX_OT_tune,
     PYROFLUX_OT_start, PYROFLUX_OT_stop, PYROFLUX_OT_reset, PYROFLUX_OT_pause, PYROFLUX_OT_bake,
     PYROFLUX_OT_benchmark)
 

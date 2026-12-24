@@ -1,4 +1,6 @@
-"""Blender properties. Names match core.params, so values are copied by name (see snapshot.fill)."""
+"""Blender properties. Names match core.params, so values are copied by name (see snapshot.fill).
+
+The node classes in nodes.py reuse these definitions."""
 import bpy
 from bpy.props import (BoolProperty, BoolVectorProperty, EnumProperty, FloatProperty,
                        FloatVectorProperty, IntProperty, PointerProperty, StringProperty)
@@ -17,8 +19,23 @@ def _fade(name, default):
     return _f(name, default, hi=1.0, desc="Fraction lost per second", subtype='FACTOR')
 
 
-def _color(name, default):
-    return FloatVectorProperty(name=name, default=default, min=0.0, max=1.0, subtype='COLOR')
+def sync_materials(_self=None, _context=None):
+    """Shading changed: update the volume materials, so all renderers follow at once."""
+    from . import material
+    material.sync_all()
+
+
+def _look(name, default, **kw):
+    return _f(name, default, update=sync_materials, **kw)
+
+
+def _color(name, default, **kw):
+    return FloatVectorProperty(name=name, default=default, min=0.0, max=1.0, subtype='COLOR',
+                               update=sync_materials, **kw)
+
+
+def _is_tree(_self, tree):
+    return tree.bl_idname == 'PyroFluxNodeTree'
 
 
 def _is_volume(_self, ob):
@@ -26,12 +43,20 @@ def _is_volume(_self, ob):
 
 
 class PYROFLUX_PG_domain(bpy.types.PropertyGroup):
+    node_tree: PointerProperty(name="Node Tree", type=bpy.types.NodeTree, poll=_is_tree, update=sync_materials,
+                               description="Connected nodes replace the settings of the domain")
     # Domain
     resolution: IntProperty(name="Resolution", default=96, min=16, max=1024, soft_max=512, step=16,
                             description="Voxels along the longest side of the domain")
     playback: EnumProperty(name="Playback", default='LIVE', items=(
         ('LIVE', "Live", "Simulate continuously, independent of the timeline"),
         ('TIMELINE', "Timeline", "Simulate along with the timeline, restart at the first frame")))
+    collide: EnumProperty(name="Collisions", default='ALL', items=(
+        ('ALL', "All Objects", "Every visible surface in the domain is an obstacle. "
+         "Set the role of single objects to Ignore to leave them out"),
+        ('ROLE', "Colliders Only", "Only objects with the role Collider")))
+    field_strength: _f("Blender Fields", 1.0, lo=-100.0, hi=100.0, soft=2.0,
+                       desc="Influence of Blender's own force fields. 0 ignores them")
     time_scale: _f("Time Scale", _S.time_scale, hi=4.0)
     substeps: IntProperty(name="Substeps", default=_S.substeps, min=1, max=8,
                           description="Raise for fast motion. A voxel can travel 7 voxels per substep")
@@ -72,9 +97,9 @@ class PYROFLUX_PG_domain(bpy.types.PropertyGroup):
     temperature_fade: _fade("Temperature", _S.temperature_fade)
     fuel_fade: _fade("Fuel", _S.fuel_fade)
     flame_fade: _fade("Flame", _S.flame_fade)
-    smoke_loss: _f("Smoke", _S.smoke_loss, soft=1.0, desc="Amount subtracted per second")
-    fuel_loss: _f("Fuel", _S.fuel_loss, soft=1.0, desc="Amount subtracted per second")
-    flame_loss: _f("Flame", _S.flame_loss, soft=1.0, desc="Amount subtracted per second")
+    smoke_loss: _f("Smoke Loss", _S.smoke_loss, soft=1.0, desc="Amount subtracted per second")
+    fuel_loss: _f("Fuel Loss", _S.fuel_loss, soft=1.0, desc="Amount subtracted per second")
+    flame_loss: _f("Flame Loss", _S.flame_loss, soft=1.0, desc="Amount subtracted per second")
     # Sparks
     sparks: IntProperty(name="Count", default=_S.sparks, min=0, max=1 << 20, soft_max=65536)
     spark_rate: _f("Birth Rate", _S.spark_rate, soft=10.0)
@@ -83,25 +108,34 @@ class PYROFLUX_PG_domain(bpy.types.PropertyGroup):
     spark_drag: _f("Drag", _S.spark_drag, soft=20.0)
     spark_gravity: _f("Gravity", _S.spark_gravity, lo=-50.0, soft=10.0)
     # Shading
-    density: _f("Smoke Density", _R.density, soft=100.0)
+    density: _look("Smoke Density", _R.density, soft=100.0)
     smoke_color: _color("Smoke Color", _R.smoke_color)
     ambient: _color("Ambient", _R.ambient)
     shadow: _f("Shadow", _R.shadow, soft=3.0)
     shadow_steps: IntProperty(name="Shadow Steps", default=_R.shadow_steps, min=4, max=128)
     unlit: BoolProperty(name="Unlit", description="Skip lighting for more speed", default=False)
-    use_blackbody: BoolProperty(name="Blackbody", default=False, description="Physical flame colour")
-    blackbody_scale: _f("Blackbody Scale", _R.blackbody_scale, lo=0.1, soft=4.0)
+    use_blackbody: BoolProperty(name="Blackbody", default=False, description="Physical flame colour",
+                                update=sync_materials)
+    blackbody_scale: _look("Blackbody Scale", _R.blackbody_scale, lo=0.1, soft=4.0)
     flame_low: _color("Cool", _R.flame_low)
     flame_mid: _color("Middle", _R.flame_mid)
     flame_high: _color("Hot", _R.flame_high)
     flame_temp: FloatVectorProperty(name="Temperature Range", size=2, default=_R.flame_temp, min=0.0, max=1e4,
-                                    description="Temperatures mapped to the first and last colour [K]")
-    flame_intensity: _f("Flame Intensity", _R.flame_intensity, soft=100.0)
+                                    description="Temperatures mapped to the first and last colour [K]",
+                                    update=sync_materials)
+    flame_intensity: _look("Flame Intensity", _R.flame_intensity, soft=100.0)
     fire_light: _f("Fire Light", _R.fire_light, soft=10.0, desc="How strongly fire lights the smoke")
-    exposure: _f("Exposure", _R.exposure, soft=8.0)
+    exposure: _f("Exposure", _R.exposure, soft=8.0, desc="Brightness of the preview in Solid view and of image exports")
     step_size: _f("Step Size", _R.step_size, lo=0.25, hi=8.0, desc="Raymarching step [voxels]")
     spark_size: _f("Spark Size", _R.spark_size, lo=1.0, hi=64.0, soft=12.0, desc="[px]")
     viewport_scale: _f("Viewport Resolution", 0.6, lo=0.1, hi=1.0, subtype='FACTOR')
+    render_sync: BoolProperty(
+        name="Feed Renderers", default=True,
+        description="Hand the running simulation to EEVEE, Cycles and Workbench as a real volume object")
+    render_scale: EnumProperty(name="Detail", default='FULL', items=(
+        ('FULL', "Full", "Every voxel"), ('HALF', "Half", "An eighth of the data, for fluent Rendered views")))
+    target_fps: IntProperty(name="Target Rate", default=30, min=5, max=240,
+                            description="Frames per second Auto-Tune aims for")
     # Output
     output: StringProperty(name="Output", subtype='DIR_PATH', default="//pyroflux/",
                            options={'ANIMATABLE', 'PATH_SUPPORTS_BLEND_RELATIVE'})
@@ -111,6 +145,7 @@ class PYROFLUX_PG_domain(bpy.types.PropertyGroup):
     vdb_temperature: BoolProperty(name="Temperature", default=True)
     vdb_flame: BoolProperty(name="Flame", default=True)
     vdb_fuel: BoolProperty(name="Fuel", default=False)
+    vdb_sparks: BoolProperty(name="Sparks", default=True, description="Add the sparks to the flame as single voxels")
     vdb_velocity: BoolProperty(name="Velocity", default=False, description="Needed for motion blur in Cycles")
     vdb_threshold: _f("Threshold", 0.002, hi=1.0, desc="Voxels below are not stored")
     image_format: EnumProperty(name="Format", default='PNG', items=(
@@ -123,7 +158,11 @@ class PYROFLUX_PG_domain(bpy.types.PropertyGroup):
     flipbook_rows: IntProperty(name="Rows", default=8, min=1, max=64)
     flipbook_size: IntProperty(name="Flipbook Size", default=2048, min=64, max=16384,
                                description="Width of the whole flipbook [px]")
-    volume: PointerProperty(name="Baked Volume", type=bpy.types.Object, poll=_is_volume)
+    volume: PointerProperty(name="Volume", type=bpy.types.Object, poll=_is_volume,
+                            description="Shows the simulation in all renderers")
+    baked_file: StringProperty(options={'HIDDEN'})
+    baked_start: IntProperty(options={'HIDDEN'})
+    baked_frames: IntProperty(options={'HIDDEN'})
 
 
 class PYROFLUX_PG_emitter(bpy.types.PropertyGroup):
@@ -143,6 +182,10 @@ class PYROFLUX_PG_emitter(bpy.types.PropertyGroup):
     softness: _f("Emission Gradient", 1.0, hi=32.0, soft=8.0, desc="Soft edge [voxels]")
     noise: _f("Noise", 0.4, hi=2.0, soft=1.0, desc="Breaks up the shape")
     noise_scale: _f("Noise Scale", 0.25, lo=0.01, soft=5.0, subtype='DISTANCE')
+    surface: _f("Surface Only", 0.0, soft=0.5, subtype='DISTANCE',
+                desc="Thickness of the burning layer on the surface. 0 fills the whole shape")
+    solid: BoolProperty(name="Also Obstacle", default=False,
+                        description="The object burns on its surface and blocks the flow")
     start: FloatProperty(name="Start", default=0.0, min=0.0, subtype='TIME_ABSOLUTE')
     burst_duration: _f("Burst Duration", 1.0, lo=0.01, hi=1e5, soft=10.0, subtype='TIME_ABSOLUTE')
     burst_pause: _f("Time Between Bursts", 0.0, hi=1e5, soft=10.0, subtype='TIME_ABSOLUTE',
@@ -166,21 +209,30 @@ class PYROFLUX_PG_force(bpy.types.PropertyGroup):
     noise_scale: _f("Noise Scale", 0.5, lo=0.01, soft=10.0, subtype='DISTANCE')
     noise_speed: _f("Noise Speed", 1.0, soft=10.0)
     seed: IntProperty(name="Seed", default=0, min=0, max=996)
+    chaos: _f("Chaos", 0.0, hi=4.0, soft=1.0, desc="Varies the strength in space and time")
+    mask: _f("Only in Smoke", 1.0, hi=1.0, subtype='FACTOR',
+             desc="1 moves smoke and fire, 0 all of the air. Pure attraction of all air has no visible effect")
+    speed_limit: _f("Speed Limit", 5.0, soft=30.0, desc="Fastest flow the force can cause [m/s]. 0 is unlimited")
 
 
 class PYROFLUX_PG_object(bpy.types.PropertyGroup):
     role: EnumProperty(name="Role", default='NONE', items=(
-        ('NONE', "None", "Not part of the simulation"),
+        ('NONE', "Automatic", "Obstacle, as long as the domain collides with all objects"),
         ('DOMAIN', "Domain", "Bounds of a simulation"),
         ('EMITTER', "Emitter", "Emits smoke, heat and fuel"),
         ('COLLIDER', "Collider", "Obstacle for the flow"),
-        ('FORCE', "Force", "Accelerates the flow")))
+        ('FORCE', "Force", "Accelerates the flow"),
+        ('IGNORE', "Ignore", "Not part of the simulation")))
     enabled: BoolProperty(name="Enabled", default=True)
     shape: EnumProperty(name="Shape", default='AUTO', items=(
         ('AUTO', "Automatic", "Mesh for mesh objects, sphere otherwise"),
         ('MESH', "Mesh", "Closed surface of the object, deformation included"),
         ('SPHERE', "Sphere", ""), ('BOX', "Box", ""), ('CYLINDER', "Cylinder", ""),
         ('CONE', "Cone", ""), ('TORUS', "Torus", "")))
+    surface: EnumProperty(name="Inside", default='AUTO', items=(
+        ('AUTO', "Automatic", "Hollow when the domain or an emitter is inside, solid otherwise"),
+        ('SOLID', "Solid", "The inside is filled"),
+        ('HOLLOW', "Hollow", "Only the surface blocks the flow, for rooms and vessels")))
     domain: PointerProperty(type=PYROFLUX_PG_domain)
     emitter: PointerProperty(type=PYROFLUX_PG_emitter)
     force: PointerProperty(type=PYROFLUX_PG_force)

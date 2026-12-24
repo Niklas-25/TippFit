@@ -1,11 +1,17 @@
-"""Convert the evaluated scene into plain core.params containers."""
+"""Convert the evaluated scene and the node tree into plain core.params containers."""
 import dataclasses
 import math
+from types import SimpleNamespace
 
-from mathutils import Matrix, Vector
+import numpy as np
+from mathutils import Euler, Matrix, Vector
 
+from . import mesh, nodes
 from .core.params import Emitter, Force, Frame, Grid, Light, RenderParams, Shape, SimParams
-from .mesh_sdf import mesh_sdf
+
+SOLID_TYPES = {'MESH', 'CURVE', 'SURFACE', 'META', 'FONT'}
+MAX_COLLIDERS = 512
+FIELD_TYPES = {'WIND', 'FORCE', 'VORTEX', 'TURBULENCE', 'DRAG', 'HARMONIC', 'CHARGE'}
 
 
 def fill(target, group):
@@ -22,40 +28,64 @@ def rigid_and_scale(matrix):
     return Matrix.Translation(loc) @ rot.to_matrix().to_4x4(), scale
 
 
-def domain_grid(ob):
+def settings(domain, time=0.0):
+    """All values of the domain. Connected nodes replace the values stored in the object.
+
+    Read from the original object: Blender writes animated and driven values back to it, and changes made by
+    scripts would reach the evaluated copy too late."""
+    group = domain.original.pyroflux.domain
+    values = {p.identifier: getattr(group, p.identifier) for p in group.bl_rna.properties
+              if p.identifier not in {'rna_type', 'name'}}
+    values.update(nodes.domain_values(group.node_tree, time))
+    return SimpleNamespace(**values)
+
+
+def domain_grid(ob, resolution=None):
     rigid, scale = rigid_and_scale(ob.matrix_world)
     size = [abs(s) * 2.0 * ob.empty_display_size for s in scale]
-    return Grid.fit(rigid, size, ob.pyroflux.domain.resolution)
+    return Grid.fit(rigid, size, resolution or settings(ob).resolution)
 
 
-def object_shape(ob, uid, previous):
-    """`previous`: world matrix of the last frame or None."""
-    kind = ob.pyroflux.shape
-    if kind == 'AUTO':
-        kind = 'MESH' if ob.type == 'MESH' else 'SPHERE'
-    world = ob.matrix_world.copy()
+def object_shape(ob, uid, history, seen, voxel, fps, kind='AUTO', world=None):
+    """Shape of an evaluated object, or None without a usable surface.
+
+    `history` holds matrices and coordinates of the last frame, `seen` collects those of this one."""
+    world = (world or ob.matrix_world).copy()
+    previous = history.get(uid)
+    seen[uid] = world
     rigid, scale = rigid_and_scale(world)
-    shape = Shape(kind=kind)
-    if kind == 'MESH' and ob.type == 'MESH':
-        baked = mesh_sdf(ob, scale, uid)
-        if baked is None:
+    if kind in {'AUTO', 'MESH'}:
+        kind = 'MESH' if ob.type in SOLID_TYPES else 'SPHERE'
+    shape = Shape(kind=kind, rigid=rigid)
+    if kind == 'MESH':
+        raw = mesh.read(ob)
+        if raw is None:
             return None
-        shape.sdf_key, shape.sdf, center, shape.ext = baked
-    elif ob.type == 'EMPTY':
-        shape.kind = 'SPHERE' if kind == 'MESH' else kind
-        center = Vector((0, 0, 0))
-        shape.ext = Vector([abs(s) * ob.empty_display_size for s in scale])
+        seen['co', uid] = raw[0]
+        # Mirrored objects keep their mirrored triangles: decompose() returns the negative scale.
+        shape.mesh = mesh.build(raw, scale, voxel, history.get(('co', uid)), fps)
+        if shape.mesh is None:
+            return None
+        shape.ext = (shape.mesh.hi - shape.mesh.lo) * 0.5
     else:
-        shape.kind = 'SPHERE' if kind == 'MESH' else kind
-        corners = [Vector(c) for c in ob.bound_box]
-        lo = Vector([min(c[i] for c in corners) for i in range(3)])
-        hi = Vector([max(c[i] for c in corners) for i in range(3)])
-        center = (lo + hi) * 0.5 * scale
-        shape.ext = Vector([abs(e) for e in (hi - lo) * 0.5 * scale])
-    shape.rigid = rigid @ Matrix.Translation(center)
+        if ob.type == 'EMPTY':
+            center = Vector()
+            shape.ext = Vector([abs(s) * ob.empty_display_size for s in scale])
+        else:
+            corners = np.array(ob.bound_box)
+            lo, hi = Vector(corners.min(0)), Vector(corners.max(0))
+            center = (lo + hi) * 0.5 * scale
+            shape.ext = Vector([abs(e) for e in (hi - lo) * 0.5 * scale])
+        shape.rigid = rigid @ Matrix.Translation(center)
     if previous is not None:
         shape.motion = previous @ world.inverted_safe()
     return shape
+
+
+def shape_center(shape):
+    if shape.mesh is not None:
+        return shape.rigid @ ((shape.mesh.lo + shape.mesh.hi) * 0.5)
+    return shape.rigid.translation.copy()
 
 
 def emitter_active(em, time):
@@ -67,51 +97,203 @@ def emitter_active(em, time):
     return math.fmod(t + 1e-6, em.burst_duration + em.burst_pause) < em.burst_duration
 
 
-def take(scene, depsgraph, domain, time, matrices):
-    """Snapshot of one frame. `matrices` (uid -> world matrix) is updated for the next one."""
+def make_emitter(shape, values, voxel):
+    em = fill(Emitter(shape), values)
+    if values.solid:  # the inside is an obstacle, so the fire sits on the surface
+        em.surface = max(em.surface, 3.0 * voxel)
+    em.velocity = shape.rigid.to_3x3() @ Vector(values.velocity) if em.use_velocity else Vector()
+    return em
+
+
+def blender_field(ob, strength):
+    """Force objects for one of Blender's own force fields."""
+    f = ob.field
+    if f is None or f.type not in FIELD_TYPES or strength == 0.0:
+        return []
+    rigid = rigid_and_scale(ob.matrix_world)[0]
+    power = f.strength * strength
+    # Blender's own smoke simulation applies the fields only where there is smoke, too.
+    base = Force(mask=1.0, location=rigid.translation.copy(), axis=rigid.to_3x3() @ Vector((0, 0, 1)), push=0.0,
+                 power_law=True, falloff=f.falloff_power, seed=f.seed,
+                 radius=max(f.distance_max, 1e-3) if f.use_max_distance else 0.0,
+                 min_distance=f.distance_min if f.use_min_distance else 0.0,
+                 chaos=min(f.noise * 0.5, 1.0), speed_limit=max(abs(power), 1e-3))
+    if f.type == 'WIND':
+        return [dataclasses.replace(base, kind='FIELD', push=power)]
+    if f.type in {'FORCE', 'CHARGE'}:
+        return [dataclasses.replace(base, kind='POINT', repel=power)]
+    if f.type == 'VORTEX':
+        return [dataclasses.replace(base, kind='FIELD', twist=power, repel=-f.inflow * strength)]
+    if f.type == 'TURBULENCE':
+        return [dataclasses.replace(base, kind='NOISE', push=power, noise_scale=f.size if f.size > 0.0 else 1.0)]
+    if f.type == 'DRAG':
+        return [dataclasses.replace(base, kind='DRAG', push=max(0.0, f.linear_drag + f.quadratic_drag) * strength)]
+    return [dataclasses.replace(base, kind='HARMONIC', push=power),
+            dataclasses.replace(base, kind='DRAG', push=max(0.0, f.harmonic_damping) * strength)]
+
+
+def _overlap(ob, matrix, grid):
+    """(touches the domain, contains the whole domain), from the bounding box."""
+    to_voxel = grid.to_world.inverted() @ matrix
+    corners = np.array([to_voxel @ Vector(c) for c in ob.bound_box])
+    lo, hi = corners.min(0), corners.max(0)
+    dims = np.array(grid.dims)
+    return bool((lo < dims + 2).all() and (hi > -2).all()), bool((lo <= 0.5).all() and (hi >= dims - 0.5).all())
+
+
+def _is_hollow(mode, shape, contains_domain, sources):
+    """Rooms and vessels around the fire collide with their surface, everything else is solid."""
+    if mode != 'AUTO':
+        return mode == 'HOLLOW'
+    if contains_domain:
+        return True
+    if shape.mesh is None:
+        return False
+    to_object = shape.rigid.inverted()
+    return any(mesh.contains(shape.mesh, to_object @ p) for p in sources)
+
+
+def scene_colliders(depsgraph, domain, grid, everything, skip, sources, history, seen, fps):
+    """Obstacles: objects with the role, and with `everything` all visible surfaces near the domain."""
+    result = []
+    for inst in depsgraph.object_instances:
+        ob = inst.object
+        if ob is None or not inst.show_self:
+            continue
+        # Instances follow the settings of the object that creates them.
+        owner = inst.parent if inst.is_instance and inst.parent is not None else ob
+        if inst.is_instance and ob.original == owner.original and ob.original.type != ob.type:
+            continue  # the mesh of a curve, text or metaball, which is read from the object itself
+        pf, own = owner.original.pyroflux, ob.original.pyroflux
+        uid = ob.original.session_uid
+        if uid in skip or owner.original.session_uid in skip or ob.original == domain:
+            continue
+        if 'IGNORE' in {pf.role, own.role} or pf.role in {'DOMAIN', 'FORCE'} or not pf.enabled:
+            continue
+        if pf.role == 'EMITTER' and not pf.emitter.solid:
+            continue
+        by_role = pf.role in {'COLLIDER', 'EMITTER'}
+        if not by_role and (not everything or ob.type not in SOLID_TYPES or ob.display_type in {'WIRE', 'BOUNDS'}):
+            continue
+        matrix = inst.matrix_world.copy()
+        touches, contains_domain = _overlap(ob, matrix, grid)
+        if not touches and ob.type != 'EMPTY':
+            seen[uid if not inst.is_instance else (uid, *inst.persistent_id)] = matrix
+            continue
+        if inst.is_instance:
+            uid = (uid, *inst.persistent_id)
+        shape = object_shape(ob, uid, history, seen, grid.voxel, fps, pf.shape if by_role else 'AUTO', matrix)
+        if shape is None:
+            continue
+        mode = 'SOLID' if pf.role == 'EMITTER' and pf.surface == 'AUTO' else pf.surface
+        shape.hollow = _is_hollow(mode, shape, contains_domain, sources)
+        if shape.hollow and not contains_domain and mode == 'AUTO':
+            shape.around = ob.name
+        result.append(shape)
+        if len(result) >= MAX_COLLIDERS:
+            break
+    return result
+
+
+def at_rest(colliders):
+    """The same colliders without motion."""
+    return [dataclasses.replace(s, motion=Matrix(),
+                                mesh=dataclasses.replace(s.mesh, velocity=None, key=(*s.mesh.key, 'rest'))
+                                if s.mesh is not None and s.mesh.velocity is not None else s.mesh)
+            for s in colliders]
+
+
+def take(scene, depsgraph, domain, time, history, colliders=None):
+    """Snapshot of one frame. `history` is updated for the next one.
+
+    `colliders` from an earlier frame are used again when the caller knows that nothing moved."""
     dom = domain.evaluated_get(depsgraph)
-    frame = Frame(domain_grid(dom), fill(SimParams(), dom.pyroflux.domain),
-                  fps=scene.render.fps / scene.render.fps_base)
+    values = settings(domain, time)
+    grid = domain_grid(dom, values.resolution)
+    fps = scene.render.fps / scene.render.fps_base
+    frame = Frame(grid, fill(SimParams(), values), fps=fps)
     frame.sim.closed_lo = tuple(int(v) for v in frame.sim.closed_lo)
     frame.sim.closed_hi = tuple(int(v) for v in frame.sim.closed_hi)
     seen = {}
+    graph = nodes.scene_items(domain.pyroflux.domain.node_tree, time)
+    floor = grid.to_world @ Matrix.Translation((grid.dims[0] / 2, grid.dims[1] / 2, 0)) @ Matrix.Scale(1 / grid.voxel, 4)
+    in_scene = {ob.session_uid for ob in scene.objects}
+
+    def shapes(items):
+        """Shapes of shape nodes: (object or None, Shape)."""
+        for item in items:
+            if item.kind == 'PRIMITIVE':
+                local = Matrix.Translation(item.offset) @ Euler(item.angle).to_matrix().to_4x4()
+                yield None, Shape(item.shape, floor @ local, Vector(item.size) * 0.5)
+                continue
+            for orig in item.objects:
+                if orig.session_uid in in_scene:
+                    ob = orig.evaluated_get(depsgraph)
+                    shape = object_shape(ob, orig.session_uid, history, seen, grid.voxel, fps, item.shape)
+                    if shape is not None:
+                        yield ob, shape
+
+    for em, items in graph.emitters:
+        for _ob, shape in shapes(items):  # also when inactive: keeps the motion history
+            if emitter_active(em, time):
+                frame.emitters.append(make_emitter(shape, em, grid.voxel))
+    for values_, ob in graph.forces:
+        if ob is not None and ob.session_uid not in in_scene:
+            continue
+        force = fill(Force(), values_)
+        if ob is not None:
+            rigid = rigid_and_scale(ob.evaluated_get(depsgraph).matrix_world)[0]
+        else:
+            rigid = floor @ Matrix.Translation(values_.offset) @ Euler(values_.angle).to_matrix().to_4x4()
+        force.location, force.axis = rigid.translation.copy(), rigid.to_3x3() @ Vector((0, 0, 1))
+        frame.forces.append(force)
+    solid = []
+    for hollow, items in graph.colliders:
+        for ob, shape in shapes(items):
+            touches, contains = _overlap(ob, ob.matrix_world, grid) if ob is not None else (True, False)
+            if touches:
+                solid.append((hollow, contains, shape))
+
+    controlled = graph.objects  # objects used by nodes do not act on their own
     for orig in scene.objects:
-        role = orig.pyroflux.role
-        if role not in {'EMITTER', 'COLLIDER', 'FORCE'}:
+        if orig.session_uid in controlled:
             continue
         ob = orig.evaluated_get(depsgraph)
-        pf = ob.pyroflux
-        if not pf.enabled:
+        pf = orig.pyroflux
+        if not pf.enabled or not orig.visible_get() and pf.role == 'NONE':
             continue
-        if role == 'FORCE':
+        if pf.role != 'IGNORE':
+            frame.forces += blender_field(ob, values.field_strength)
+        if pf.role == 'FORCE':
             rigid = rigid_and_scale(ob.matrix_world)[0]
             force = fill(Force(), pf.force)
-            force.location = rigid.translation.copy()
-            force.axis = rigid.to_3x3() @ Vector((0, 0, 1))
+            force.location, force.axis = rigid.translation.copy(), rigid.to_3x3() @ Vector((0, 0, 1))
             frame.forces.append(force)
-            continue
-        uid = orig.session_uid
-        seen[uid] = ob.matrix_world.copy()
-        if role == 'EMITTER' and not emitter_active(pf.emitter, time):
-            continue
-        shape = object_shape(ob, uid, matrices.get(uid))
-        if shape is None:
-            continue
-        if role == 'COLLIDER':
-            frame.colliders.append(shape)
-        else:
-            em = fill(Emitter(shape), pf.emitter)
-            em.velocity = shape.rigid.to_3x3() @ Vector(pf.emitter.velocity)
-            if not em.use_velocity:
-                em.velocity = Vector()
-            frame.emitters.append(em)
-    matrices.clear()
-    matrices.update(seen)
+        elif pf.role == 'EMITTER':
+            shape = object_shape(ob, orig.session_uid, history, seen, grid.voxel, fps, pf.shape)
+            if shape is not None and emitter_active(pf.emitter, time):
+                frame.emitters.append(make_emitter(shape, pf.emitter, grid.voxel))
+
+    # Burning obstacles are full, only free emitters show that something is hollow.
+    sources = [shape_center(e.shape) for e in frame.emitters if not e.solid]
+    for hollow, contains, shape in solid:
+        shape.hollow = _is_hollow(hollow, shape, contains, sources)
+        frame.colliders.append(shape)
+    if colliders is not None:
+        frame.colliders = colliders
+        history.update(seen)
+    else:
+        frame.colliders += scene_colliders(depsgraph, domain, grid, values.collide == 'ALL', controlled, sources,
+                                           history, seen, fps)
+        history.clear()
+        history.update(seen)
     return frame
 
 
 def lights(scene, depsgraph):
-    """The four strongest lamps. Spot and area lamps are treated as point lights."""
+    """The four strongest lamps. Spot and area lamps are treated as point lights.
+
+    Smoke scatters 1 / (4 pi) of the irradiance per steradian, so that the preview matches the renderers."""
     result = []
     for orig in scene.objects:
         if orig.type != 'LIGHT' or orig.hide_render:
@@ -119,9 +301,9 @@ def lights(scene, depsgraph):
         ob = orig.evaluated_get(depsgraph)
         lamp = ob.data
         if lamp.type == 'SUN':
-            vec, power, local = ob.matrix_world.to_3x3() @ Vector((0, 0, 1)), lamp.energy / math.pi, False
+            vec, power, local = ob.matrix_world.to_3x3() @ Vector((0, 0, 1)), lamp.energy / (4.0 * math.pi), False
         else:
-            vec, power, local = ob.matrix_world.translation.copy(), lamp.energy / (4.0 * math.pi ** 2), True
+            vec, power, local = ob.matrix_world.translation.copy(), lamp.energy / (16.0 * math.pi ** 2), True
         result.append((power, Light(vec, tuple(c * power for c in lamp.color), local)))
     result.sort(key=lambda item: -item[0])
     if not result:
@@ -129,7 +311,7 @@ def lights(scene, depsgraph):
     return [item[1] for item in result[:4]]
 
 
-def render_params(scene, depsgraph, domain):
-    rp = fill(RenderParams(), domain.evaluated_get(depsgraph).pyroflux.domain)
+def render_params(scene, depsgraph, domain, time=0.0):
+    rp = fill(RenderParams(), settings(domain, time))
     rp.lights = lights(scene, depsgraph)
     return rp

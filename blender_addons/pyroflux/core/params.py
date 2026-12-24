@@ -5,8 +5,19 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 SHAPES = {'SPHERE': 0, 'BOX': 1, 'CYLINDER': 2, 'CONE': 3, 'TORUS': 4, 'MESH': 5}
-FORCES = {'LINE': 0, 'POINT': 1, 'TOROIDAL': 2, 'NOISE': 3, 'DRAG': 4, 'WIND': 5}
+FORCES = {'LINE': 0, 'POINT': 1, 'TOROIDAL': 2, 'NOISE': 3, 'DRAG': 4, 'WIND': 5, 'HARMONIC': 6, 'FIELD': 7}
 EMISSION = {'REPLACE': 0, 'ADD': 1, 'CLAMPED': 2}
+
+
+@dataclass
+class MeshData:
+    """Triangles in object space with the object scale applied."""
+    key: object  # changes with the content
+    tris: np.ndarray  # [n, 3, 3] in metres
+    velocity: np.ndarray | None  # [n, 3] in m/s, None when the mesh does not deform
+    lo: Vector
+    hi: Vector
+    closed: bool
 
 
 @dataclass
@@ -15,8 +26,9 @@ class Shape:
     rigid: Matrix = field(default_factory=Matrix)  # world matrix without scale, at the shape centre
     ext: Vector = field(default_factory=lambda: Vector((1, 1, 1)))  # half extents [m]
     motion: Matrix = field(default_factory=Matrix)  # previous world matrix @ inverse current one
-    sdf: np.ndarray | None = None  # [z, y, x] distances [m], only for MESH
-    sdf_key: object = None  # changes when `sdf` changes
+    mesh: MeshData | None = None  # only for MESH, `rigid` is then the object origin
+    hollow: bool = False  # collide with the surface only, not with the inside
+    around: str = ""  # name of an object that surrounds an emitter, for a hint in the panel
 
 
 @dataclass
@@ -34,6 +46,8 @@ class Emitter:
     softness: float = 1.0
     noise: float = 0.0
     noise_scale: float = 0.25
+    surface: float = 0.0  # thickness of an emitting shell [m], 0 fills the shape
+    solid: bool = False  # the shape is an obstacle, too
 
 
 @dataclass
@@ -50,6 +64,13 @@ class Force:
     noise_scale: float = 0.5
     noise_speed: float = 1.0
     seed: int = 0
+    chaos: float = 0.0  # varies the strength with noise
+    # 1 restricts the force to smoke and fire. A radial force on all of the air has no effect: it is free of
+    # curl, so the pressure cancels it.
+    mask: float = 0.0
+    speed_limit: float = 0.0  # [m/s] the force alone cannot make the flow faster, 0 is unlimited
+    power_law: bool = False  # falloff of Blender's force fields
+    min_distance: float = 0.0  # [m], for power_law
 
 
 @dataclass

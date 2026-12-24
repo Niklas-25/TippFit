@@ -3,12 +3,13 @@
 if "props" in locals():
     import importlib
     from .core import kernel, params, renderer, solver
-    for _m in (params, kernel, solver, renderer, presets, props, mesh_sdf, snapshot, runtime, export, ops, ui):
+    for _m in (params, kernel, solver, renderer, presets, props, mesh, nodes, snapshot, material, export, runtime, tune,
+               ops, ui):
         importlib.reload(_m)
 else:
-    from . import presets, props, mesh_sdf, snapshot, runtime, export, ops, ui
+    from . import presets, props, mesh, nodes, snapshot, material, export, runtime, tune, ops, ui
 
-_modules = (props, runtime, ops, ui)
+_modules = (props, nodes, runtime, ops, ui)
 
 
 def register():

@@ -1,9 +1,9 @@
 import bpy
 
-from . import runtime
+from . import nodes, runtime
 from .core.solver import estimate_bytes
 from .ops import find_domain
-from .snapshot import domain_grid
+from .snapshot import FIELD_TYPES, domain_grid
 
 
 class _Panel:
@@ -33,13 +33,19 @@ class PYROFLUX_PT_main(_Panel, bpy.types.Panel):
             row.operator("pyroflux.reset", icon='FILE_REFRESH')
             row.operator("pyroflux.stop", icon='SNAP_FACE')
         layout.row().prop(props, "playback", expand=True)
+        layout.operator("pyroflux.nodes", text="Open Node Editor" if props.node_tree else "Create Nodes", icon='NODETREE')
         grid = domain_grid(domain)
         col = layout.column(align=True)
         col.label(text=f"{domain.name}: {' × '.join(map(str, grid.dims))}")
-        vram = estimate_bytes(grid.cells, props.vel_advection == 'SHARP', True) / 2 ** 30
+        vram = estimate_bytes(grid.cells, nodes.owner(domain, 'vel_advection').vel_advection == 'SHARP', True) / 2 ** 30
         col.label(text=f"{grid.cells / 1e6:.2f} MVox, up to {vram:.2f} GiB VRAM")
         if session is not None:
             col.label(text=f"{session.fps:.0f} frames/s, frame {session.frame}")
+            solids = session.colliders or ()
+            col.label(text=f"Obstacles: {len(solids)}, volume in {session.export_ms:.0f} ms")
+            around = next((s.around for s in solids if s.around), None)
+            if around:
+                col.label(text=f"The fire burns inside {around}", icon='INFO')
         elif runtime.last_error:
             box = layout.box()
             box.alert = True
@@ -58,13 +64,23 @@ class _DomainPanel(_Panel):
     def draw(self, context):
         self.layout.use_property_split = True
         self.layout.use_property_decorate = True
-        self.content(self.layout, find_domain(context).pyroflux.domain)
+        self.content(self.layout, find_domain(context))
+
+
+def _prop(layout, holder, name, **kw):
+    """`holder`: a property group, or a domain object whose nodes may own the setting."""
+    if isinstance(holder, bpy.types.Object):
+        holder = nodes.owner(holder, name)
+    if nodes.is_driven(holder, name):
+        layout = layout.row(align=True)
+        layout.enabled = False
+    layout.prop(holder, name, **kw)
 
 
 def _column(layout, props, *names, heading=""):
     col = layout.column(align=True, heading=heading)
     for name in names:
-        col.prop(props, name)
+        _prop(col, props, name)
     return col
 
 
@@ -74,14 +90,18 @@ class PYROFLUX_PT_domain(_DomainPanel, bpy.types.Panel):
     def content(self, layout, p):
         layout.operator_menu_enum("pyroflux.apply_preset", "preset", icon='PRESET')
         _column(layout, p, "resolution", "time_scale", "substeps")
+        _column(layout, p, "collide")
         _column(layout, p, "advection", "vel_advection")
         _column(layout, p, "cycles", "smooth_iterations", "reuse_pressure")
         col = layout.column(align=True)
         for name, text in (("closed_lo", "Closed"), ("closed_hi", " ")):
             row = col.row(align=True, heading=text)
             for i, axis in enumerate("XYZ"):
-                row.prop(p, name, index=i, text=("-" if name == "closed_lo" else "+") + axis, toggle=True)
-        layout.operator("pyroflux.benchmark", icon='TIME')
+                _prop(row, p, name, index=i, text=("-" if name == "closed_lo" else "+") + axis, toggle=True)
+        _column(layout, p, "target_fps")
+        row = layout.row(align=True)
+        row.operator("pyroflux.tune", icon='MODIFIER')
+        row.operator("pyroflux.benchmark", icon='TIME')
 
 
 class PYROFLUX_PT_forces(_DomainPanel, bpy.types.Panel):
@@ -89,6 +109,7 @@ class PYROFLUX_PT_forces(_DomainPanel, bpy.types.Panel):
 
     def content(self, layout, p):
         layout.operator_menu_enum("pyroflux.add_force", "kind", icon='FORCE_FORCE')
+        _column(layout, p, "field_strength")
         _column(layout, p, "gravity", "buoyancy", "weight", "damping")
         _column(layout, p, "vorticity", "turbulence", "turbulence_scale", "turbulence_speed")
         _column(layout, p, "shredding", "shred_temp")
@@ -110,8 +131,8 @@ class PYROFLUX_PT_shading(_DomainPanel, bpy.types.Panel):
     def content(self, layout, p):
         _column(layout, p, "density", "smoke_color", "ambient", "shadow", "shadow_steps", "unlit")
         _column(layout, p, "flame_intensity", "flame_temp", "fire_light", "use_blackbody")
-        if p.use_blackbody:
-            layout.prop(p, "blackbody_scale")
+        if nodes.owner(p, "use_blackbody").use_blackbody:
+            _prop(layout, p, "blackbody_scale")
         else:
             _column(layout, p, "flame_low", "flame_mid", "flame_high")
         _column(layout, p, "exposure", "step_size", "viewport_scale")
@@ -126,13 +147,20 @@ class PYROFLUX_PT_sparks(_DomainPanel, bpy.types.Panel):
 
 
 class PYROFLUX_PT_export(_DomainPanel, bpy.types.Panel):
-    bl_label = "Export"
+    bl_label = "Render and Export"
 
-    def content(self, layout, p):
+    def content(self, layout, domain):
+        p = domain.pyroflux.domain
         layout.use_property_decorate = False
+        _column(layout, p, "render_sync", "render_scale")
+        layout.operator("pyroflux.render", icon='RENDER_STILL')
+        op = layout.operator("pyroflux.bake", text="Bake and Render Animation", icon='RENDER_ANIMATION')
+        op.kind, op.render = 'VDB', True
+        layout.operator("pyroflux.sharp_volumes", icon='SHADING_RENDERED')
+        layout.separator()
         layout.prop(p, "output")
         _column(layout, p, "frame_start", "frame_end")
-        _column(layout, p, "vdb_temperature", "vdb_flame", "vdb_fuel", "vdb_velocity", heading="Channels")
+        _column(layout, p, "vdb_temperature", "vdb_flame", "vdb_fuel", "vdb_sparks", "vdb_velocity", heading="Channels")
         layout.prop(p, "vdb_threshold")
         layout.operator("pyroflux.bake", text="Bake VDB", icon='OUTLINER_OB_VOLUME').kind = 'VDB'
         layout.separator()
@@ -154,11 +182,22 @@ class PYROFLUX_PT_object(_Panel, bpy.types.Panel):
         ob = context.object
         pf = ob.pyroflux
         row = layout.row(align=True)
-        for role in ('NONE', 'EMITTER', 'COLLIDER', 'FORCE'):
-            row.operator("pyroflux.set_role", text=role.title(), depress=pf.role == role).role = role
+        for role, text in (('NONE', "Auto"), ('EMITTER', "Emitter"), ('COLLIDER', "Collider"), ('FORCE', "Force"),
+                           ('IGNORE', "Ignore")):
+            row.operator("pyroflux.set_role", text=text, depress=pf.role == role).role = role
+        field = ob.field
+        if field is not None and field.type not in {'NONE', *FIELD_TYPES}:
+            layout.label(text=f"Field type {field.type.title()} is not supported", icon='ERROR')
+        layout.use_property_split = True
+        if pf.role == 'IGNORE':
+            return
+        if pf.role in {'NONE', 'COLLIDER'}:
+            layout.prop(pf, "surface")
         if pf.role == 'NONE':
             return
-        layout.use_property_split = True
+        if nodes.uses(find_domain(context), ob):
+            layout.label(text="Controlled by its node", icon='NODETREE')
+            return
         layout.prop(pf, "enabled")
         if pf.role in {'EMITTER', 'COLLIDER'}:
             layout.prop(pf, "shape")
@@ -169,6 +208,7 @@ class PYROFLUX_PT_object(_Panel, bpy.types.Panel):
                 layout.prop(p, "limit")
             layout.prop(p, "pressure")
             _column(layout, p, "softness", "noise", "noise_scale")
+            _column(layout, p, "surface", "solid")
             col = _column(layout, p, "inherit", "use_velocity")
             if p.use_velocity:
                 col.prop(p, "velocity")
@@ -176,11 +216,8 @@ class PYROFLUX_PT_object(_Panel, bpy.types.Panel):
         elif pf.role == 'FORCE':
             p = pf.force
             layout.prop(p, "kind")
-            names = {'LINE': ("push", "twist", "repel"), 'POINT': ("repel",),
-                     'TOROIDAL': ("ring", "push", "twist", "repel"),
-                     'NOISE': ("push", "noise_scale", "noise_speed", "seed")}.get(p.kind, ("push",))
-            _column(layout, p, *names)
-            _column(layout, p, "radius", "falloff")
+            _column(layout, p, *nodes.FORCE_VALUES[p.kind])
+            _column(layout, p, "radius", "falloff", "speed_limit", "chaos", "mask")
 
 
 _classes = (PYROFLUX_PT_main, PYROFLUX_PT_domain, PYROFLUX_PT_forces, PYROFLUX_PT_combustion, PYROFLUX_PT_shading,

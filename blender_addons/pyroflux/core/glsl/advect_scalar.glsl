@@ -8,6 +8,8 @@ void main()
     vec3 q = trace(vec3(c) + 0.5, k);
     if (all(greaterThanEqual(q, vec3(0.0))) && all(lessThanEqual(q, vec3(dims)))) {
       r = textureLod(src_tx, q / vec3(dims), 0.0);
+      /* Solids hold no smoke. Without this, smoke would vanish along every surface. */
+      if (has_solid != 0) { r /= max(1.0 - textureLod(solid_tx, q / vec3(dims), 0.0).x, 0.25); }
     }
   }
   imageStore(out_img, c, r);

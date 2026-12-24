@@ -124,19 +124,19 @@ class Renderer:
             tile_tx=solver.tiles, ndc_to_voxel=to_ndc.inverted_safe(), voxel_to_ndc=to_ndc, dims=solver.dims,
             size=size, h=solver.grid.voxel, density=rp.density, step_size=max(0.25, rp.step_size),
             smoke_color=rp.smoke_color, ambient=rp.ambient, unlit=int(rp.unlit), **self._flame(rp))
-        self.to_ndc = to_ndc
 
-    def draw(self, solver, rp, tonemap=True):
+    def draw(self, solver, rp, view_projection, tonemap=True, only_sparks=False):
         """Composite into the bound framebuffer (premultiplied alpha)."""
-        sh = _shader('composite')
-        batch = batch_for_shader(sh, 'TRIS', {"pos": ((-1, -1), (3, -1), (-1, 3))})
-        sh.bind()
-        sh.uniform_sampler('color_tx', self.color)
-        sh.uniform_sampler('depth_tx', self.depth)
-        sh.uniform_float('exposure', rp.exposure)
-        sh.uniform_int('tonemap', int(tonemap))
         gpu.state.blend_set('ALPHA_PREMULT')
-        batch.draw(sh)
+        if not only_sparks:
+            sh = _shader('composite')
+            batch = batch_for_shader(sh, 'TRIS', {"pos": ((-1, -1), (3, -1), (-1, 3))})
+            sh.bind()
+            sh.uniform_sampler('color_tx', self.color)
+            sh.uniform_sampler('depth_tx', self.depth)
+            sh.uniform_float('exposure', rp.exposure)
+            sh.uniform_int('tonemap', int(tonemap))
+            batch.draw(sh)
         if solver.spark_pos is not None:
             sh = _shader('sparks')
             count = solver.spark_pos.width * solver.spark_pos.height
@@ -146,7 +146,7 @@ class Renderer:
             sh.bind()
             sh.uniform_sampler('pos_tx', solver.spark_pos)
             sh.uniform_sampler('vel_tx', solver.spark_vel)
-            sh.uniform_float('voxel_to_ndc', self.to_ndc)
+            sh.uniform_float('voxel_to_ndc', view_projection @ solver.grid.to_world)
             sh.uniform_float('low', rp.flame_low)
             sh.uniform_float('high', rp.flame_high)
             sh.uniform_float('point_size', rp.spark_size)
@@ -165,7 +165,7 @@ class Renderer:
             with off.bind():
                 fb = gpu.state.active_framebuffer_get()
                 fb.clear(color=(0.0, 0.0, 0.0, 0.0), depth=1.0)
-                self.draw(solver, rp, tonemap)
+                self.draw(solver, rp, view_projection, tonemap)
             data = np.array(off.texture_color.read(), copy=True, dtype=np.float32)
         finally:
             off.free()

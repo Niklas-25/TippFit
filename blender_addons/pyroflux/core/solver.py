@@ -11,6 +11,11 @@ from .params import EMISSION, FORCES, SHAPES, Frame, Grid
 # A back-trace must stay inside the one-tile margin of the active-tile mask (8 voxels).
 MAX_CFL = 7.0
 SPARK_WIDTH = 256
+# Triangle-voxel tests per dispatch. Keeps each one far below the 2 s limit of the Windows GPU watchdog.
+MESH_BATCH = 1 << 27
+MESH_WORK = 1 << 33  # total tests per mesh, larger meshes get a coarser distance field
+MESH_MAX_SIDE = 128
+FLUSH_CELLS = 48_000_000  # voxel steps queued before waiting for the GPU
 KILO = 1000.0  # temperature textures hold 1000 K units
 
 
@@ -36,12 +41,14 @@ class Solver:
         self.scalar_b = make_texture(n, 'RGBA16F', True)
         self.scalar_c = None
         self.curl = make_texture(n, 'RGBA16F')
-        tiles = tuple(d // 8 for d in n)
+        self.tiles_size = tiles = tuple(d // 8 for d in n)
         self.tiles_raw = make_texture(tiles, 'R16F')
         self.tiles = make_texture(tiles, 'R16F')
-        self.dummy = make_texture((1, 1, 1), 'R16F', True)
+        self.dummy = make_texture((1, 1, 1), 'RGBA16F', True)
         self.solid_vel = None
         self.has_solid = 0
+        self.solid_key = None
+        self.queued = 0
         self.levels = []
         level = n
         while True:
@@ -65,56 +72,117 @@ class Solver:
             return None
         return lo, [b - a for a, b in zip(lo, hi)]
 
-    def _sdf_texture(self, shape):
-        if shape.kind != 'MESH' or shape.sdf is None:
-            return self.dummy
-        tex = self.sdf_cache.get(shape.sdf_key)
-        if tex is None:
-            if len(self.sdf_cache) > 32:
-                self.sdf_cache.clear()
-            data = np.ascontiguousarray(shape.sdf, dtype=np.float32)
-            size = data.shape[::-1]
-            # R16F keeps linear filtering available on every backend.
-            tex = gpu.types.GPUTexture(size, format='R16F',
-                                       data=gpu.types.Buffer('FLOAT', data.size, data.ravel()))
-            tex.filter_mode(True)
-            tex.extend_mode('EXTEND')
-            self.sdf_cache[shape.sdf_key] = tex
-        return tex
+    def _mesh_field(self, shape):
+        """Distance and velocity field of a mesh: (texture, centre, half extents) in object space, or None."""
+        mesh, g = shape.mesh, self.grid
+        lo, hi = np.array(mesh.lo), np.array(mesh.hi)
+        size = [d * g.voxel for d in g.dims]
+        key = [mesh.key, round(g.voxel, 7)]
+        if max(hi - lo) > 1.5 * max(size):
+            # Only the part inside the domain, at full resolution.
+            to_object = shape.rigid.inverted() @ g.to_world
+            corners = np.array([to_object @ Vector([(i >> a & 1) * g.dims[a] for a in range(3)]) for i in range(8)])
+            lo, hi = np.maximum(lo, corners.min(0)), np.minimum(hi, corners.max(0))
+            if (lo > hi).any():
+                return None
+            key.append(tuple(np.round((*lo, *hi), 5)))
+        key = tuple(key)
+        if key in self.sdf_cache:
+            self.sdf_cache[key] = field = self.sdf_cache.pop(key)  # most recently used last
+            return field
+        count = len(mesh.tris)
+        cell = max(g.voxel, float(max(hi - lo)) / MESH_MAX_SIDE)
+        dims = np.ceil((hi - lo) / cell).astype(int) + 4
+        excess = float(np.prod(dims)) * count / MESH_WORK
+        if excess > 1.0:
+            cell *= excess ** (1 / 3)
+            dims = np.ceil((hi - lo) / cell).astype(int) + 4
+        dims = [int(d) for d in dims]
+        rows = (count + 255) // 256
+        data = np.zeros((rows * 256, 4, 4), dtype=np.float32)
+        data[:count, :3, :3] = mesh.tris
+        if mesh.velocity is not None:
+            data[:count, 3, :3] = mesh.velocity
+        tris = gpu.types.GPUTexture((1024, rows), format='RGBA32F',
+                                    data=gpu.types.Buffer('FLOAT', data.size, data.ravel()))
+        center, half = (lo + hi) * 0.5, np.array(dims) * cell * 0.5
+        acc = make_texture(dims, 'RGBA32F')
+        cells = dims[0] * dims[1] * dims[2]
+        batch = max(1, MESH_BATCH // cells)
+        for first in range(0, count, batch):
+            n = min(batch, count - first)
+            kernel('mesh_accumulate')(dims, acc_img=acc, tri_tx=tris, dims=dims, lo=center - half, cell=cell,
+                                      first=first, count=n)
+            self._queue(cells * n // 256)
+        out = make_texture(dims, 'RGBA16F', True)
+        kernel('mesh_finish')(dims, out_img=out, acc_tx=acc, tri_tx=tris, dims=dims)
+        while len(self.sdf_cache) >= 64:
+            self.sdf_cache.pop(next(iter(self.sdf_cache)))
+        self.sdf_cache[key] = field = (out, Vector(center), Vector(half), cell)
+        return field
+
+    def _queue(self, cells):
+        """Wait for the GPU now and then: long queues would trip the Windows GPU watchdog."""
+        self.queued += cells
+        if self.queued > FLUSH_CELLS:
+            self.finish()
 
     def _shape_args(self, shape, frame_dt, margin=0.0):
+        """(cells, shader arguments, size of a field cell in voxels) or None when outside of the domain."""
         g = self.grid
         h = g.voxel
+        rigid, ext, texture, cell = shape.rigid, Vector(shape.ext), self.dummy, h
+        if shape.kind == 'MESH':
+            field = self._mesh_field(shape)
+            if field is None:
+                return None
+            texture, center, ext, cell = field
+            rigid = rigid @ Matrix.Translation(center)
         to_voxel = g.to_world.inverted()
-        local = Matrix.Scale(1.0 / h, 4) @ shape.rigid.inverted() @ g.to_world
-        ext = Vector(shape.ext) / h
-        axes = (to_voxel @ shape.rigid).to_3x3()  # columns: shape axes, voxels per metre
-        reach = [sum(abs(axes[r][c]) * shape.ext[c] for c in range(3)) + 1.5 + margin * max(ext)
-                 for r in range(3)]
-        box = self._box(to_voxel @ shape.rigid.translation, reach, self.dims)
+        local = Matrix.Scale(1.0 / h, 4) @ rigid.inverted() @ g.to_world
+        axes = (to_voxel @ rigid).to_3x3()  # columns: shape axes, voxels per metre
+        reach = [sum(abs(axes[r][c]) * ext[c] for c in range(3)) + 1.5 + margin for r in range(3)]
+        box = self._box(to_voxel @ rigid.translation, reach, self.dims)
         if box is None:
             return None
         return box[1], {
             'dims': self.dims, 'origin': box[0], 'shape': SHAPES[shape.kind], 'to_local': local,
-            'ext': ext, 'sdf_tx': self._sdf_texture(shape), 'sdf_scale': 1.0 / h,
+            'ext': ext / h, 'sdf_tx': texture, 'sdf_scale': 1.0 / h,
             'motion': to_voxel @ shape.motion @ g.to_world, 'motion_scale': h / frame_dt,
-        }
+        }, cell / h
 
     # ---------------------------------------------------------------- passes
 
-    def _update_solids(self, colliders, frame_dt):
+    def _update_solids(self, colliders, frame_dt, max_speed):
         self.has_solid = int(bool(colliders))
         if not colliders:
+            self.solid_key = None
             return
         if self.solid_vel is None:
             self.solid_vel = make_texture(self.dims, 'RGBA16F')
-            for lv in self.levels:
-                lv['solid'] = make_texture(lv['dims'], 'R16F')
+            for i, lv in enumerate(self.levels):
+                lv['solid'] = make_texture(lv['dims'], 'R16F', i == 0)
+        moving = any((s.mesh is not None and s.mesh.velocity is not None) or
+                     any(abs(s.motion[r][c] - (r == c)) > 1e-6 for r in range(3) for c in range(4)) for s in colliders)
+        key = [tuple(v for row in self.grid.to_world for v in row)]
+        key += [(s.kind, s.hollow, s.mesh.key if s.mesh else None, tuple(s.ext),
+                 tuple(v for row in s.rigid for v in row)) for s in colliders]
+        if not moving and key == self.solid_key:
+            return  # nothing moved since the last frame
+        self.solid_key = None if moving else key
         self.solid_vel.clear(format='FLOAT', value=(0.0, 0.0, 0.0, 0.0))
+        to_voxel = self.grid.to_world.inverted()
         for shape in colliders:
             job = self._shape_args(shape, frame_dt)
-            if job:
-                kernel('solid')(job[0], solid_img=self.solid_vel, **job[1])
+            if job is None:
+                continue
+            size, args, cell = job
+            thickness = 2.0 * min(args['ext']) if shape.kind != 'MESH' else \
+                min(b - a for a, b in zip(shape.mesh.lo, shape.mesh.hi)) / self.grid.voxel
+            thin = shape.hollow or thickness < 2.0 or (shape.mesh is not None and not shape.mesh.closed)
+            kernel('solid')(size, solid_img=self.solid_vel, hollow=int(shape.hollow), max_speed=max_speed,
+                            shell=0.87 * max(1.0, cell) if thin else 0.0,  # 0.87 = sqrt(3) / 2: no gaps
+                            from_local=(to_voxel @ shape.rigid).to_3x3().normalized().to_4x4(), **args)
         src, ratio = self.solid_vel, 1
         for lv in self.levels:
             kernel('solid_mask')(lv['dims'], out_img=lv['solid'], src_tx=src, dims=lv['dims'], ratio=ratio)
@@ -128,15 +196,19 @@ class Solver:
     def _advect(self, sim, k):
         vel, n = self.vel, self.dims
         args = {'vel_tx': vel, 'dims': n}
+        solid = {'solid_tx': self._bc(sim)['solid_tx'], 'has_solid': self.has_solid}
         if sim.advection == 'SHARP':
             if self.scalar_c is None:
                 self.scalar_c = make_texture(n, 'RGBA16F', True)
-            kernel('advect_scalar')(n, out_img=self.scalar_c, src_tx=self.scalar, tile_tx=self.tiles, k=k, **args)
+            kernel('advect_scalar')(n, out_img=self.scalar_c, src_tx=self.scalar, tile_tx=self.tiles, k=k,
+                                    **solid, **args)
             kernel('correct_scalar')(n, out_img=self.scalar_b, src_tx=self.scalar, fwd_tx=self.scalar_c,
                                      tile_tx=self.tiles, k=k, **args)
         else:
-            kernel('advect_scalar')(n, out_img=self.scalar_b, src_tx=self.scalar, tile_tx=self.tiles, k=k, **args)
+            kernel('advect_scalar')(n, out_img=self.scalar_b, src_tx=self.scalar, tile_tx=self.tiles, k=k,
+                                    **solid, **args)
         self.scalar, self.scalar_b = self.scalar_b, self.scalar
+        args |= {'closed_lo': sim.closed_lo, 'closed_hi': sim.closed_hi}
         if sim.vel_advection == 'SHARP':
             if self.vel_c is None:
                 self.vel_c = make_texture(self.faces, 'RGBA16F', True)
@@ -149,11 +221,16 @@ class Solver:
     def _emit(self, emitters, dt, frame_dt):
         rot = self.grid.to_world.to_quaternion().inverted()
         for em in emitters:
-            job = self._shape_args(em.shape, frame_dt, em.noise)
+            surface = max(em.surface / self.grid.voxel, 1.0) if em.surface > 0.0 else 0.0
+            if em.shape.mesh is not None and not em.shape.mesh.closed:
+                surface = max(surface, 1.0)  # an open mesh has no inside
+            job = self._shape_args(em.shape, frame_dt, surface +
+                                   em.noise * (2.0 * surface or max(em.shape.ext) / self.grid.voxel))
             if job is None:
                 continue
             kernel('emit')(
                 job[0], scalar_img=self.scalar, vel_img=self.vel, **job[1],
+                surface=surface,
                 amount=(em.smoke, em.temperature / KILO, em.fuel), dt=dt, mode=EMISSION[em.mode], limit=em.limit,
                 velocity=rot @ em.velocity,
                 inherit=em.inherit, use_velocity=int(em.use_velocity or em.inherit > 0.0),
@@ -164,8 +241,10 @@ class Solver:
         n, h = self.dims, self.grid.voxel
         if sim.vorticity > 0.0:
             kernel('curl')(n, out_img=self.curl, vel_tx=self.vel, dims=n)
+            # vel_b is free until the next advection.
+            kernel('confine')(n, out_img=self.vel_b, curl_tx=self.curl, dims=n)
         kernel('forces')(
-            self.faces, vel_img=self.vel, scalar_tx=self.scalar, curl_tx=self.curl, dims=n, up=up, dt=dt,
+            self.faces, vel_img=self.vel, scalar_tx=self.scalar, conf_tx=self.vel_b, dims=n, up=up, dt=dt,
             buoyancy=sim.buoyancy * sim.gravity, weight=sim.weight * sim.gravity,
             shredding=sim.shredding, shred_temp=sim.shred_temp / KILO, vorticity=sim.vorticity,
             turbulence=sim.turbulence, turb_freq=h / max(sim.turbulence_scale, 1e-3),
@@ -177,15 +256,18 @@ class Solver:
             center = to_voxel @ f.location
             radius = f.radius / h
             box = ([0, 0, 0], self.faces)
-            if radius > 0.0 and f.kind != 'LINE':
+            if radius > 0.0 and f.kind not in {'LINE', 'WIND'}:
                 box = self._box(center, [radius + (f.ring / h if f.kind == 'TOROIDAL' else 0.0)] * 3, self.faces)
             if box is None:
                 continue
             kernel('force_object')(
-                box[1], vel_img=self.vel, dims=n, origin=box[0], type=FORCES[f.kind], center=center,
+                box[1], vel_img=self.vel, scalar_tx=self.scalar, dims=n, origin=box[0],
+                type=FORCES[f.kind], center=center,
                 axis=(rot @ f.axis).normalized(), push=f.push, twist=f.twist, repel=f.repel,
                 ring=f.ring / h, radius=radius, falloff=f.falloff, noise_freq=h / max(f.noise_scale, 1e-3),
-                noise_speed=f.noise_speed, seed=float(f.seed % 997), dt=dt, time=self.time)
+                noise_speed=f.noise_speed, seed=float(f.seed % 997),
+                chaos=f.chaos, mask=f.mask, h=h, power_law=int(f.power_law),
+                min_distance=f.min_distance / h, speed_limit=f.speed_limit, dt=dt, time=self.time)
 
     def _smooth(self, sim, level, iterations):
         lv = self.levels[level]
@@ -253,7 +335,7 @@ class Solver:
         if dt <= 0.0:
             return
         up = self.grid.to_world.to_quaternion().inverted() @ Vector((0, 0, 1))
-        self._update_solids(frame.colliders, frame_dt)
+        self._update_solids(frame.colliders, frame_dt, MAX_CFL * self.grid.voxel / dt)
         for _ in range(steps):
             self._advect(sim, dt / self.grid.voxel)
             self._emit(frame.emitters, dt, frame_dt)
@@ -271,13 +353,45 @@ class Solver:
             if sim.sparks > 0:
                 self._sparks(sim, dt, up)
             self.time += dt
+            self._queue(self.grid.cells)
         if sim.sparks <= 0:
             self.spark_pos = self.spark_vel = None
         self.frame += 1
 
     def finish(self):
         """Block until the GPU is done (reads back the small tile mask)."""
-        return np.array(self.tiles.read(), copy=False)
+        self.queued = 0
+        n = self.tiles_size
+        return np.array(self.tiles_raw.read(), copy=False).reshape(n[2], n[1], n[0])
+
+    def active_box(self):
+        """(origin, size) in voxels of the part that holds smoke or fire, or None when empty."""
+        used = np.argwhere(self.finish() > 0.0)
+        if not len(used):
+            return None
+        lo, hi = used.min(0)[::-1] * 8, (used.max(0)[::-1] + 1) * 8
+        return tuple(int(v) for v in lo), tuple(int(v) for v in hi - lo)
+
+    def read_sparks(self):
+        """[n, 4]: position in voxels and remaining heat 0..1 of the living sparks."""
+        if self.spark_pos is None:
+            return np.zeros((0, 4), dtype=np.float32)
+        pos = np.array(self.spark_pos.read(), copy=True, dtype=np.float32).reshape(-1, 4)
+        life = np.array(self.spark_vel.read(), copy=False).reshape(-1, 4)[:, 3]
+        alive = (pos[:, 3] > 0.0) & (pos[:, :3] >= 0.0).all(1) & (pos[:, :3] < self.dims).all(1)
+        pos[:, 3] = np.clip(pos[:, 3] / np.maximum(life, 1e-3), 0.0, 1.0)
+        return pos[alive]
+
+    def read_box(self, origin, size, velocity=False, stride=1):
+        """Copy a box from the GPU: [z, y, x, 4], scalars or cell centred velocity along the domain axes."""
+        size = tuple(n // stride for n in size)
+        tex = make_texture(size, 'RGBA16F')
+        kernel('crop')(size, out_img=tex, src_tx=self.vel if velocity else self.scalar, size=size, origin=origin,
+                       velocity=int(velocity), stride=stride)
+        data = np.array(tex.read(), copy=True, dtype=np.float32).reshape(size[2], size[1], size[0], 4)
+        if not velocity:
+            data[..., 1] *= KILO
+        return data
 
     def read_scalars(self):
         """[z, y, x, (smoke, temperature [K], fuel, flame)] as float32."""

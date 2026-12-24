@@ -28,5 +28,11 @@ float shape_sdf(vec3 p)
   }
   /* mesh: baked distance field covering the bounds */
   vec3 q = clamp(p, -e, e);
-  return textureLod(sdf_tx, q / e * 0.5 + 0.5, 0.0).x * sdf_scale + length(p - q);
+  return textureLod(sdf_tx, q / e * 0.5 + 0.5, 0.0).w * sdf_scale + length(p - q);
+}
+
+vec3 mesh_velocity(vec3 p)
+{
+  vec3 e = max(ext, vec3(0.5));
+  return textureLod(sdf_tx, clamp(p, -e, e) / e * 0.5 + 0.5, 0.0).xyz;
 }
