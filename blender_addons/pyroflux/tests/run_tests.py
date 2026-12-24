@@ -28,7 +28,7 @@ except ImportError:  # the bpy module does not add Blender's bundled packages to
 NAMES = [a for a in sys.argv[1:] if a.split('.')[0].endswith('Tests')]
 
 import pyroflux
-from pyroflux import lights, material, mesh, nodes, presets, runtime, snapshot, tune
+from pyroflux import export, lights, material, mesh, nodes, presets, runtime, snapshot, tune
 from pyroflux.core.params import Emitter, Force, Frame, Grid, RenderParams, Shape, SimParams
 from pyroflux.core.solver import Solver
 
@@ -1120,6 +1120,20 @@ class AddonTests(BlenderTest):
         self.assertTrue(vol.grids.load(), vol.grids.error_message)
         self.assertTrue(vol.grids.frame_filepath.endswith("0007.vdb"), vol.grids.frame_filepath)
         self.assertEqual({v.name for v in vol.grids}, {'density', 'temperature', 'flame', 'burning', 'velocity'})
+
+    def test_flames_continue_into_obstacles(self):
+        """No steps on the surface of thick obstacles, and nothing passes through thin walls."""
+        solid, fire = np.zeros((2, 8, 12, 24), dtype=np.float32)
+        solid[:, :, 6:12] = 1.0  # thick
+        solid[:, :, 16] = 1.0  # a single layer
+        solid[:, :, 20:22] = 1.0  # two layers
+        fire[:, :, :6] = 1.0
+        fire[:, :, 12:16] = 3.0
+        fire[:, :, 17:20] = 5.0
+        export.fill_obstacles([fire], solid)
+        row = fire[4, 6]
+        np.testing.assert_array_equal(row, [1] * 8 + [0] * 2 + [3] * 6 + [0] + [5] * 4 + [0] * 3)
+        self.assertEqual(np.ptp(fire, axis=(0, 1)).max(), 0.0)
 
     def test_vdb_position_matches_scene(self):
         """The centre of the baked heat has to sit at the emitter, also in a moved and rotated domain."""

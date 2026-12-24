@@ -425,6 +425,8 @@ def from_vdb(path, v, old=()):
             values = np.zeros(tuple(hi - lo + 1), dtype=np.float32)
             grids[name].copyToArray(values, ijk=tuple(int(c) for c in lo))
             data[..., channel] = values.transpose(2, 1, 0)
+    if 'solid' in grids:  # see export.fill_obstacles
+        data[data[..., 4] > 0.0, :4] = 0.0
     corner, *axes = (np.array(flame.transform.indexToWorld(tuple(float(c) for c in lo - 0.5 + step)))
                      for step in (np.zeros(3), *np.eye(3)))
     to_world = Matrix.Identity(4)

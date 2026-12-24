@@ -10,6 +10,33 @@ from .core.renderer import Renderer
 from .core.solver import Solver
 
 
+def fill_obstacles(channels, solid):
+    """Continue smoke and fire two voxels into obstacles [z, y, x], which are empty inside.
+
+    Otherwise a flame in front of a log ends in steps, because the renderers blend it with the empty voxels. Thin walls
+    only take over what is on the same side of them."""
+    blocked = np.pad(solid > 0.0, 1, constant_values=True)
+    for _ in range(2):
+        cells, sources = [], []
+        for axis in range(3):
+            for sign in (-1, 1):
+                free, behind = (np.roll(blocked, s, axis)[1:-1, 1:-1, 1:-1] for s in (sign, -sign))
+                found = np.nonzero(blocked[1:-1, 1:-1, 1:-1] & ~free & behind)
+                cells.append(np.ravel_multi_index(found, solid.shape))
+                shifted = list(found)
+                shifted[axis] = found[axis] - sign
+                sources.append(np.ravel_multi_index(shifted, solid.shape))
+        cells, sources = np.concatenate(cells), np.concatenate(sources)
+        if not len(cells):
+            return
+        unique, index, count = np.unique(cells, return_inverse=True, return_counts=True)
+        for values in channels:
+            flat = values.reshape(-1)
+            flat[unique] = np.bincount(index, flat[sources]) / count
+        z, y, x = np.unravel_index(unique, solid.shape)
+        blocked[z + 1, y + 1, x + 1] = False
+
+
 def write_vdb(path, solver, temperature=True, flame=True, fuel=False, velocity=False, threshold=0.002, stride=1,
               burning=None):
     """Write the part of the domain that holds smoke or fire. `stride` 2 halves the resolution.
@@ -31,17 +58,21 @@ def write_vdb(path, solver, temperature=True, flame=True, fuel=False, velocity=F
     data = solver.read_box(origin, size, stride=stride)
     unburnt = data[..., 2].copy() if fuel else None
     data[..., 2] = lights.burning(data[..., 1], data[..., 2], data[..., 3], burning) if burning is not None else 0.0
-    names = [('density', data[..., 0], threshold)]
+    solid = solver.read_solid(origin, size, stride)
+    walls = solid is not None and solid.any()
+    shown = data.copy() if walls else data
+    if walls:
+        fill_obstacles([*np.moveaxis(shown, -1, 0), *([unburnt] if fuel else ())], solid)
+    names = [('density', shown[..., 0], threshold)]
     if flame:
-        names.append(('flame', data[..., 3], threshold))
+        names.append(('flame', shown[..., 3], threshold))
         if burning is not None:
-            names.append(('burning', data[..., 2], threshold))
+            names.append(('burning', shown[..., 2], threshold))
     if temperature:
-        names.append(('temperature', data[..., 1], 1.0))
+        names.append(('temperature', shown[..., 1], 1.0))
     if fuel:
         names.append(('fuel', unburnt, threshold))
-    solid = solver.read_solid(origin, size, stride) if flame else None
-    if solid is not None and solid.any():  # keeps the lamps out of the walls
+    if walls and flame:  # keeps the lamps out of the walls
         names.append(('solid', solid, 0.5))
     grids = []
     for name, values, limit in names:
