@@ -98,7 +98,8 @@ Bildsequenz und Flipbook als PNG oder EXR, mit den Pässen Combined, Smoke und E
 
 ### 10. Qualitätssicherung und Ausbau 🔶
 
-Automatische Tests decken Physik, Export, Registrierung und Animation ab. Offen, nach Nutzen geordnet:
+21 automatische Tests decken Physik, Export, Registrierung und Animation ab. Sie laufen unter Blender 5.2.0 und
+5.3.1. Die Oberfläche wurde unter 5.3.1 mit OpenGL und Vulkan geprüft, allerdings nur mit einem Software-Treiber. Offen, nach Nutzen geordnet:
 
 1. Messung und Abstimmung auf NVIDIA, AMD, Intel und Apple
 2. Dünn besetztes Gitter wie in EmberGen 2. Bisher ist der Speicher dicht belegt und Druck und Geschwindigkeit

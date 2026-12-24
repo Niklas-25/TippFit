@@ -37,7 +37,7 @@ class PYROFLUX_PT_main(_Panel, bpy.types.Panel):
         col = layout.column(align=True)
         col.label(text=f"{domain.name}: {' × '.join(map(str, grid.dims))}")
         vram = estimate_bytes(grid.cells, props.vel_advection == 'SHARP', True) / 2 ** 30
-        col.label(text=f"{grid.cells / 1e6:.1f} MVox, up to {vram:.2f} GiB VRAM")
+        col.label(text=f"{grid.cells / 1e6:.2f} MVox, up to {vram:.2f} GiB VRAM")
         if session is not None:
             col.label(text=f"{session.fps:.0f} frames/s, frame {session.frame}")
         elif runtime.last_error:
