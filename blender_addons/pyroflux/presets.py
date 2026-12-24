@@ -46,7 +46,7 @@ PRESETS = {
                    'temperature_fade': 0.15, 'extinction': 900.0, 'soot': 1.4, 'burn_smoke': 0.25,
                    'expansion': 0.8, 'substeps': 2, 'vel_advection': 'SHARP',
                    'damping': 0.6, 'reuse_pressure': False, 'cycles': 3, 'sparks': 4096, 'spark_speed': 4.0,
-                   'spark_life': 1.2, 'spark_width': 0.008, 'flame_intensity': 220.0,
+                   'spark_life': 1.2, 'spark_width': 0.008, 'flame_intensity': 130.0,
                    'flame_temp': (950.0, 2500.0), 'flame_opacity': 8.0, 'glow_contrast': 2.6, 'fuel_glow': 0.0015,
                    'density': 10.0, 'smoke_color': (0.14, 0.13, 0.12), 'smoke_fade': 0.05, 'fire_light': 1.0},
         'emitter': {'shape': 'SPHERE', 'smoke': 0.7, 'temperature': 2200.0, 'fuel': 5.0, 'pressure': 8.0,
