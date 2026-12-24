@@ -1,6 +1,6 @@
 import bpy
 
-from . import nodes, runtime
+from . import lights, nodes, runtime
 from .core.solver import estimate_bytes
 from .ops import find_domain
 from .snapshot import FIELD_TYPES, domain_grid
@@ -135,6 +135,7 @@ class PYROFLUX_PT_shading(_DomainPanel, bpy.types.Panel):
             _prop(layout, p, "blackbody_scale")
         else:
             _column(layout, p, "flame_low", "flame_mid", "flame_high")
+        _column(layout, p, "light_scene", "fire_lamps", "light_strength", heading="Fire as Light")
         _column(layout, p, "exposure", "step_size", "viewport_scale")
 
 
@@ -156,7 +157,10 @@ class PYROFLUX_PT_export(_DomainPanel, bpy.types.Panel):
         layout.operator("pyroflux.render", icon='RENDER_STILL')
         op = layout.operator("pyroflux.bake", text="Bake and Render Animation", icon='RENDER_ANIMATION')
         op.kind, op.render = 'VDB', True
-        layout.operator("pyroflux.sharp_volumes", icon='SHADING_RENDERED')
+        layout.operator("pyroflux.cycles_setup", icon='SHADING_RENDERED')
+        if p.baked_file and lights.outdated(domain):
+            layout.label(text="The baked light does not match the settings", icon='ERROR')
+            layout.operator("pyroflux.bake_light", icon='LIGHT_POINT')
         layout.separator()
         layout.prop(p, "output")
         _column(layout, p, "frame_start", "frame_end")

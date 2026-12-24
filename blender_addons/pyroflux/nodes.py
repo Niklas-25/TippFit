@@ -176,7 +176,8 @@ Sparks = _node(
 Shading = _node(
     'Shading', "Shading", 'SHADING_RENDERED', _D,
     values=('density', 'flame_intensity', 'fire_light', 'shadow', 'exposure'),
-    buttons=('smoke_color', 'ambient', 'flame_temp', 'shadow_steps', 'step_size', 'unlit'),
+    buttons=('smoke_color', 'ambient', 'flame_temp', 'light_scene', 'fire_lamps', 'light_strength', 'shadow_steps',
+             'step_size', 'unlit'),
     links=(('Color', "Fire Color", False),), output=('Shading', "Shading"))
 FireColor = _node(
     'FireColor', "Fire Color", 'COLOR', _D, values=('blackbody_scale',),

@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "pyroflux"
-version = "0.2.1"
+version = "0.3.0"
 name = "PyroFlux"
 tagline = "Real-time GPU fire, smoke and explosions in the viewport"
 maintainer = "Niklas-25"

@@ -28,7 +28,7 @@ except ImportError:  # the bpy module does not add Blender's bundled packages to
 NAMES = [a for a in sys.argv[1:] if a.split('.')[0].endswith('Tests')]
 
 import pyroflux
-from pyroflux import export, material, mesh, nodes, runtime, snapshot, tune
+from pyroflux import export, lights, material, mesh, nodes, runtime, snapshot, tune
 from pyroflux.core.params import Emitter, Force, Frame, Grid, Shape, SimParams
 from pyroflux.core.solver import Solver
 
@@ -725,6 +725,174 @@ class FieldTests(BlenderTest):
         self.assertAlmostEqual(self.take(domain).forces[0].push, 12.0)
         ob.pyroflux.role = 'IGNORE'
         self.assertEqual(self.take(domain).forces, [])
+
+
+class LightTests(BlenderTest):
+    """The fire as a light source, see lights.py."""
+
+    def fire(self, frames=12):
+        domain, _p = self.setup_effect('CAMPFIRE')
+        self.node(domain, 'Simulation').resolution = 48
+        self.node(domain, 'Sparks').sparks = 0
+        bpy.ops.pyroflux.start()
+        self.run_live(frames)
+        return domain
+
+    def run_live(self, frames):
+        for _ in range(frames):
+            runtime.session.next_time = runtime.session.export_due = 0.0
+            runtime._tick()
+            self.assertEqual(runtime.last_error, "")
+            runtime.session.simulate()
+        runtime._tick()
+
+    def wall(self, samples):
+        """Mean colour of a wall that only the fire lights. The fire itself is out of the picture."""
+        scene = bpy.context.scene
+        scene.render.engine = 'CYCLES'
+        scene.cycles.samples, scene.cycles.use_denoising = samples, False
+        scene.cycles.sample_clamp_indirect = 0.0
+        scene.render.resolution_x = scene.render.resolution_y = 24
+        scene.render.resolution_percentage = 100
+        settings = scene.render.image_settings
+        settings.file_format, settings.color_depth = 'OPEN_EXR', '32'
+        path = os.path.join(self.tmp.name, "wall.exr")
+        bpy.ops.render.render()
+        bpy.data.images['Render Result'].save_render(path)
+        img = bpy.data.images.load(path, check_existing=False)
+        px = np.array(img.pixels[:]).reshape(-1, 4)[:, :3]
+        bpy.data.images.remove(img)
+        return px.mean(0)
+
+    def test_blackbody_matches_blender(self):
+        lamp = bpy.data.lights.new("Test", 'POINT')
+        lamp.use_temperature = True
+        for kelvin in (850, 1000, 1300, 1700, 2500, 4000, 9000):
+            lamp.temperature = kelvin
+            np.testing.assert_allclose(lights.blackbody(np.array([float(kelvin)]))[0],
+                                       np.maximum(lamp.temperature_color[:], 0.0), atol=2e-3)
+
+    def test_light_that_leaves_the_smoke(self):
+        """Uniform balls of smoke have an exact solution."""
+        z, y, x = np.mgrid[:40, :40, :40] - 19.5
+        ball_ = x * x + y * y + z * z < 15.0 ** 2
+        data = np.zeros((40, 40, 40, 4), dtype=np.float32)
+        data[..., 0] = ball_
+        for depth in (0.2, 1.0, 4.0):  # along the radius
+            free, _thick, _step = lights.escaping(data, depth / 15.0)
+            exact = 0.75 / depth * (1 - 0.5 / depth ** 2 + (1 / depth + 0.5 / depth ** 2) * math.exp(-2 * depth))
+            self.assertAlmostEqual(free[ball_].mean() / exact, 1.0, delta=0.03)
+
+    def test_same_light_as_the_volume(self):
+        """The lamps replace the light of the glowing volume. A path tracer without lamps is the reference."""
+        for blackbody, density in ((False, 0.0), (True, 0.0), (False, 150.0)):  # 150: only an eighth gets out
+            self.setUp()
+            domain = self.fire()
+            color = self.node(domain, 'FireColor')
+            color.use_blackbody, color.blackbody_scale = blackbody, 1.5
+            self.node(domain, 'Shading').density = density
+            self.run_live(1)
+            runtime.stop()
+            bpy.ops.mesh.primitive_plane_add(size=2.0, location=(0, 1.6, 1.0), rotation=(math.pi / 2, 0, 0))
+            for ob in bpy.data.objects:
+                if ob.type == 'LIGHT' and not ob.get(lights.TAG):
+                    ob.hide_render = True
+            bpy.context.scene.world = None
+            camera = self.add_camera((0, 1.0, 3.5))
+            camera.rotation_euler = (math.radians(20), 0, 0)
+            shading = self.node(domain, 'Shading')
+            lamps = self.wall(256)
+            shading.light_scene = False
+            volume = self.wall(1500)
+            self.assertGreater(volume[0], 1e-3)
+            np.testing.assert_allclose(lamps[:2], volume[:2], rtol=0.12, err_msg=f"{blackbody} {density}")
+
+    def test_live_lamps_follow_the_settings(self):
+        domain = self.fire()
+        props, shading = domain.pyroflux.domain, self.node(domain, 'Shading')
+        found = lights.objects(domain)
+        self.assertEqual(len(found), shading.fire_lamps)
+        self.assertGreater(sum(ob.data.energy for ob in found), 0.0)
+        self.assertEqual(len(snapshot.lights(bpy.context.scene, bpy.context.evaluated_depsgraph_get())), 1,
+                         "the preview must not light the smoke twice")
+        gate = props.volume.data.materials[0].node_tree.nodes["PyroFlux Lamps"].inputs[1]
+        self.assertEqual(gate.default_value, -1.0)
+        before = found[0].data.exposure
+        shading.flame_intensity *= 4.0
+        self.assertAlmostEqual(found[0].data.exposure, before + 2.0, places=4)
+        shading.light_scene = False
+        self.assertTrue(all(ob.hide_render for ob in found))
+        self.assertEqual(gate.default_value, 0.0)
+        shading.light_scene, shading.fire_lamps = True, 5
+        runtime.session.paused = True
+        self.run_live(2)
+        self.assertEqual(sum(ob.data.energy > 0.0 for ob in lights.objects(domain)), 5, "also while paused")
+
+    def test_lamps_do_not_jump(self):
+        """A steady flame keeps its groups, otherwise the shadows would flicker."""
+        domain = self.fire(20)
+        paths = []
+        for _ in range(6):
+            self.run_live(1)
+            paths.append([ob.location.copy() for ob in lights.objects(domain) if ob.data.energy > 0.0])
+        steps = [(a - b).length for old, new in zip(paths, paths[1:]) for a, b in zip(old, new)]
+        self.assertLess(np.median(steps), 0.06)
+
+    def test_bake(self):
+        """Baked lamps are plain keyframes. Older bakes and new colours get theirs from the volumes."""
+        domain, _p = self.setup_effect('CAMPFIRE')
+        self.node(domain, 'Simulation').resolution = 32
+        props, scene = domain.pyroflux.domain, bpy.context.scene
+        props.output, props.frame_start, props.frame_end = self.tmp.name, 3, 12
+        self.assertEqual(bpy.ops.pyroflux.bake(kind='VDB'), {'FINISHED'})
+
+        def power(frame):
+            scene.frame_set(frame)
+            return [(ob.data.energy, *ob.data.color, *ob.location) for ob in lights.objects(domain)]
+
+        baked = {f: np.array(power(f)) for f in (3, 7, 12)}
+        self.assertGreater(baked[12][:, 0].sum(), 0.0)
+        self.assertGreater(np.abs(baked[12] - baked[7]).max(), 1e-3)
+        self.assertFalse(lights.outdated(domain))
+        self.assertEqual(bpy.ops.pyroflux.bake_light(), {'FINISHED'})
+        for f, expected in baked.items():
+            total = np.array(power(f))[:, 0].sum()
+            self.assertAlmostEqual(total / expected[:, 0].sum(), 1.0, delta=0.03)
+        self.node(domain, 'FireColor').flame_mid = (0.0, 0.0, 1.0)
+        self.assertTrue(lights.outdated(domain))
+        bpy.ops.pyroflux.bake_light()
+        self.assertGreater(np.array(power(12))[:, 3].mean(), 0.5, "blue light")
+        # A live simulation takes the lamps over and returns them.
+        action = props.lamp_action
+        bpy.ops.pyroflux.start()
+        self.run_live(3)
+        self.assertIsNone(lights.objects(domain)[0].animation_data.action)
+        bpy.ops.pyroflux.stop()
+        self.assertEqual(lights.objects(domain)[0].data.animation_data.action, action)
+
+    def test_smoke_has_no_lamps(self):
+        domain, _p = self.setup_effect('SMOKE')
+        self.node(domain, 'Simulation').resolution = 32
+        bpy.ops.pyroflux.start()
+        self.run_live(4)
+        self.assertIsNone(domain.pyroflux.domain.lamps)
+
+    def test_material_of_an_older_version(self):
+        domain = self.fire(3)
+        mat = domain.pyroflux.domain.volume.data.materials[0]
+        nodes_ = mat.node_tree.nodes
+        for name in ("Rays", "Lamps", "Visible Light"):
+            nodes_.remove(nodes_["PyroFlux " + name])
+        mat.node_tree.links.new(nodes_["PyroFlux Intensity"].outputs[0], nodes_["PyroFlux Volume"].inputs['Emission Strength'])
+        mat["pyroflux"] = True
+        material.ensure_volume(domain)
+        self.assertEqual(nodes_["PyroFlux Lamps"].inputs[1].default_value, -1.0)
+
+    def test_cycles_setup(self):
+        scene = bpy.context.scene
+        scene.render.engine, scene.cycles.volume_bounces = 'BLENDER_EEVEE', 0
+        self.setup_effect('CAMPFIRE')
+        self.assertEqual((scene.render.engine, scene.cycles.volume_bounces), ('CYCLES', 2))
 
 
 class RenderTests(BlenderTest):

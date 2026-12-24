@@ -5,9 +5,10 @@ import os
 
 import bpy
 
-from . import snapshot
+from . import lights, snapshot
 
 PREFIX = "PyroFlux "
+VERSION = 2  # of the node setup
 WORKBENCH_HIDDEN = 1e-5  # Solid view shows the coloured preview instead of the grey volume
 
 
@@ -56,27 +57,48 @@ def _build(mat):
     volume.inputs['Density Attribute'].default_value = ""
     link(math("Density", -200, 300, smoke, 1.0), volume.inputs['Density'])
     link(math("Intensity", 0, -400, glow, 1.0), volume.inputs['Emission Strength'])
+    _add_switch(tree)
     link(next(s for s in mix.outputs if s.identifier == 'Result_Color'), volume.inputs['Emission Color'])
     link(volume.outputs['Volume'], node('ShaderNodeOutputMaterial', "Output", 550, 0).inputs['Volume'])
 
 
-def _set(holder, name, value):
-    """Write only real changes, every write restarts a progressive render."""
-    old = getattr(holder, name)
-    if hasattr(old, '__len__'):
-        if any(abs(a - b) > 1e-6 for a, b in zip(old, value)):
-            setattr(holder, name, value)
-    elif abs(old - value) > 1e-6 * max(1.0, abs(value)):
-        setattr(holder, name, value)
+def _add_switch(tree):
+    """Hide the light of the volume from the rays of surfaces that the lamps light, see lights.py."""
+    volume = tree.nodes.get(PREFIX + "Volume")
+    links = volume.inputs['Emission Strength'].links if volume is not None else ()
+    if not links:
+        return
+    source = links[0].from_socket
+    x, y = volume.location.x - 250, volume.location.y - 650
+
+    def node(kind, name, dx, dy, **attrs):
+        n = tree.nodes.new(kind)
+        n.name = n.label = PREFIX + name
+        n.location = (x + dx, y + dy)
+        for key, value in attrs.items():
+            setattr(n, key, value)
+        return n
+
+    rays = node('ShaderNodeLightPath', "Rays", -200, 0)
+    seen = node('ShaderNodeMath', "Lamps", 0, 0, operation='MULTIPLY_ADD')  # 1 - use * diffuse
+    tree.links.new(rays.outputs['Is Diffuse Ray'], seen.inputs[0])
+    seen.inputs[1].default_value, seen.inputs[2].default_value = 0.0, 1.0
+    out = node('ShaderNodeMath', "Visible Light", 0, 200, operation='MULTIPLY')
+    tree.links.new(source, out.inputs[0])
+    tree.links.new(seen.outputs[0], out.inputs[1])
+    tree.links.new(out.outputs[0], volume.inputs['Emission Strength'])
 
 
 def ensure_material(volume):
     mat = next((m for m in volume.materials if m is not None and m.get("pyroflux")), None)
     if mat is None:
         mat = bpy.data.materials.new(f"{volume.name} Fire")
-        mat["pyroflux"] = True
+        mat["pyroflux"] = VERSION
         _build(mat)
         volume.materials.append(mat)
+    elif mat["pyroflux"] < VERSION and mat.is_editable:  # from a file of an older version
+        _add_switch(mat.node_tree)
+        mat["pyroflux"] = VERSION
     return mat
 
 
@@ -89,20 +111,23 @@ def sync(domain, values=None):
     if mat is None or not mat.is_editable:
         return
     v = values or snapshot.settings(domain)
+    lights.sync(domain, v)
+    lamps = domain.pyroflux.domain.lamps
+    use = float(v.light_scene and lamps is not None and len(lamps.objects) > 0 and mat["pyroflux"] >= VERSION)
     get = mat.node_tree.nodes.get
     black = float(v.use_blackbody)
     for name, socket, value in (("Density", 1, v.density), ("Intensity", 1, v.flame_intensity),
-                                ("Blackbody Scale", 1, v.blackbody_scale), ("Use Blackbody", 'Factor', black),
+                                ("Blackbody Scale", 1, v.blackbody_scale), ("Use Blackbody", 'Factor', black), ("Lamps", 1, -use),
                                 ("Range", 'From Min', v.flame_temp[0]),
                                 ("Range", 'From Max', max(v.flame_temp[1], v.flame_temp[0] + 1.0)),
                                 ("Gain", 'To Min', 0.15 * (1.0 - black)), ("Volume", 'Color', (*v.smoke_color, 1.0))):
         node = get(PREFIX + name)
         if node is not None:
-            _set(node.inputs[socket], 'default_value', value)
+            lights.assign(node.inputs[socket], 'default_value', value)
     ramp = get(PREFIX + "Fire Color")
     if ramp is not None and len(ramp.color_ramp.elements) == 3:
         for element, color in zip(ramp.color_ramp.elements, (v.flame_low, v.flame_mid, v.flame_high)):
-            _set(element, 'color', (*color, 1.0))
+            lights.assign(element, 'color', (*color, 1.0))
 
 
 def sync_all():
@@ -130,12 +155,14 @@ def ensure_volume(domain):
     return ob
 
 
-def show_file(domain, path):
-    """Show a single VDB file, the current state of a running simulation."""
+def show_file(domain, path, lamps=()):
+    """Show a single VDB file and its light, the current state of a running simulation."""
     vol = ensure_volume(domain).data
     if vol.is_sequence:
         vol.is_sequence = False
     vol.filepath = path
+    lights.show(domain, lamps)
+    sync(domain)
 
 
 def show_bake(domain):
@@ -150,4 +177,6 @@ def show_bake(domain):
     vol.frame_duration = props.baked_frames
     vol.frame_offset = props.baked_start - 1  # Blender counts files from 1 at `frame_start`
     vol.sequence_mode = 'CLIP'
+    lights.show_bake(domain)
+    sync(domain)
     return True

@@ -124,7 +124,14 @@ class PYROFLUX_PG_domain(bpy.types.PropertyGroup):
                                     description="Temperatures mapped to the first and last colour [K]",
                                     update=sync_materials)
     flame_intensity: _look("Flame Intensity", _R.flame_intensity, soft=100.0)
-    fire_light: _f("Fire Light", _R.fire_light, soft=10.0, desc="How strongly fire lights the smoke")
+    fire_light: _f("Smoke Glow", _R.fire_light, soft=10.0, desc="How strongly fire lights the smoke in the preview")
+    light_scene: BoolProperty(name="Light the Scene", default=True, update=sync_materials,
+                              description="The fire lights its surroundings in Cycles, with the power, colour and "
+                                          "place of the simulated flames")
+    fire_lamps: IntProperty(name="Light Detail", default=192, min=1, max=512, soft_max=256,
+                            description="Lamps the flame is split into. More follow its shape more closely")
+    light_strength: _look("Light Strength", 1.0, soft=4.0,
+                          desc="1 is as bright as the visible flame, other values are artistic")
     exposure: _f("Exposure", _R.exposure, soft=8.0, desc="Brightness of the preview in Solid view and of image exports")
     step_size: _f("Step Size", _R.step_size, lo=0.25, hi=8.0, desc="Raymarching step [voxels]")
     spark_size: _f("Spark Size", _R.spark_size, lo=1.0, hi=64.0, soft=12.0, desc="[px]")
@@ -160,6 +167,9 @@ class PYROFLUX_PG_domain(bpy.types.PropertyGroup):
                                description="Width of the whole flipbook [px]")
     volume: PointerProperty(name="Volume", type=bpy.types.Object, poll=_is_volume,
                             description="Shows the simulation in all renderers")
+    lamps: PointerProperty(name="Lamps", type=bpy.types.Collection, description="Lamps that follow the fire")
+    lamp_action: PointerProperty(type=bpy.types.Action, options={'HIDDEN'})
+    lamp_key: StringProperty(options={'HIDDEN'})
     baked_file: StringProperty(options={'HIDDEN'})
     baked_start: IntProperty(options={'HIDDEN'})
     baked_frames: IntProperty(options={'HIDDEN'})

@@ -3,11 +3,11 @@
 if "props" in locals():
     import importlib
     from .core import kernel, params, renderer, solver
-    for _m in (params, kernel, solver, renderer, presets, props, mesh, nodes, snapshot, material, export, runtime, tune,
+    for _m in (params, kernel, solver, renderer, presets, props, mesh, nodes, snapshot, lights, material, export, runtime, tune,
                ops, ui):
         importlib.reload(_m)
 else:
-    from . import presets, props, mesh, nodes, snapshot, material, export, runtime, tune, ops, ui
+    from . import presets, props, mesh, nodes, snapshot, lights, material, export, runtime, tune, ops, ui
 
 _modules = (props, nodes, runtime, ops, ui)
 

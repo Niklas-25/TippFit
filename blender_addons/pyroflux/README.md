@@ -14,7 +14,7 @@ PyroFlux steht in keiner Verbindung zu JangaFX.
 blender --command extension build --source-dir blender_addons/pyroflux
 ```
 
-Das erzeugt `pyroflux-0.2.1.zip`. In Blender: *Edit > Preferences > Get Extensions > Pfeil oben rechts > Install from Disk*.
+Das erzeugt `pyroflux-0.3.0.zip`. In Blender: *Edit > Preferences > Get Extensions > Pfeil oben rechts > Install from Disk*.
 
 ## Erste Schritte
 
@@ -46,11 +46,34 @@ Motion, Sparks ──────────┘   Fire Color ─ Shading ┘
 Die laufende Simulation liegt als echtes Volume-Objekt in der Szene. Dichte, Farben und Flammenstärke aus den Nodes
 steuern sein Material.
 
+Das Add-on ist auf **Cycles** ausgelegt. *Add Effect* und *Set Up Cycles* stellen die Szene passend ein.
+
 | Renderer | Ergebnis |
 |---|---|
 | Solid-Ansicht | schnelle farbige Vorschau des Add-ons |
-| EEVEE, Material Preview, Cycles | Flammen, Rauch und Funken mit dem Licht der Szene |
+| Cycles | Flammen, Rauch und Funken, das Feuer beleuchtet die Szene |
+| EEVEE, Material Preview | läuft mit, wird aber nicht mehr eigens abgestimmt |
 | Workbench, fertiges Bild | nur graue Dichte, denn Workbench kennt weder Materialien von Volumen noch Leuchten |
+
+### Feuer als Lichtquelle
+
+Das Feuer beleuchtet seine Umgebung von selbst, Hilfslampen sind nicht nötig. Das Add-on legt dafür unsichtbare Lampen
+in die Collection *… Light*. Sie folgen in jedem Bild der Lage, Größe, Farbe und Leistung der Flammen und berücksichtigen,
+wie viel Licht der Rauch verschluckt. Beim Bake werden sie zu Keyframes und brauchen dann kein Add-on mehr.
+
+| Einstellung im Shading-Node | Wirkung |
+|---|---|
+| *Light the Scene* | Feuerlicht ein oder aus. Aus heißt: Cycles muss das Licht der Flamme selbst suchen, das rauscht stark |
+| *Light Detail* | Anzahl der Lampen, Vorgabe 192. Bei dichtem Rauch machen mehr Lampen das Licht ruhiger, für Kerzen reichen 16 |
+| *Light Strength* | 1 ist so hell wie die sichtbare Flamme, andere Werte sind Geschmackssache |
+| *Flame Intensity* | macht Flamme und Licht gemeinsam heller, auch nach dem Bake |
+
+- **Belichtung:** Eine Flamme ist viel heller als alles, was sie beleuchtet. Bei Nacht deshalb wie ein Fotograf belichten:
+  *Render Properties > Color Management > Exposure* etwa 2 bis 6, je nach Größe des Feuers.
+- Nach dem Bake Farben oder *Smoke Density* geändert, oder ein Bake aus einer älteren Version? **Update Fire Light** liest
+  die Volumen neu ein.
+- Farbe wie bei echtem Feuer: im Fire-Color-Node *Blackbody* einschalten.
+- Freier Nebel in der Szene (Volume Scatter in der World) wird vom Feuer nur verrauscht beleuchtet.
 
 - **Render Image** rendert genau den aktuellen Zustand. F12 zeigt den zuletzt übergebenen, meist weniger als eine
   Sekunde alt.
@@ -92,7 +115,7 @@ verformt. Ein Objekt, das die Domain oder den Emitter umschließt, gilt als hohl
    Problemen auf OpenGL wechseln.
 3. *Preferences > System > Cycles Render Devices* auf **OptiX** stellen, in der Szene *Device* auf *GPU Compute*.
 4. **Auto-Tune** ausführen, nach jedem Wechsel von Preset oder Domaingröße erneut. *Target Rate* 30 ist ein guter Start.
-   Die Simulation belegt höchstens $45\,\%$ des Speichers, der Rest bleibt für Cycles, EEVEE und Windows.
+   Die Simulation belegt höchstens $45\,\%$ des Speichers, der Rest bleibt für Cycles und Windows.
 
 Lange Rechenaufträge sind in Stücke geteilt, damit Windows den Grafiktreiber nicht wegen Zeitüberschreitung zurücksetzt.
 

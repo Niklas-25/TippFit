@@ -3,8 +3,9 @@ import os
 
 import bpy
 import numpy as np
+from mathutils import Matrix, Vector
 
-from . import material, snapshot
+from . import lights, material, snapshot
 from .core.renderer import Renderer
 from .core.solver import Solver
 
@@ -15,7 +16,8 @@ def write_vdb(path, solver, temperature=True, flame=True, fuel=False, velocity=F
               spark_temperature=0.0):
     """Write the part of the domain that holds smoke or fire. `stride` 2 halves the resolution.
 
-    With a `spark_temperature` [K] the sparks become small flames, so that all renderers show them."""
+    With a `spark_temperature` [K] the sparks become small flames, so that all renderers show them.
+    Returns the data [z, y, x, channel] and the matrix from its voxels to the world."""
     import openvdb as vdb
 
     grid = solver.grid
@@ -70,6 +72,7 @@ def write_vdb(path, solver, temperature=True, flame=True, fuel=False, velocity=F
         g.transform = transform
         grids.append(g)
     vdb.write(path, grids=grids)
+    return data, grid.to_world @ Matrix.Translation(Vector(corner) * stride) @ Matrix.Scale(stride, 4)
 
 
 def write_image(path, rgba, file_format):
@@ -124,6 +127,7 @@ class Bake:
         self.matrices = {}
         self.atlas = None
         self.files = []
+        self.lamps = []  # light of the fire, one list per file
 
     @property
     def progress(self):
@@ -173,10 +177,13 @@ class Bake:
                     max(1, r.resolution_y * r.resolution_percentage // 100))
             if self.kind == 'VDB':
                 path = self._path(f"{self.frame:04d}.vdb")
-                write_vdb(path, self.solver, props.vdb_temperature, props.vdb_flame, props.vdb_fuel,
-                          props.vdb_velocity, props.vdb_threshold,
-                          spark_temperature=snapshot.settings(domain, self.time).flame_temp[1] if props.vdb_sparks else 0.0)
+                sparks = snapshot.settings(domain, self.time).flame_temp[1] if props.vdb_sparks else 0.0
+                data, to_world = write_vdb(
+                    path, self.solver, props.vdb_temperature, props.vdb_flame, props.vdb_fuel, props.vdb_velocity,
+                    props.vdb_threshold, spark_temperature=sparks)
                 self.files.append(path)
+                old = next((s for s in reversed(self.lamps) if s), ())
+                self.lamps.append(lights.lamps(data, to_world, snapshot.settings(domain), old) if props.vdb_flame else [])
             elif self.kind == 'SEQUENCE':
                 path = self._path(f"{self.frame:04d}{ext}")
                 write_image(path, self._render(scene, depsgraph, domain, full), props.image_format)
@@ -209,6 +216,8 @@ class Bake:
                 first = bpy.path.relpath(first)
             props = domain.pyroflux.domain
             props.baked_file, props.baked_start, props.baked_frames = first, self.start, len(self.files)
+            lights.bake(domain, self.lamps, self.start)
+            props.lamp_key = lights.color_key(snapshot.settings(domain))
             material.show_bake(domain)
         self.solver = None
         scene.frame_set(self.original_frame)

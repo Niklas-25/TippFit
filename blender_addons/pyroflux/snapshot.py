@@ -296,7 +296,7 @@ def lights(scene, depsgraph):
     Smoke scatters 1 / (4 pi) of the irradiance per steradian, so that the preview matches the renderers."""
     result = []
     for orig in scene.objects:
-        if orig.type != 'LIGHT' or orig.hide_render:
+        if orig.type != 'LIGHT' or orig.hide_render or orig.get('pyroflux_lamp'):  # the preview has its own glow
             continue
         ob = orig.evaluated_get(depsgraph)
         lamp = ob.data

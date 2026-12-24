@@ -3,6 +3,7 @@ import platform
 import subprocess
 import time
 
+import bpy
 import gpu
 
 from . import snapshot
@@ -95,15 +96,19 @@ def auto(scene, depsgraph, domain, fps, share=0.7):
 
 
 def renderer_settings(scene):
-    """Settings of the render engines that suit small, detailed volumes."""
-    eevee = scene.eevee
+    """Cycles settings for fire as a light source. Returns the names of the changed ones."""
+    if not hasattr(scene, 'cycles'):  # the add-on that brings Cycles is off
+        return []
     changed = []
-    for name, value in (('volumetric_tile_size', '2'), ('volumetric_samples', 128), ('volumetric_sample_distribution', 0.9),
-                        ('use_volumetric_shadows', True), ('volumetric_shadow_samples', 32)):
-        if hasattr(eevee, name) and getattr(eevee, name) != value:
-            try:
-                setattr(eevee, name, value)
-                changed.append(name)
-            except TypeError:
-                pass
+    addon = bpy.context.preferences.addons.get('cycles')
+    devices = [d for d in addon.preferences.devices if d.use and d.type != 'CPU'] if addon is not None else []
+    gpu_ready = bool(devices) and addon.preferences.compute_device_type != 'NONE'
+    wanted = [(scene.render, 'engine', 'CYCLES'), (scene.cycles, 'use_light_tree', True),
+              (scene.cycles, 'use_denoising', True), (scene.cycles, 'volume_bounces', max(2, scene.cycles.volume_bounces))]
+    if gpu_ready:
+        wanted.append((scene.cycles, 'device', 'GPU'))
+    for holder, name, value in wanted:
+        if getattr(holder, name) != value:
+            setattr(holder, name, value)
+            changed.append(name)
     return changed

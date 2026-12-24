@@ -1,7 +1,7 @@
 import bpy
 from bpy.props import BoolProperty, EnumProperty, IntProperty
 
-from . import nodes, runtime, snapshot, tune
+from . import lights, material, nodes, runtime, snapshot, tune
 from .export import Bake
 from .presets import PRESETS, apply
 
@@ -34,8 +34,8 @@ class PYROFLUX_OT_quick_setup(bpy.types.Operator):
     bl_options = {'REGISTER', 'UNDO'}
 
     preset: EnumProperty(name="Preset", items=_preset_items())
-    sharp: BoolProperty(name="Sharp Volumes in EEVEE", default=True,
-                        description="Raise the volume quality of the scene, the default blurs flames")
+    cycles: BoolProperty(name="Set Up Cycles", default=True,
+                         description="Render with Cycles, with settings for fire as a light source")
     use_nodes: BoolProperty(name="Node Setup", default=True, description="Create a node tree with all settings")
 
     @classmethod
@@ -72,7 +72,7 @@ class PYROFLUX_OT_quick_setup(bpy.types.Operator):
             ob.select_set(False)
         domain.select_set(True)
         context.view_layer.objects.active = domain
-        if self.sharp:
+        if self.cycles:
             tune.renderer_settings(context.scene)
         if self.use_nodes:
             nodes.build(domain, [emitter])
@@ -239,10 +239,28 @@ class PYROFLUX_OT_render(_NeedsDomain, bpy.types.Operator):
         return bpy.ops.render.render('EXEC_DEFAULT' if bpy.app.background else 'INVOKE_DEFAULT')
 
 
-class PYROFLUX_OT_sharp_volumes(bpy.types.Operator):
-    """Raise the volume quality of EEVEE in this scene, the default blurs flames"""
-    bl_idname = "pyroflux.sharp_volumes"
-    bl_label = "Sharp Volumes in EEVEE"
+class PYROFLUX_OT_bake_light(_NeedsDomain, bpy.types.Operator):
+    """Read the baked volumes again and give them the light of the current colours"""
+    bl_idname = "pyroflux.bake_light"
+    bl_label = "Update Fire Light"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    def execute(self, context):
+        domain = find_domain(context)
+        count = lights.rebake(domain)
+        if not count:
+            self.report({'ERROR'}, "There are no baked volumes")
+            return {'CANCELLED'}
+        if runtime.session is None:
+            material.show_bake(domain)
+        self.report({'INFO'}, f"Light of {count} frame(s) updated")
+        return {'FINISHED'}
+
+
+class PYROFLUX_OT_cycles_setup(bpy.types.Operator):
+    """Render this scene with Cycles, with settings for fire as a light source"""
+    bl_idname = "pyroflux.cycles_setup"
+    bl_label = "Set Up Cycles"
     bl_options = {'REGISTER', 'UNDO'}
 
     def execute(self, context):
@@ -257,7 +275,7 @@ class PYROFLUX_OT_bake(_NeedsDomain, bpy.types.Operator):
     bl_label = "Bake"
 
     kind: EnumProperty(name="Kind", items=(
-        ('VDB', "OpenVDB", "Volume sequence for Cycles and EEVEE"),
+        ('VDB', "OpenVDB", "Volume sequence with its light for Cycles"),
         ('SEQUENCE', "Image Sequence", "Rendered through the scene camera"),
         ('FLIPBOOK', "Flipbook", "All frames in one image")))
     render: BoolProperty(name="Render Animation", default=False, options={'SKIP_SAVE'},
@@ -377,7 +395,7 @@ class PYROFLUX_OT_tune(_NeedsDomain, bpy.types.Operator):
 
 _classes = (
     PYROFLUX_OT_quick_setup, PYROFLUX_OT_apply_preset, PYROFLUX_OT_set_role, PYROFLUX_OT_add_force,
-    PYROFLUX_OT_nodes, PYROFLUX_OT_render, PYROFLUX_OT_sharp_volumes, PYROFLUX_OT_tune,
+    PYROFLUX_OT_nodes, PYROFLUX_OT_render, PYROFLUX_OT_cycles_setup, PYROFLUX_OT_bake_light, PYROFLUX_OT_tune,
     PYROFLUX_OT_start, PYROFLUX_OT_stop, PYROFLUX_OT_reset, PYROFLUX_OT_pause, PYROFLUX_OT_bake,
     PYROFLUX_OT_benchmark)
 

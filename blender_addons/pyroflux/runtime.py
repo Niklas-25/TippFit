@@ -14,7 +14,7 @@ import traceback
 import bpy
 from bpy.app.handlers import persistent
 
-from . import export, material, mesh, nodes, snapshot
+from . import export, lights, material, mesh, nodes, snapshot
 from .core import kernel, renderer
 from .core.renderer import Renderer
 from .core.solver import Solver, estimate_bytes
@@ -42,6 +42,8 @@ class Session:
         self.next_time = 0.0
         self.files = []  # temporary volumes, the last one is shown
         self.ready = None  # written, but not shown yet
+        self.lamps = []  # light of the fire in the last file
+        self.lamp_key = None  # settings of the lamps
         self.exported = -1  # simulation frame in the last file
         self.export_due = 0.0
         self.export_ms = 0.0
@@ -82,6 +84,9 @@ class Session:
         self.values = snapshot.settings(domain, now)
         self.rp = snapshot.render_params(scene, depsgraph, domain, now)
         self.viewport_scale = self.values.viewport_scale
+        key = (self.values.light_scene, lights.color_key(self.values))
+        if key != self.lamp_key:  # also while paused
+            self.lamp_key, self.exported = key, -1
         material.sync(domain, self.values)
 
     # Called from the draw callback only.
@@ -119,7 +124,9 @@ class Session:
         path = os.path.join(tempfile.gettempdir() if not bpy.app.tempdir else bpy.app.tempdir,
                             f"pyroflux_{os.getpid()}_{next(_counter)}.vdb")
         half = self.values.render_scale == 'HALF' and not self.paused and not force
-        export.write_vdb(path, self.solver, stride=2 if half else 1, spark_temperature=self.values.flame_temp[1])
+        data, to_world = export.write_vdb(path, self.solver, stride=2 if half else 1,
+                                          spark_temperature=self.values.flame_temp[1])
+        self.lamps = lights.lamps(data, to_world, self.values, self.lamps)
         self.files.append(path)
         self.ready, self.exported = path, self.solver.frame
         done = time.perf_counter()
@@ -134,7 +141,7 @@ class Session:
         self.ready = None
         volume = domain.pyroflux.domain.volume
         if volume is None or volume.data.filepath != self.files[-1]:  # also after undo or a deleted object
-            material.show_file(domain, self.files[-1])
+            material.show_file(domain, self.files[-1], self.lamps)
         while len(self.files) > 2:  # the previous file may still be read
             remove_file(self.files.pop(0))
 
@@ -246,8 +253,8 @@ def _on_depsgraph(_scene, depsgraph):
         return
     for update in depsgraph.updates:
         ob = update.id
-        own = isinstance(ob, (bpy.types.Volume, bpy.types.Material, bpy.types.NodeTree, bpy.types.Scene)) or \
-            (isinstance(ob, bpy.types.Object) and ob.type == 'VOLUME')
+        own = isinstance(ob, (bpy.types.Volume, bpy.types.Light, bpy.types.Material, bpy.types.NodeTree, bpy.types.Scene)) or \
+            (isinstance(ob, bpy.types.Object) and ob.type in {'VOLUME', 'LIGHT'})
         if not own:
             session.colliders = None
             return
@@ -299,6 +306,7 @@ def _on_loaded(*_args):
                 continue
             if not os.path.exists(bpy.path.abspath(volume.data.filepath)) and not material.show_bake(ob):
                 volume.data.filepath = ""
+                lights.show(ob, ())
 
 
 _workbench = []

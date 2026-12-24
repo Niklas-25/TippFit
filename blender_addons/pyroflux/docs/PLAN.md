@@ -115,6 +115,32 @@ Vergleich, linear gemessen:
 Funken sind im VDB mindestens einen Voxel groß, in der Vorschau nur wenige Pixel. Daher der Unterschied bei kleiner
 Auflösung.
 
+**Feuer als Lichtquelle (Cycles):** Cycles sampelt leuchtende Volumen nicht gezielt, ein Strahl muss die Flamme zufällig
+treffen. Deshalb teilt `lights.py` die Flamme in Gruppen, und jede wird zu einer Kugellampe. Strahlt das Volumen $j$ pro
+Meter ab, gilt für die Leistung einer Lampe am Ort $\mathbf{x}_L$
+
+$$P = \frac{4\pi}{\bar T(\mathbf{x}_L)} \int j\,\bar T\,\mathrm{d}V, \qquad \bar T(\mathbf{x}) = \frac{1}{4\pi}\oint e^{-\tau(\mathbf{x},\,\omega)}\,\mathrm{d}\omega$$
+
+$\bar T$ ist der Teil des Lichts, der den Rauch verlässt, berechnet über die 26 Lebedev-Richtungen. Er entscheidet, wo die
+Lampen sitzen: Bei einem Feuerball kommt fast alles Licht aus der Außenschicht. Das Material blendet das eigene Licht des
+Volumens für diffuse Strahlen aus, damit nichts doppelt zählt. Rauch, Spiegelungen und Kamera sehen weiter die Flamme.
+
+Licht auf den Flächen der Testszenen, die nur das Feuer beleuchtet, verglichen mit reiner Pfadverfolgung (100 gegen 400
+bis 4000 Samples, 192 Lampen, gebackene Volumen):
+
+| Szene | Licht der Lampen |
+|---|---|
+| Feuer im Ofen | $100\,\%$ |
+| Brennendes Haus | $112\,\%$ |
+| Explosion, Bild 19 | $98\,\%$ |
+| Explosion, Bild 36, dichter Rauch | $105\,\%$ |
+
+- Das sind Mittelwerte. Direkt an einer Wand neben den Flammen können einzelne Stellen deutlich zu hell oder dunkel sein.
+- Im dichten Feuerball schwankt das Licht an einem Punkt von Bild zu Bild um etwa $10\,\%$ mehr als in Wirklichkeit, am
+  Haus um $4\,\%$. Mehr Lampen machen es ruhiger.
+- Der Gewinn ist bei kleinen Feuern am größten: Am Lagerfeuer rauschten beleuchtete Flächen bei 64 Samples ohne Lampen
+  etwa siebenmal so stark. Einen großen Feuerball trifft Cycles auch von selbst gut, dort kann *Light the Scene* aus bleiben.
+
 ### 8. Integration in Blender ✅
 
 Regeln, damit das Add-on stabil läuft:
@@ -132,12 +158,12 @@ Regeln, damit das Add-on stabil läuft:
 
 ### 9. Export ✅
 
-OpenVDB (Dichte, Temperatur, Flamme, Brennstoff, Geschwindigkeit) mit fertigem Material für Cycles und EEVEE.
+OpenVDB (Dichte, Temperatur, Flamme, Brennstoff, Geschwindigkeit) mit fertigem Material und dem Licht des Feuers als Keyframes.
 Bildsequenz und Flipbook als PNG oder EXR, mit den Pässen Combined, Smoke und Emissive.
 
 ### 10. Qualitätssicherung und Ausbau 🔶
 
-57 automatische Tests decken Physik, Kraftfelder, Hindernisse, Nodes, alle drei Renderer, Export und Animation ab. Sie laufen unter Blender 5.2.0 und
+66 automatische Tests decken Physik, Kraftfelder, Hindernisse, Nodes, alle drei Renderer, Export und Animation ab. Sie laufen unter Blender 5.2.0 und
 5.3.1. Die Oberfläche wurde unter 5.3.1 mit OpenGL und Vulkan geprüft, allerdings nur mit einem Software-Treiber. Offen, nach Nutzen geordnet:
 
 1. Messung auf der RTX 5060 Ti unter Windows, danach AMD, Intel und Apple
