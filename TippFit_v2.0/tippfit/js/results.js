@@ -73,6 +73,7 @@ const Results = (() => {
     $('res-hero').innerHTML = opts.hero || '';
     $('res-hero').classList.toggle('hidden', !opts.hero);
     $('res-review-body').innerHTML = opts.review || '';
+    $('res-review').querySelector('h3').textContent = opts.reviewTitle || '📝 Korrektur';
     $('res-review').classList.toggle('hidden', !opts.review);
     $('res-stars').textContent = opts.stars === undefined ? '' : '⭐'.repeat(opts.stars) + '☆'.repeat(3 - opts.stars);
 

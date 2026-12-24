@@ -309,7 +309,10 @@ const Games = (() => {
     document.querySelectorAll('[data-setup]').forEach(b => b.addEventListener('click', () => open(b.dataset.setup)));
   }
 
-  function startCurrent(skipHint) {
+  // Spiel direkt starten, mit den zuletzt gewählten Einstellungen und Zusätzen (z. B. Einstieg an einer Kreuzung)
+  function launch(id, extra) { open(id); Object.assign(state, extra.state || {}); startCurrent(true, extra.cfg); }
+
+  function startCurrent(skipHint, extra) {
     const game = registry[current];
     if (!Profile.require(() => { App.show('setup'); })) return;
     if (game.usesKeys && state.randEach && skipHint !== true) { rollKeys(); refreshPicker(); }
@@ -338,13 +341,13 @@ const Games = (() => {
         return;
       }
     }
-    const cfg = Object.assign({}, state);
+    const cfg = Object.assign({}, state, extra);
     cfg.summary = summary(current, cfg);
     App.setKeyHandler(null);
     game.start(cfg);
   }
 
-  return { register, get, open, init, presetChars, currentId: () => current };
+  return { register, get, open, launch, init, presetChars, currentId: () => current };
 })();
 
 // Optionen für <select>; Einträge ['group', 'Name'] beginnen eine Gruppe

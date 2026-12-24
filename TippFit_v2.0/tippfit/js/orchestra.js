@@ -23,7 +23,9 @@ const Klang = (() => {
     hrn: { pan: -0.3, rel: 0.09, hall: 0.42 }, trp: { pan: 0.12, rel: 0.07, hall: 0.38 },
     tbn: { pan: 0.28, rel: 0.08, hall: 0.36 }, tub: { pan: 0.35, rel: 0.09, hall: 0.28 },
     pk: { pan: 0, rel: 0.8, hall: 0.3 }, bk: { pan: 0.05, rel: 1.2, hall: 0.3 },
-    kla: { pan: 0, rel: 0.12, hall: 0.2 }, gls: { pan: -0.2, rel: 0.6, hall: 0.36 }
+    kla: { pan: 0, rel: 0.12, hall: 0.2 },
+    // v3.1: Konzertflügel in zwei Anschlagstärken (S leise, L laut); „flg“ sucht sich den passenden Ton selbst aus
+    flgS: { pan: 0, rel: 0.1, hall: 0.17 }, flgL: { pan: 0, rel: 0.1, hall: 0.17 }, gls: { pan: -0.2, rel: 0.6, hall: 0.36 }
   };
   const raw = {}, ready = {}, loading = {};
   let ir = null, irRate = 0;
@@ -103,15 +105,18 @@ const Klang = (() => {
 
   const has = song => typeof ARRANGE !== 'undefined' && !!ARRANGE[song.id];
 
-  // Alle Instrumente eines Liedes laden
-  function load(ac, song) {
-    const arr = arrangeSong(song);
-    return Promise.all([...new Set(arr.events.map(e => e.i))].map(i => loadInst(ac, i)));
+  // Alle Instrumente eines Satzes laden (arr: {gain, events} aus js/arrangements.js oder js/klavier.js)
+  function load(ac, arr) {
+    return Promise.all([...new Set(arr.events.flatMap(e => e.i === 'flg' ? ['flgS', 'flgL'] : [e.i]))].map(i => loadInst(ac, i)));
   }
 
+  // Flügel: leise Töne klingen dunkler, laute heller. Statt eines Filters je Ton gibt es wenige feste Stufen
+  // (Anschlag × Platz auf der Klaviatur: tiefe Töne links, hohe rechts).
+  const TOUCH = [{ to: 0.32, i: 'flgS', hz: 1500 }, { to: 0.46, i: 'flgS', hz: 2600 }, { to: 0.6, i: 'flgS', hz: 6000 }, { to: 0.76, i: 'flgL', hz: 4200 }, { to: 0.88, i: 'flgL', hz: 7500 }, { to: 9, i: 'flgL', hz: 0 }];
+
   // Lied ab Zeit t0 spielen. Die Töne werden in kleinen Portionen vorgeplant (schont langsame Rechner).
-  function play(ac, song, spb, t0, dest) {
-    const arr = arrangeSong(song), ev = arr.events, chains = {};
+  function play(ac, arr, spb, t0, dest) {
+    const ev = arr.events, chains = {};
     const lim = ac.createDynamicsCompressor();
     lim.threshold.value = -9; lim.knee.value = 8; lim.ratio.value = 6; lim.attack.value = 0.004; lim.release.value = 0.2;
     const master = ac.createGain(); master.gain.value = arr.gain;
@@ -127,9 +132,22 @@ const Klang = (() => {
       out.connect(master); g.connect(send).connect(conv);
       return (chains[i] = g);
     }
+    // Flügel: eigener Weg je Anschlagstufe und Tonlage
+    function grand(e, step) {
+      const zone = e.m < 48 ? 0 : e.m < 60 ? 1 : e.m < 72 ? 2 : 3, key = 'flg' + step + zone;
+      if (chains[key]) return chains[key];
+      const g = ac.createGain(), send = ac.createGain(), T = TOUCH[step];
+      let out = g;
+      if (T.hz) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = T.hz * [0.6, 0.85, 1.1, 1.5][zone]; f.Q.value = 0.3; g.connect(f); out = f; }
+      send.gain.value = INST[T.i].hall; out.connect(send).connect(conv);
+      if (ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = [-0.3, -0.12, 0.1, 0.28][zone]; out.connect(p); out = p; }
+      out.connect(master);
+      return (chains[key] = g);
+    }
     let next = 0;
     function note(e) {
-      const inst = ready[e.i], cf = INST[e.i];
+      const step = e.i === 'flg' ? TOUCH.findIndex(x => e.v < x.to) : -1, iName = step < 0 ? e.i : TOUCH[step].i;
+      const inst = ready[iName], cf = INST[iName];
       let best = inst[0];
       for (const x of inst) if (Math.abs(x.m - e.m) < Math.abs(best.m - e.m)) best = x;
       const at = t0 + e.b * spb, dur = Math.max(0.06, e.d * spb * e.leg);
@@ -137,7 +155,7 @@ const Klang = (() => {
       const rate = e.i === 'bk' ? 1 : Math.pow(2, (e.m - best.m) / 12);
       src.buffer = best.buf;
       src.playbackRate.value = rate;
-      const v = e.v * best.gain;
+      const v = (step < 0 ? e.v : 0.16 + 1.05 * e.v * e.v) * best.gain;
       let end = at + dur, stop = end + cf.rel * 5;
       if (best.loop) { src.loop = true; src.loopStart = best.loop.a; src.loopEnd = best.loop.b; }
       else stop = Math.min(stop, at + (best.buf.duration - best.from) / rate);
@@ -145,7 +163,7 @@ const Klang = (() => {
       // lange Töne atmen: leicht anschwellen und wieder zurück
       if (best.loop && dur > 1) { g.gain.setValueAtTime(v * 0.88, at); g.gain.linearRampToValueAtTime(v * 1.04, at + dur * 0.45); g.gain.linearRampToValueAtTime(v * 0.86, end); }
       if (stop > end) g.gain.setTargetAtTime(0, end, cf.rel);
-      src.connect(g).connect(chain(e.i));
+      src.connect(g).connect(step < 0 ? chain(e.i) : grand(e, step));
       src.start(at, best.from);
       src.stop(stop);
     }

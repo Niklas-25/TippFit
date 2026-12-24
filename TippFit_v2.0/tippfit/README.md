@@ -1,6 +1,6 @@
 # TippFit – 10-Finger-Training für die Schule
 
-Version 3.0 · [Was ist neu?](CHANGELOG.md)
+Version 3.1 · [Was ist neu?](CHANGELOG.md)
 
 Ein Tippspiel im Browser. **Starten: Doppelklick auf `index.html`.** Es braucht kein Internet, keine Installation und keine Adminrechte (Chrome, Edge oder Firefox).
 
@@ -11,13 +11,13 @@ Ein Tippspiel im Browser. **Starten: Doppelklick auf `index.html`.** Es braucht 
 | 📘 **Lektionen** | 24 aufbauende Lektionen von der Grundstellung bis zu ganzen Texten, mit Großschreibung, Satzzeichen und Ziffern | Anschläge/Min, Genauigkeit, Sterne |
 | 🎯 **Schwächentraining** | Übung aus den eigenen Fehlern: falscher Finger, falsche Reihe, langsame Übergänge … | Tempo, Genauigkeit |
 | 🪐 **Planeten-Tanz** | Im Takt die Taste auf dem nächsten Feld drücken, mit 2 oder 4 Tasten. 35 Level, eigene Strecken und eigene Lieder | Treffer, Sterne |
-| 🎵 **Takt-Tasten** | Steine fallen im Takt der Musik, jedes Level wird schneller. Eingebaute und eigene Lieder | Punkte, Level, Trefferquote |
+| 🎵 **Takt-Tasten** | Steine fallen im Takt der Musik, jedes Level wird schneller. Eingebaute Lieder, 45 Klavierstücke in voller Länge und eigene Lieder | Punkte, Level, Trefferquote |
 | 🎈 **Ballon-Spiel** | Buchstaben oder Wörter auf Ballons tippen, bevor sie entkommen | Punkte, Level, Genauigkeit |
 | ⚡ **Blitz-Reaktion** | Tasten oder Wörter tippen, die Zeit wird immer kürzer | Level, Reaktionszeit |
 | 🔤 **Wort-Sprint** | So viele Wörter wie möglich, die Leertaste schickt das Wort ab | Wörter pro Minute, Genauigkeit |
 | 🏎️ **Tipp-Rennen** | Einen Satz schneller tippen als das Gegner-Auto (503 Kurztexte) | Level, Anschläge/Min |
 | ✈️ **Papierflieger** | Ohne Pause tippen und um die Welt fliegen: Je schneller man tippt, desto schneller fliegt der Flieger. Fehler kosten Höhe | Strecke, Anschläge/Min, Gleichmäßigkeit |
-| 📖 **Tipp-Abenteuer** | Eine Geschichte abtippen und an jeder Kreuzung selbst entscheiden: 12 Geschichten mit zusammen 155 Enden | Anschläge/Min, Genauigkeit, gefundene Enden |
+| 📖 **Tipp-Abenteuer** | Eine Geschichte abtippen und an jeder Kreuzung selbst entscheiden: 12 Geschichten mit zusammen 155 Enden. Der Hintergrund zeigt immer den Ort der Szene | Anschläge/Min, Genauigkeit, gefundene Enden |
 | ⏱️ **Tempo-Test** | 75 Thementexte in vier Schwierigkeiten und eigene Texte, 30 Sekunden bis 60 Minuten | Anschläge/Min, Genauigkeit, Fehler |
 
 Beim **Tempo-Test** gibt es drei Arten zu tippen:
@@ -26,7 +26,7 @@ Beim **Tempo-Test** gibt es drei Arten zu tippen:
 - **In eigener Zeile:** wie beim Abschreiben, die Fehler zeigt erst die Auswertung.
 - **Abschrift vom Blatt:** für Prüfungen, siehe unten.
 
-Das **Tipp-Abenteuer** gibt es ebenfalls „im Text“ oder „in eigener Zeile“. Ein Lesezeichen merkt sich die letzte Kreuzung. Am Ende kann man die eigene Geschichte lesen, als PDF speichern oder einen eigenen Schluss dazuschreiben.
+Das **Tipp-Abenteuer** gibt es ebenfalls „im Text“ oder „in eigener Zeile“. Ein Lesezeichen merkt sich die letzte Kreuzung. An jeder Kreuzung steht, welche Wege man schon gewählt hat und welche neu sind. Über die **🗺️ Wegekarte** steigt man an einer besuchten Kreuzung wieder ein, ohne alles noch einmal zu tippen. Am Ende kann man die eigene Geschichte lesen, als PDF speichern oder einen eigenen Schluss dazuschreiben.
 
 Runden, die vor 30 Sekunden abgebrochen werden, zählen nicht. Wer vorher alle Herzen verliert, wird trotzdem gewertet.
 
@@ -45,6 +45,7 @@ Die Auswertung zeigt Anschläge, Fehler, Fehlerquote (Fehler × 100 : Anschläge
 ### Lernnachweise (PDF)
 
 - **Lernnachweis** nach jeder Runde und später im Profil, mit Feld „Gesehen (Lehrkraft) / Datum“.
+- Beim **Tipp-Abenteuer** zeigt der Lernnachweis ab Seite 2 den wirklich getippten Text mit allen Fehlern: Gelb ist verbessert, Rot ist falsch geblieben. Auch angeklickte statt getippte Entscheidungen sind markiert.
 - **Lernstandsbericht** der letzten 30 Tage im Profil: Übungstage, Minuten, Werte je Spiel. Was der Kennwert W7 bedeutet, steht im [CHANGELOG](CHANGELOG.md) unter Version 11.
 - **Urkunden** für Erfolge.
 
@@ -59,7 +60,7 @@ Der Fortschritt liegt nur im Browser dieses Rechners. Darum am Ende der Stunde u
 
 ## Motivation
 
-- **🏅 Erfolge:** 442 Ziele, viele leichte für den Anfang. Mit ihnen schaltet man Designs und Sounds frei.
+- **🏅 Erfolge:** 459 Ziele, viele leichte für den Anfang. Mit ihnen schaltet man Designs und Sounds frei.
 - **🪙 Münzen:** Für richtige Anschläge ab 80 % Genauigkeit, Rekorde und Erfolge. Im Shop gibt es Profilbilder, Designs, Sounds, Spiel-Hintergründe, Planeten und Teile für das eigene Rennauto und den Papierflieger. Es geht nie um echtes Geld.
 - **✈️ Flieger-Werkstatt:** Zehn Modelle (nur mit geflogenen Metern freischaltbar), Papier, Farben, Sticker und Spuren, dazu ein eigener Name und eine selbst gemalte Zeichnung.
 - **📈 Fortschritt:** Lernkurve, Bestwerte, Tagesziel und Übungskalender.
@@ -100,6 +101,8 @@ Kein Build, keine Pakete: Dateien ändern und `index.html` neu laden.
 | Wörter und Renntexte | `js/data.js`, `js/words-extra.js`, `js/racetexts.js`, `js/racetexts2.js` |
 | Spiele | `js/games/` |
 | Geschichten im Tipp-Abenteuer | `js/stories.js` (Schreibweise steht oben in der Datei), `js/stories2.js`, `js/stories3.js` |
+| Bühnenbilder im Tipp-Abenteuer | `js/stagemap.js` (welche Szene zeigt was), `js/stageplaces.js`, `js/stageplaces2.js` (Orte), `js/stagefigures*.js` (Figuren), `js/stage.js` |
+| Wegekarte, getippter Text | `js/storymap.js`, `js/storylog.js` |
 | Landschaften, Flieger-Werkstatt | `js/scenery.js`, `js/hangar.js` |
 | Spielmenü vor jeder Runde | `js/setup.js` |
 | Auswertung der Prüfung | `js/exam.js` |
@@ -107,6 +110,7 @@ Kein Build, keine Pakete: Dateien ändern und `index.html` neu laden.
 | Speichern, Sichern, Einspielen | `js/storage.js`, `js/account.js` |
 | Erfolge, Münzen und Preise | `js/achievements.js`, `js/shop.js`, `js/garage.js` |
 | Eingebaute Lieder | `js/songs.js` (Melodien, Steine), `js/arrangements.js` (Stimmen), `js/orchestra.js` (spielt sie), `js/klang/` (Instrumente) |
+| Klavierstücke | `js/klavier.js` (Liste, Steine), `js/noten/` (Noten) |
 | Eigene Lieder und Takt-Erkennung | `js/songlib.js`, `js/quasar.js`, `js/quasar54.js`, `js/beat2.js` |
 | Bildschirmwechsel, Tastatur, Fenster und Fokus | `js/app.js` |
 | Bewegte Hintergründe | `js/bg/`, `js/scenes.js`, `js/galaxyfx.js`, `js/galaxycomets.js` |
@@ -122,7 +126,8 @@ node --test
 
 - Schrift **Atkinson Hyperlegible** (Braille Institute, SIL Open Font License), siehe `fonts/OFL-LICENSE.txt`.
 - **jsPDF** (MIT-Lizenz), siehe `lib/jspdf-LICENSE.txt`.
-- Instrumenten-Töne in `js/klang/`: **VSCO 2 Community Edition** von Versilian Studios, Klavier von Simon Dalzell / Ivy Audio (CC0 1.0, frei verwendbar), siehe `js/klang/LIZENZ.txt`.
+- Instrumenten-Töne in `js/klang/`: **VSCO 2 Community Edition** von Versilian Studios, Klavier von Simon Dalzell / Ivy Audio (CC0 1.0, frei verwendbar), Konzertflügel **Splendid Grand Piano** von AKAI (gemeinfrei), siehe `js/klang/LIZENZ.txt`.
+- Noten der 45 Klavierstücke: **Mutopia Project**, nur gemeinfrei freigegebene Ausgaben (CC0), siehe `js/noten/LIZENZ.txt`.
 - Eingebaute Lieder setzt TippFit beim Spielen aus einzelnen Instrumenten-Tönen zusammen, es sind keine fremden Aufnahmen. Die mehrstimmigen Sätze sind für TippFit eingerichtet. Gemeinfrei: *Alle meine Entchen*, *Bruder Jakob*, *Hänschen klein*, *Funkel, funkel, kleiner Stern* (Volkslieder); *Ode an die Freude*, *Für Elise* (Beethoven); *Eine kleine Nachtmusik*, *Türkischer Marsch* (Mozart); *In der Halle des Bergkönigs* (Grieg); *Kanon* (Pachelbel); die Melodien der Deutschlandhymne (Haydn) und der Bayernhymne (Kunz). *TippFit-Groove*, *Tasten-Rock*, *Tasten-Turbo* und die Musik im Planeten-Tanz sind eigene Kompositionen.
-- Alle Texte, Geschichten und Wortlisten sind selbst geschrieben.
+- Alle Texte, Geschichten, Wortlisten und Bühnenbilder sind selbst gemacht.
 - TippFit: © Niklas Schweyer.

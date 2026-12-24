@@ -54,8 +54,8 @@ body[data-screen=setup] .bg-stage-btn { bottom: calc(92px + var(--nav-b, 0px)); 
 /* ---------- Tipp-Abenteuer: Buch ---------- */
 .story-book { --bk: var(--panel); --ink: var(--text); --ink2: var(--muted); --hl: #ffe58a; --hlt: #1b2433; --bad: color-mix(in srgb, var(--danger) 62%, var(--text)); --badbg: var(--danger-soft); --opt: var(--panel-2); --line: var(--border);
   position: relative; max-width: 980px; margin: 0 auto; border-radius: 20px; background: var(--bk); color: var(--ink); border: 2px solid var(--line); overflow: hidden; }
-.story-book .canvas-wrap { border-radius: 0; margin: 0; }
-.game-canvas.story-canvas { height: min(24vh, 200px); border: 0; border-radius: 0; }
+
+
 .story-page { padding: 12px clamp(14px, 4vw, 44px) 20px; }
 #story-book > .overlay { z-index: 2; border-radius: 0; align-items: flex-start; padding-top: 34px; background: rgba(15, 22, 35, .78); }
 .story-log { margin: 0 0 6px; min-height: 1.4em; font-style: italic; color: var(--ink2); }

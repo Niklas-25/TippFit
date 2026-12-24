@@ -6,7 +6,7 @@
 // Gefundene Enden sammelt das Enden-Album. Die Geschichten stehen in js/stories*.js.
 // =====================================================================
 const Story = (() => {
-  let ctx = null, canvas = null, keyboard = null, W = 0, H = 0, cfg = null, s = null, rafId = null, lastRun = null;
+  let ctx = null, canvas = null, keyboard = null, W = 0, H = 0, SH = 0, cfg = null, s = null, rafId = null, lastRun = null;
   const $ = id => document.getElementById(id);
   const FRIENDS = ['Mika', 'Toni', 'Robin', 'Luca', 'Sascha', 'Charlie', 'Noa', 'Kim'];
   const cleanName = n => String(n || '').replace(/[^A-Za-zÄÖÜäöüß-]/g, '').slice(0, 14);
@@ -15,7 +15,7 @@ const Story = (() => {
   // ---------- Fortschritt: gefundene Enden, gesehene Szenen, Lesezeichen ----------
   function progress() {
     const p = Store.get('story_progress', {}) || {}, out = {};
-    for (const st of Stories.LIST) { const x = p[st.id] || {}, e = {}; for (const k in x.ends || {}) if (st.ends.includes(k)) e[k] = x.ends[k]; out[st.id] = { ends: e, seen: (Array.isArray(x.seen) ? x.seen : []).filter(k => st.nodes[k]) }; }
+    for (const st of Stories.LIST) { const x = p[st.id] || {}, e = {}; for (const k in x.ends || {}) if (st.ends.includes(k)) e[k] = x.ends[k]; out[st.id] = { ends: e, seen: (Array.isArray(x.seen) ? x.seen : []).filter(k => st.nodes[k]), went: (Array.isArray(x.went) ? x.went : []).filter(w => { const [k, i] = String(w).split(':'); return st.nodes[k] && st.nodes[k].c[+i]; }) }; }
     return out;
   }
   function note(id, key, isEnd) {
@@ -24,10 +24,12 @@ const Story = (() => {
     if (isEnd && !x.ends[key]) { x.ends[key] = new Date().toISOString(); neu = true; }
     Store.set('story_progress', p); return neu;
   }
+  // genommene Entscheidung merken (v3.1)
+  function noteWay(id, key, i) { const p = progress(), w = key + ':' + i; if (!p[id].went.includes(w)) { p[id].went.push(w); Store.set('story_progress', p); } }
   function counts() {
-    const p = progress(); let ends = 0, all = 0, full = 0, started = 0, scenes = 0;
-    for (const st of Stories.LIST) { const n = Object.keys(p[st.id].ends).length; ends += n; all += st.ends.length; if (n === st.ends.length) full++; if (n) started++; scenes += p[st.id].seen.length; }
-    return { ends, all, full, started, scenes, stories: Stories.LIST.length };
+    const p = progress(); let ends = 0, all = 0, full = 0, started = 0, scenes = 0, ways = 0;
+    for (const st of Stories.LIST) { const n = Object.keys(p[st.id].ends).length; ends += n; all += st.ends.length; if (n === st.ends.length) full++; if (n) started++; scenes += p[st.id].seen.length; ways += p[st.id].went.length; }
+    return { ends, all, full, started, scenes, ways, stories: Stories.LIST.length };
   }
   const saves = () => { const v = Store.get('story_saves', {}); return v && typeof v === 'object' ? v : {}; };
   function saveOf(id) {
@@ -48,21 +50,25 @@ const Story = (() => {
         note: '„Im Text“: Du schreibst direkt über die Vorlage, bei einem Fehler wartet der Cursor auf die richtige Taste. „In eigener Zeile“: Dein Text steht unter der Vorlage. Fehler verbesserst du mit ⌫ oder schreibst einfach weiter.' },
       { id: 'capitals', type: 'check', label: 'Großbuchstaben und Satzzeichen', short: 'Großbuchstaben', def: true },
       { id: 'skin', type: 'select', label: 'Buch', def: 'buch', choices: () => Cosmetics.choices('story'), note: 'Weitere Bücher bekommst du für gefundene Enden oder im 🪙 Münz-Shop.' },
+      { id: 'karte', type: 'button', label: '🗺️ Wegekarte: an einer Kreuzung einsteigen', fn: st => wayMap(st && st.story) },
       { id: 'album', type: 'button', label: '🗂️ Enden-Album ansehen', fn: () => album() },
       'kb', 'finger'
     ],
     start
   });
+  // Titelbilder der Geschichten (einmal malen, dann merken)
+  const COVER = { schule: 'geist', drache: 'huhn', raumschiff: 'uff', pokal: 'hund', zeit: 'dino', insel: 'schiff', computer: 'start', finale: 'ball', chaos: 'zirkus', maerchen: 'oma', berg: 'kompass', traum: 'flug' }, covers = {};
+  function cover(id) { if (!covers[id]) { covers[id] = document.createElement('canvas'); covers[id].width = 380; covers[id].height = 190; Stage.thumb(covers[id], id, COVER[id] || Stories.get(id).start, 2.2); } return covers[id]; }
   function picker(g, state, save) {
     if (!Stories.get(state.story)) state.story = Stories.LIST[0].id;
     const p = progress(), draw = () => {
       const cur = Stories.get(state.story), sv = saveOf(cur.id);
       g.innerHTML = `<span class="opt-title">Welche Geschichte?</span><div class="st-pick" role="radiogroup" aria-label="Geschichte">` + Stories.LIST.map(st => {
         const n = Object.keys(p[st.id].ends).length, on = st.id === state.story;
-        return `<button type="button" role="radio" aria-checked="${on}" tabindex="${on ? 0 : -1}" class="st-card${on ? ' on' : ''}" data-st="${st.id}"><canvas width="230" height="96" aria-hidden="true" data-bg="${st.bg}" data-ic="${st.icon}"></canvas><b>${escapeHTML(st.title)}</b><small>${escapeHTML(st.genre)} · ${'●'.repeat(st.tier)}${'○'.repeat(3 - st.tier)}<span class="sr-only"> Schwierigkeit ${st.tier} von 3</span></small><span class="st-n${n === st.ends.length ? ' full' : ''}">${n === st.ends.length ? '🏆 ' : ''}${n}/${st.ends.length} Enden${saveOf(st.id) ? ' · 🔖' : ''}</span></button>`;
+        return `<button type="button" role="radio" aria-checked="${on}" tabindex="${on ? 0 : -1}" class="st-card${on ? ' on' : ''}" data-st="${st.id}"><canvas width="380" height="190" aria-hidden="true" data-cover="${st.id}"></canvas><b>${escapeHTML(st.title)}</b><small>${escapeHTML(st.genre)} · ${'●'.repeat(st.tier)}${'○'.repeat(3 - st.tier)}<span class="sr-only"> Schwierigkeit ${st.tier} von 3</span></small><span class="st-n${n === st.ends.length ? ' full' : ''}">${n === st.ends.length ? '🏆 ' : ''}${n}/${st.ends.length} Enden${saveOf(st.id) ? ' · 🔖' : ''}</span></button>`;
       }).join('') + `</div><p class="st-about"><b>${cur.icon} ${escapeHTML(cur.title)}:</b> ${escapeHTML(cur.about)}</p>` +
       (sv ? `<label class="check-row"><input type="checkbox" id="st-resume" ${state.fresh ? '' : 'checked'}> 🔖 An meinem Lesezeichen weiterlesen (Szene ${sv.log.length + 1}, mit ${escapeHTML(sv.name || 'Alex')})</label>` : '');
-      g.querySelectorAll('canvas').forEach(cv => { const x = cv.getContext('2d'); Scenery.draw(x, 230, 96, cv.dataset.bg, { x: 40, t: 2 }); x.font = '46px "Segoe UI Emoji", "Noto Color Emoji", serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.shadowColor = 'rgba(255,255,255,.9)'; x.shadowBlur = 14; x.fillStyle = '#1b2433'; x.fillText(cv.dataset.ic, 115, 50); });
+      g.querySelectorAll('canvas').forEach(cv => cv.getContext('2d').drawImage(cover(cv.dataset.cover), 0, 0, cv.width, cv.height));
       const all = [...g.querySelectorAll('.st-card')];
       const choose = (i, focus) => { state.story = all[i].dataset.st; state.fresh = false; save(); draw(); if (focus) g.querySelector('.st-card.on').focus(); };
       all.forEach((b, i) => { b.onclick = () => { Sound.click(); choose(i, true); }; b.onkeydown = e => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (d) { e.preventDefault(); choose((i + d + all.length) % all.length, true); } }; });
@@ -82,38 +88,49 @@ const Story = (() => {
     let rt = null; window.addEventListener('resize', () => { resize(); clearTimeout(rt); rt = setTimeout(() => { if (s && !s.over && App.current() === 'story' && s.phase === 'text') layout(); }, 150); });
     document.querySelector('[data-pause=story]').addEventListener('click', () => pause(true));
     $('story-choices').addEventListener('click', e => { const b = e.target.closest('[data-ch]'); if (b && s && s.phase === 'choice' && !s.paused) decide(s.opts[+b.dataset.ch], true); });
-    $('res-hero').addEventListener('click', e => { const b = e.target.closest('[data-story]'); if (!b || !lastRun) return; ({ read: readRun, pdf: pdfRun, own: ownEnd, album, again: () => { Games.open('story'); } })[b.dataset.story](); });
+    $('res-hero').addEventListener('click', e => { const b = e.target.closest('[data-story]'); if (!b || !lastRun) return; ({ read: readRun, pdf: pdfRun, own: ownEnd, album, map: () => wayMap(lastRun.st.id), again: () => { Games.open('story'); } })[b.dataset.story](); });
   }
   function resize() {
-    if (!canvas) return; const dpr = Math.min(2, window.devicePixelRatio || 1), r = canvas.getBoundingClientRect(); if (!r.width) return;
-    W = r.width; H = r.height; canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (!canvas) return; const r = canvas.getBoundingClientRect(); if (!r.width) return;
+    // höchstens rund 2,6 Millionen Bildpunkte (Sparmodus: 1 Million), damit es auch auf großen Bildschirmen flüssig läuft
+    const most = document.documentElement.dataset.perf === 'on' ? 1e6 : 2.6e6, dpr = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(most / (r.width * r.height)));
+    W = Math.round(r.width * dpr); H = Math.round(r.height * dpr); if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+    // die Bühne endet knapp unter der Oberkante des Buchs, der Boden läuft dahinter weiter
+    SH = Math.min(H, Math.max(H * 0.3, (document.querySelector('#screen-story .hud').getBoundingClientRect().top + window.scrollY - r.top + 6) * dpr)); if (s) s.drawn = 0;
   }
   function start(config) {
     cfg = config || cfg; setup(); cancelAnimationFrame(rafId);
-    const st = Stories.get(cfg.story) || Stories.LIST[0], sv = cfg.fresh ? null : saveOf(st.id);
+    const st = Stories.get(cfg.story) || Stories.LIST[0], at = cfg.at && st.nodes[cfg.at] && !st.nodes[cfg.at].end ? StoryMap.path(st, progress()[st.id].seen.concat(cfg.at), cfg.at) : null, sv = cfg.fresh || at ? null : saveOf(st.id);
+    cfg.at = null;   // nur für diesen Start
     const name = sv ? sv.name : cleanName(cfg.hero) || defName();
     s = {
       st, name, freund: sv ? sv.freund : randomItem(FRIENDS.filter(f => f.toLowerCase() !== name.toLowerCase())), flags: sv ? sv.flags.slice() : [], log: sv ? sv.log.map(x => Object.assign({}, x)) : [], resumed: !!sv,
-      chars: 0, errors: 0, problems: {}, corr: 0, typeTime: 0, lastKey: 0, scenes: 0, choices: 0, phase: 'text', paused: false, over: false, t: 0, last: performance.now(), stage: 0, nos: 0, below: cfg.view === 'below'
+      typedLog: [], chars: 0, errors: 0, problems: {}, corr: 0, typeTime: 0, lastKey: 0, scenes: 0, choices: 0, phase: 'text', paused: false, over: false, t: 0, last: performance.now(), stage: 0, nos: 0, below: cfg.view === 'below'
     };
     App.show('story');
-    $('story-kb').classList.toggle('hidden', !cfg.kb); $('story-finger').classList.toggle('hidden', !cfg.finger);
+    $('screen-story').classList.toggle('with-kb', !!cfg.kb); $('story-kb').classList.toggle('hidden', !cfg.kb); $('story-finger').classList.toggle('hidden', !cfg.finger);
     $('story-book').dataset.skin = Cosmetics.get('story', cfg.skin); $('st-title').textContent = `${st.icon} ${st.title}`;
     App.hideOverlay('story'); resize(); App.setKeyHandler(onKey);
-    if (sv && s.log.length) logNote('🔖', `Weiter ab: „${s.log[s.log.length - 1].choice}“`); else logNote('', '');
-    scene(sv ? sv.node : st.start); s.last = performance.now(); rafId = requestAnimationFrame(loop);
+    if (at) enterAt(at); else if (sv && s.log.length) logNote('🔖', `Weiter ab: „${s.log[s.log.length - 1].choice}“`); else logNote('', '');
+    if (!at) scene(sv ? sv.node : st.start); s.last = performance.now(); rafId = requestAnimationFrame(loop);
   }
   const typable = t => cfg.capitals ? t : t.toLowerCase().replace(/"/g, '').replace(/[?!:;]/g, '.').replace(/\.\./g, '.');
   function logNote(ic, text) { $('story-log').innerHTML = text ? `<span aria-hidden="true">${ic}</span> ${escapeHTML(text)}` : ''; }
 
+  // Einstieg über die Wegekarte: den bekannten Weg bis zur Kreuzung nacherzählen, dann gleich entscheiden lassen
+  function enterAt(at) {
+    for (const p of at.steps) { const n = s.st.nodes[p.key], c = n.c[p.i]; s.log.push({ key: p.key, text: Stories.fill(n.t, { name: s.name, freund: s.freund, flags: s.flags }), choice: c.w }); c.set.forEach(f => { if (!s.flags.includes(f)) s.flags.push(f); }); }
+    scene(at.key, true); logNote('🗺️', 'Eingestiegen über die Wegekarte. Wohin diesmal?'); s.log.push({ key: s.key, text: s.full, choice: '' }); showChoices();
+  }
+
   // ---------- Eine Szene ----------
-  function scene(key) {
-    const n = s.st.nodes[key]; s.key = key; s.node = n; s.phase = 'text'; s.scenes++; s.stage = 0; s.prevBg = s.bg; s.bg = n.bg; s.fade = s.prevBg && s.prevBg !== s.bg ? 1 : 0;
+  function scene(key, known) {
+    const n = s.st.nodes[key]; s.key = key; s.node = n; s.phase = 'text'; if (!known) s.scenes++; s.stage = 0; s.prev = s.shown; s.shown = key; s.fade = s.prev && s.prev !== key ? 1 : 0;
     s.full = Stories.fill(n.t, { name: s.name, freund: s.freund, flags: s.flags }); s.text = typable(s.full);
-    s.pos = 0; s.bad = []; s.buf = ''; s.wi = 0; s.words = s.text.split(' '); s.typed = []; s.fresh = true;
+    s.pos = known ? s.text.length : 0; s.bad = []; s.miss = []; s.known = !!known; s.buf = ''; s.wi = 0; s.words = s.text.split(' '); s.typed = known ? s.words.slice() : []; if (known) s.wi = s.words.length; s.fresh = true;
     $('story-choices').classList.add('hidden'); $('story-choices').innerHTML = ''; $('story-text').classList.remove('dim');
     $('story-live').textContent = s.full; layout(); hud();
-    if (!s.first) s.first = true; else $('story-book').scrollIntoView({ block: 'nearest' });
+    if (s.top != null) window.scrollTo(0, s.top); s.top = null;   // zurück dorthin, wo du vor der Kreuzung warst
   }
   // Anzeige aufbauen: im Text oder Zeile für Zeile mit eigener Zeile darunter
   function layout() {
@@ -134,6 +151,12 @@ const Story = (() => {
     s.pairs[k].querySelector('.st-own').innerHTML = h || '&nbsp;';
   }
   const rowOf = i => s.rows.findIndex(r => r.includes(i));
+  // getippter Text dieser Szene für den Lernnachweis (js/storylog.js)
+  function keepTyped(z) {
+    if (s.known) return;
+    const t = s.below ? StoryLog.below(s.words, s.typed, s.miss, s.buf) : StoryLog.inline(s.text, s.bad, s.pos);
+    if (t.length) s.typedLog.push({ n: s.log.length + (z ? 1 : 0), w: '', k: 0, z: z ? 1 : 0, t });
+  }
   function nextChar() {
     if (!s.below) return s.text[s.pos];
     const w = s.words[s.wi] || ''; if (!w.startsWith(s.buf)) return 'Backspace'; return s.buf.length < w.length ? w[s.buf.length] : ' ';
@@ -142,13 +165,15 @@ const Story = (() => {
     if (cfg.kb) keyboard.setTarget(ch || null);
     if (cfg.finger) $('story-finger').innerHTML = !ch ? '' : ch === 'Backspace' ? '⌫ Mit der Rücktaste verbessern oder einfach weiterschreiben.' : fingerHintHTML(ch);
   }
+  // auf kleinen Bildschirmen: die Seite rollt mit, damit die aktuelle Stelle sichtbar bleibt
+  function follow(e) { const r = e.getBoundingClientRect(); if (r.bottom > innerHeight - 24 || r.top < 80) { if (s.top == null) s.top = window.scrollY; window.scrollBy(0, r.top - innerHeight * 0.45); } }
   function paint(wrong) {
     const box = $('story-text');
     if (!s.below) {
-      const e = s.spans[s.pos]; if (e) { e.className = 'current' + (wrong ? ' wrong' : ''); const y = e.offsetTop - s.spans[0].offsetTop, lh = e.offsetHeight || 30; if (y > box.scrollTop + box.clientHeight - lh * 2.2 || y < box.scrollTop) box.scrollTop = Math.max(0, y - lh); }
+      const e = s.spans[s.pos]; if (e) { e.className = 'current' + (wrong ? ' wrong' : ''); const y = e.offsetTop - s.spans[0].offsetTop, lh = e.offsetHeight || 30; if (y > box.scrollTop + box.clientHeight - lh * 2.2 || y < box.scrollTop) box.scrollTop = Math.max(0, y - lh); if (s.pos) follow(e); }
     } else {
       const k = rowOf(s.wi); s.pairs.forEach((p, i) => p.classList.toggle('cur', i === k)); ownRow(k);
-      const p = s.pairs[k]; if (p) box.scrollTop = Math.max(0, p.offsetTop - s.pairs[0].offsetTop - p.offsetHeight * 0.6);
+      const p = s.pairs[k]; if (p) box.scrollTop = Math.max(0, p.offsetTop - s.pairs[0].offsetTop - p.offsetHeight * 0.6); if (p && s.wi) follow(p);
     }
     hint(nextChar());
   }
@@ -165,7 +190,7 @@ const Story = (() => {
     if (s.below) { belowKey(key); return; }
     if (key.length !== 1) return;
     clock(); const want = s.text[s.pos]; KeyStats.key('story', want, key);
-    if (key !== want) { wrong(want, key); s.bad[s.pos] = true; paint(true); return; }
+    if (key !== want) { wrong(want, key); s.bad[s.pos] = ((s.bad[s.pos] || '') + key).slice(-4); paint(true); return; }
     right(key); s.spans[s.pos].className = s.bad[s.pos] ? 'had-error' : 'done'; s.pos++;
     if (s.pos >= s.text.length) endOfText(); else paint();
   }
@@ -184,14 +209,14 @@ const Story = (() => {
     }
     if (s.buf.length >= w.length + 8) return;
     const want = w[s.buf.length] || ' '; KeyStats.key('story', want, key); s.buf += key;
-    if (key === want) right(key); else wrong(want, key);
+    if (key === want) right(key); else { wrong(want, key); if (!s.miss[s.wi]) s.miss[s.wi] = s.buf; }
     if (s.wi === s.words.length - 1 && s.buf === w) { s.typed[s.wi] = s.buf; const k = rowOf(s.wi); s.wi++; s.buf = ''; ownRow(k); endOfText(); return; }
     paint();
   }
   function endOfText() {
     const isEnd = !!s.node.end, neu = note(s.st.id, s.key, isEnd); hint(null); hud();
-    s.log.push({ key: s.key, text: s.full, choice: '' });
-    if (isEnd) { s.isNew = neu; setSave(s.st.id, null); s.phase = 'end'; s.stage = 0; if (neu) Sound.fanfare(); else Sound.level(); if (Object.keys(progress()[s.st.id].ends).length === s.st.ends.length) Secrets.hit('buchwurm'); setTimeout(() => { if (s && s.phase === 'end' && !s.over) finish(false); }, 1500); return; }
+    s.log.push({ key: s.key, text: s.full, choice: '' }); keepTyped();
+    if (isEnd) { window.scrollTo(0, 0); s.isNew = neu; setSave(s.st.id, null); s.phase = 'end'; s.stage = 0; if (neu) Sound.fanfare(); else Sound.level(); if (Object.keys(progress()[s.st.id].ends).length === s.st.ends.length) Secrets.hit('buchwurm'); setTimeout(() => { if (s && s.phase === 'end' && !s.over) finish(false); }, 1500); return; }
     showChoices();
   }
 
@@ -199,14 +224,14 @@ const Story = (() => {
   const low = t => t.toLowerCase();
   const MAGIC = { abrakadabra: 'zauber', simsalabim: 'zauber', hokuspokus: 'zauber', pizza: 'pizza', nein: 'nein', hallo: 'autor', autor: 'autor' };
   function showChoices(magic) {
-    s.phase = 'choice'; s.choice = ''; s.fresh = true; $('story-text').classList.add('dim');
-    const seen = progress()[s.st.id].seen;
-    s.opts = s.node.c.filter(c => !c.not.some(f => s.flags.includes(f))).map(c => ({ c, open: magic || c.need.every(f => s.flags.includes(f)), seen: c.to.every(t => seen.includes(t)) }));
+    s.phase = 'choice'; if (s.top == null) s.top = window.scrollY; s.choice = ''; s.fresh = true; $('story-text').classList.add('dim');
+    const p = progress()[s.st.id];
+    s.opts = s.node.c.filter(c => !c.not.some(f => s.flags.includes(f))).map(c => ({ c, open: magic || c.need.every(f => s.flags.includes(f)), i: s.node.c.indexOf(c) })); s.opts.forEach(o => { o.badge = StoryMap.badge(StoryMap.way(s.st, p, s.key, o.i)); });
     const n = s.opts.filter(o => o.open).length;
     $('story-choices').innerHTML = `<h3 class="st-q">Wie geht es weiter? <small>Tippe deine Entscheidung${n > 1 ? ' oder klicke sie an' : ''}.</small></h3><div class="st-opts">` + s.opts.map((o, i) => o.open
-      ? `<button type="button" class="st-opt" data-ch="${i}"><span class="st-word">${escapeHTML(o.c.w)}</span><small>${escapeHTML(o.c.info)}</small>${o.seen ? '<i class="st-seen">✓ kennst du schon</i>' : ''}</button>`
+      ? `<button type="button" class="st-opt" data-ch="${i}"><span class="st-word">${escapeHTML(o.c.w)}</span><small>${escapeHTML(o.c.info)}</small><span class="st-badge ${o.badge.cls}">${o.badge.text}</span>${o.badge.more ? `<i class="st-seen">${escapeHTML(o.badge.more)}</i>` : ''}</button>`
       : '<div class="st-opt locked"><span class="st-word">🔒 Noch ein Weg</span><small>Dafür hättest du vorher etwas anderes tun müssen.</small></div>').join('') + '</div>';
-    $('story-choices').classList.remove('hidden'); $('story-live').textContent = 'Wie geht es weiter? ' + s.opts.filter(o => o.open).map(o => `${o.c.w}: ${o.c.info}`).join('. ');
+    $('story-choices').classList.remove('hidden'); $('story-live').textContent = 'Wie geht es weiter? ' + s.opts.filter(o => o.open).map(o => `${o.c.w}: ${o.c.info}, ${o.badge.text.slice(2)}`).join('. ');
     $('story-choices').scrollIntoView({ block: 'nearest' }); paintChoice();
   }
   const openOpts = () => s.opts.filter(o => o.open);
@@ -237,8 +262,9 @@ const Story = (() => {
     if (kind === 'autor') logNote('✍️', `Oh, hallo ${s.name}! Normalerweise redet niemand mit mir. Ich darf nichts verraten. Aber alle Wege hier führen irgendwohin.`);
     paintChoice();
   }
-  function decide(o) {
+  function decide(o, clicked) {
     if (!o || !o.open || s.phase !== 'choice') return;
+    noteWay(s.st.id, s.key, o.i); { const l = s.typedLog[s.typedLog.length - 1]; if (l && !s.known) { l.w = o.c.w; l.k = clicked ? 1 : 0; } }
     s.choices++; s.log[s.log.length - 1].choice = o.c.w; o.c.set.forEach(f => { if (!s.flags.includes(f)) s.flags.push(f); });
     const next = randomItem(o.c.to); s.phase = 'wait';
     document.querySelectorAll('#story-choices [data-ch]').forEach(b => b.classList.toggle('taken', s.opts[+b.dataset.ch] === o)); Sound.level();
@@ -259,20 +285,19 @@ const Story = (() => {
     rafId = requestAnimationFrame(loop);
   }
   function draw() {
-    const still = Settings.motionOff(), t = still ? 1 : s.t, x = 60 + (still ? 0 : s.t * 5), seed = [...s.key].reduce((a, c) => a + c.charCodeAt(0), 0) * 37;
-    Scenery.draw(ctx, W, H, s.bg, { x: x + seed, t });
-    if (s.fade > 0 && s.prevBg && !still) Scenery.draw(ctx, W, H, s.prevBg, { x, t, alpha: s.fade });
+    const still = Settings.motionOff(), sh = SH;
+    Stage.frame(canvas, { story: s.st.id, key: s.shown, t: s.t, still, sh, prev: s.prev, fade: s.fade });
     if (s.node.end && s.phase === 'end') {   // das Ende wird enthüllt
-      const p = still ? 1 : Math.min(1, s.stage / 0.6), k = 1 + (1 - p) * 0.6; ctx.fillStyle = `rgba(10,14,26,${0.5 * p})`; ctx.fillRect(0, 0, W, H);
-      if (!still) { ctx.save(); ctx.translate(W / 2, H * 0.4); ctx.rotate(s.t * 0.25); ctx.fillStyle = 'rgba(255,225,130,.22)'; for (let i = 0; i < 12; i++) { ctx.rotate(Math.PI / 6); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-16, -W); ctx.lineTo(16, -W); ctx.fill(); } ctx.restore(); }
-      ctx.globalAlpha = p; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff'; ctx.font = `${Math.round(H * 0.34 * k)}px "Segoe UI Emoji", "Noto Color Emoji", serif`; ctx.fillText(s.node.end.icon, W / 2, H * 0.4);
-      ctx.font = `bold ${Math.round(Math.min(30, H * 0.13))}px "Atkinson Hyperlegible", sans-serif`; ctx.fillText(s.node.end.name, W / 2, H * 0.76); ctx.globalAlpha = 1;
+      const p = still ? 1 : Math.min(1, s.stage / 0.6), k = 1 + (1 - p) * 0.6; ctx.fillStyle = `rgba(10,14,26,${0.55 * p})`; ctx.fillRect(0, 0, W, H);
+      if (!still) { ctx.save(); ctx.translate(W / 2, sh * 0.44); ctx.rotate(s.t * 0.25); ctx.fillStyle = 'rgba(255,225,130,.22)'; for (let i = 0; i < 12; i++) { ctx.rotate(Math.PI / 6); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-16, -W); ctx.lineTo(16, -W); ctx.fill(); } ctx.restore(); }
+      ctx.globalAlpha = p; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff'; ctx.font = `${Math.round(sh * 0.26 * k)}px "Segoe UI Emoji", "Noto Color Emoji", serif`; ctx.fillText(s.node.end.icon, W / 2, sh * 0.44);
+      ctx.font = `bold ${Math.round(Math.min(sh * 0.1, W * 0.05))}px "Atkinson Hyperlegible", sans-serif`; ctx.fillText(s.node.end.name, W / 2, sh * 0.72); ctx.globalAlpha = 1;
     }
   }
   // Vorschau für den Shop: ein aufgeschlagenes Buch im jeweiligen Stil
-  const BOOK = { buch: ['#fffdf6', '#2a2a2a'], heft: ['#ffffff', '#1f3f8f'], pergament: ['#f0dcae', '#4a3216'], tafel: ['#24543c', '#f4fff6'], nacht: ['#141c36', '#f6ecc4'], comic: ['#fff36b', '#161616'], konsole: ['#07120a', '#6dff8c'], zeitung: ['#ece7da', '#1c1c1c'], samt: ['#5a1230', '#ffe9c9'], gold: ['#fff4cf', '#5e4200'] };
+  const BOOK = { buch: ['#fffdf6', '#2a2a2a'], heft: ['#ffffff', '#1f3f8f'], pergament: ['#f0dcae', '#4a3216'], tafel: ['#24543c', '#f4fff6'], nacht: ['#141c36', '#f6ecc4'], comic: ['#fff36b', '#161616'], konsole: ['#07120a', '#6dff8c'], zeitung: ['#ece7da', '#1c1c1c'], samt: ['#5a1230', '#ffe9c9'], gold: ['#fff4cf', '#5e4200'], karte: ['#ead2a0', '#3f2a12'], bauplan: ['#12407a', '#eaf4ff'] };
   Cosmetics.preview.story = (c, w, h, skin, t = 2) => {
-    const [bg, fg] = BOOK[skin] || BOOK.buch, st = Stories.LIST[Math.floor(t / 4) % Stories.LIST.length]; c.fillStyle = '#6b4a34'; c.fillRect(0, 0, w, h); c.fillStyle = bg; c.fillRect(w * 0.05, h * 0.08, w * 0.9, h * 0.84); c.save(); c.beginPath(); c.rect(w * 0.08, h * 0.13, w * 0.84, h * 0.34); c.clip(); c.translate(w * 0.08, h * 0.13); Scenery.draw(c, w * 0.84, h * 0.34, st.bg, { x: 40, t }); c.restore();
+    const [bg, fg] = BOOK[skin] || BOOK.buch, st = Stories.LIST[Math.floor(t / 4) % Stories.LIST.length]; c.fillStyle = '#6b4a34'; c.fillRect(0, 0, w, h); c.fillStyle = bg; c.fillRect(w * 0.05, h * 0.08, w * 0.9, h * 0.84); c.save(); c.beginPath(); c.rect(w * 0.08, h * 0.13, w * 0.84, h * 0.34); c.clip(); c.translate(w * 0.08, h * 0.13); Stage.thumbInto(c, Math.round(w * 0.84), Math.round(h * 0.34), st.id, COVER[st.id] || st.start, t); c.restore();
     if (skin === 'heft') { c.strokeStyle = '#c3d6f0'; c.lineWidth = 1; for (let y = h * 0.5; y < h * 0.9; y += h * 0.075) { c.beginPath(); c.moveTo(w * 0.05, y); c.lineTo(w * 0.95, y); c.stroke(); } }
     c.fillStyle = fg; c.font = `bold ${Math.round(h * 0.085)}px ${skin === 'konsole' ? 'monospace' : skin === 'comic' ? '"Comic Sans MS", cursive' : 'Georgia, serif'}`; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText('Es war einmal ...', w * 0.1, h * 0.59); c.globalAlpha = 0.65; c.fillRect(w * 0.1, h * 0.69, w * 0.76, Math.max(2, h * 0.02)); c.fillRect(w * 0.1, h * 0.77, w * 0.62, Math.max(2, h * 0.02)); c.fillRect(w * 0.1, h * 0.85, w * 0.7, Math.max(2, h * 0.02)); c.globalAlpha = 1;
   };
@@ -289,15 +314,16 @@ const Story = (() => {
     else if (!on && s.paused) { s.paused = false; s.last = performance.now(); App.hideOverlay('story'); }
   }
   function finish(quit) {
-    if (s.over) return; s.over = true; cancelAnimationFrame(rafId); App.setKeyHandler(null); App.hideOverlay('story');
+    if (s.over) return; if (s.phase === 'text') keepTyped(true); s.over = true; cancelAnimationFrame(rafId); App.setKeyHandler(null); App.hideOverlay('story');
     const min = Math.max(s.typeTime, 1) / 60, apm = Math.round(s.chars / min), acc = s.chars + s.errors ? Math.round(s.chars / (s.chars + s.errors) * 100) : 0, st = s.st, e = quit ? null : s.node.end, p = progress()[st.id], got = Object.keys(p.ends).length;
-    lastRun = { st, name: s.name, end: e, log: s.log.slice(), date: new Date() };
-    const btns = `<div class="btn-row st-res-btns">${s.log.length ? '<button class="btn secondary" data-story="read">📜 Meine Geschichte lesen</button><button class="btn secondary" data-story="pdf">📄 Als PDF</button>' : ''}${e ? '<button class="btn secondary" data-story="own">✍️ Eigenen Schluss schreiben</button>' : ''}<button class="btn secondary" data-story="album">🗂️ Enden-Album</button></div>`;
+    lastRun = { st, name: s.name, end: e, log: s.log.slice(), typed: s.typedLog, date: new Date() };
+    const btns = `<div class="btn-row st-res-btns">${s.log.length ? '<button class="btn secondary" data-story="read">📜 Meine Geschichte lesen</button><button class="btn secondary" data-story="pdf">📄 Geschichte als PDF</button>' : ''}<button class="btn secondary" data-story="map">🗺️ Anders abbiegen</button>${e ? '<button class="btn secondary" data-story="own">✍️ Eigenen Schluss schreiben</button>' : ''}<button class="btn secondary" data-story="album">🗂️ Enden-Album</button></div>`;
     Results.show({
       aborted: quit, mode: 'story', title: quit ? 'Lesezeichen gesetzt 🔖' : `Ende: ${e.name}`, detail: quit ? st.title : `${st.title}: ${e.name}`,
       hero: `<div class="st-res${e ? '' : ' quit'}"><div class="st-res-ic" aria-hidden="true">${e ? e.icon : '🔖'}</div><div><b>${escapeHTML(st.title)}</b><p>${e ? (s.isNew ? `<b class="st-new">Neues Ende entdeckt!</b> ` : 'Dieses Ende kanntest du schon. ') + `Du hast jetzt <b>${got} von ${st.ends.length}</b> Enden gefunden.` + (got < st.ends.length ? ' Beim nächsten Mal biegst du vielleicht anders ab.' : ' Das sind alle!') : 'Beim nächsten Mal geht es an der letzten Kreuzung weiter.'}</p>${btns}</div></div>`,
       stats: [['Anschläge/Min', apm, 'apm'], ['Genauigkeit', acc + ' %', 'acc'], ['Szenen', s.log.length], ['Entscheidungen', s.log.filter(x => x.choice).length], ['Enden dieser Geschichte', `${got} von ${st.ends.length}`], ['Tippfehler', s.errors]].concat(s.below ? [['Verbesserungen (⌫)', s.corr]] : []),
       metrics: { apm, acc }, extra: { keys: s.chars, words: Math.round(s.chars / 5), story: st.id, end: e ? s.key : '', scenes: s.scenes, neu: !!(e && s.isNew) },
+      review: s.typedLog.length ? StoryLog.html(s.typedLog) : '', reviewTitle: '📝 Das hast du getippt', typedLog: s.typedLog.length ? { scenes: s.typedLog } : null,
       problems: Results.problemList(s.problems), settings: cfg.summary.filter(x => x[0] !== 'Enden-Album'), seconds: s.typeTime, again: () => start()
     });
   }
@@ -316,6 +342,11 @@ const Story = (() => {
     r.log.forEach(x => { put(x.text, 12.5, 'normal', [25, 25, 30], x.choice ? 1.5 : 4); if (x.choice) put('> ' + x.choice, 11.5, 'bolditalic', [40, 90, 190], 4, 8); });
     if (r.end) put('Ende: ' + r.end.name, 14, 'bold', [30, 40, 60], 4); if (r.own) { put('Mein eigener Schluss', 12, 'bold', [40, 90, 190], 1); put(r.own, 12.5, 'normal', [25, 25, 30], 2); }
     doc.save('TippFit_Geschichte_' + r.st.id + '.pdf');
+  }
+  // ---------- Wegekarte ----------
+  function wayMap(id) {
+    const st = Stories.get(id) || Stories.LIST[0], name = cleanName((lastRun && lastRun.st === st && lastRun.name) || (cfg && cfg.hero)) || defName();
+    StoryMap.show(st, progress()[st.id], { name, paint: (cv, key) => Stage.thumb(cv, st.id, key), go: key => Games.launch('story', { state: { story: st.id }, cfg: { at: key } }) });
   }
   const ownList = () => { const l = Store.get('story_own', []); return Array.isArray(l) ? l : []; };
   function ownEnd() {
@@ -336,5 +367,5 @@ const Story = (() => {
     }).join(''), [{ label: 'Schließen', cls: 'primary', esc: true }]);
   }
   App.onLeave('story', () => { if (s && !s.over) { s.over = true; cancelAnimationFrame(rafId); } });
-  return { progress, counts, album, cleanName, MAGIC, state: () => s };
+  return { progress, counts, album, wayMap, cleanName, MAGIC, state: () => s };
 })();

@@ -75,7 +75,7 @@ const Progress = (() => {
       : '<tr><td>Noch keine Runden gespielt.</td></tr>';
     $('history-table').querySelectorAll('[data-pdf]').forEach(b => b.addEventListener('click', () => {
       const s = History.all().find(x => x.id === b.dataset.pdf);
-      if (s) PDF.session(Object.assign({ newRecords: [] }, s));
+      if (s) PDF.session(Object.assign({ newRecords: [], typedLog: Profile.typedLogFor(s.id) }, s));
     }));
   }
 

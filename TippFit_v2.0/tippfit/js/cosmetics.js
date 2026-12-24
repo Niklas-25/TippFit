@@ -43,7 +43,10 @@ const Cosmetics = (() => {
       { id: 'tafel',   label: '🟩 Schultafel',       need: { type: 'score',  value: 15000 } },
       { id: 'polar',   label: '🌠 Polarlicht',       need: { type: 'level',  value: 10 } },
       { id: 'gameboy', label: '👾 8-Bit',            need: { type: 'score',  value: 40000 } },
-      { id: 'arcade',  label: '🕹️ Arcade',           need: { type: 'score',  value: 100000 } }
+      { id: 'arcade',  label: '🕹️ Arcade',           need: { type: 'score',  value: 100000 } },
+      // v3.1: für ganz gespielte Klavierstücke
+      { id: 'notenregen', label: '🎼 Notenregen',    need: { type: 'piano',  value: 3 } },
+      { id: 'mondsee', label: '🌙 Flügel am See',    need: { type: 'piano',  value: 10 } }
     ],
     // v22: Planeten-Tanz – freischalten mit Leveln, Sternen und Punkten
     orbit: [
@@ -82,7 +85,8 @@ const Cosmetics = (() => {
       { id: 'tafel',     label: '🟩 Schultafel',   need: { type: 'ends', value: 6 } },
       { id: 'pergament', label: '📜 Pergament',    need: { type: 'ends', value: 14 } },
       { id: 'nacht',     label: '🌙 Unter der Bettdecke', need: { type: 'ends', value: 30 } },
-      { id: 'gold',      label: '🥇 Goldenes Buch', need: { type: 'ends', value: 75 } }
+      { id: 'gold',      label: '🥇 Goldenes Buch', need: { type: 'ends', value: 75 } },
+      { id: 'karte',     label: '🗺️ Schatzkarte',  need: { type: 'ways', value: 40 } }   // v3.1: ways = verschiedene Wege an den Kreuzungen
     ]
   };
 
@@ -94,7 +98,9 @@ const Cosmetics = (() => {
     avg: v => `Ø unter ${v} ms schaffen`,
     dist: v => `${v.toLocaleString('de-DE')} m in einem Flug`,
     meters: v => `${v.toLocaleString('de-DE')} m insgesamt fliegen`,
-    ends: v => `${v} Enden finden`
+    ends: v => `${v} Enden finden`,
+    ways: v => `${v} verschiedene Wege gehen`,
+    piano: v => `${v} Klavierstücke ganz spielen`
   };
 
   function value(game, type) {
@@ -106,6 +112,8 @@ const Cosmetics = (() => {
       case 'dist': return Math.max(0, ...list.map(r => r.metrics.dist || 0));
       case 'meters': return list.reduce((a, r) => a + (r.metrics.dist || 0), 0);
       case 'ends': return typeof Story !== 'undefined' ? Story.counts().ends : 0;
+      case 'ways': return typeof Story !== 'undefined' ? Story.counts().ways : 0;
+      case 'piano': return typeof Klavier !== 'undefined' ? Klavier.played() : 0;
       case 'hits': return list.reduce((a, r) => a + ((r.extra && r.extra.hits) || 0), 0);
       case 'avg': {
         const v = list.filter(r => (r.extra && r.extra.hits || 0) >= 10).map(r => r.metrics.reaction).filter(x => x > 0);

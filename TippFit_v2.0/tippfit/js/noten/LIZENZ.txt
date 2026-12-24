@@ -1,0 +1,60 @@
+Noten der Klavierstücke für Takt-Tasten
+=======================================
+
+Quelle:  Mutopia Project, https://www.mutopiaproject.org
+Lizenz:  nur Ausgaben mit CC0 1.0 Universal oder Public Domain
+         (gemeinfrei, frei verwendbar, auch ohne Namensnennung)
+         https://creativecommons.org/publicdomain/zero/1.0/deed.de
+Werke:   Alle Komponisten sind seit über 70 Jahren tot, die Musik ist gemeinfrei.
+
+Aus den LilyPond-Dateien wurden die Töne ausgelesen und klein verpackt. Tempo und
+Anschlag sind für TippFit eingestellt. Gespielt wird auf dem Konzertflügel aus
+js/klang (siehe LIZENZ.txt dort), es sind keine fremden Aufnahmen enthalten.
+
+Freiwillig genannt: Wer hat die Noten gesetzt? (Nr. = Nummer bei Mutopia)
+
+- Frédéric Chopin: Prélude in c-Moll (op. 28 Nr. 20) – Magnus Lewis-Smith (Nr. 472)
+- Erik Satie: Gymnopédie Nr. 3 – Evin Robertson (Nr. 39)
+- Erik Satie: Gymnopédie Nr. 1 – Evin Robertson (Nr. 37)
+- Robert Schumann: Von fremden Ländern und Menschen – Ying-Chun Liu (Nr. 354)
+- Friedrich Burgmüller: Pastorale (op. 100 Nr. 3) – Bas Wassink (Nr. 218)
+- Frédéric Chopin: Prélude in e-Moll (op. 28 Nr. 4) – Magnus Lewis-Smith (Nr. 468)
+- Claude Debussy: Clair de Lune – Keith OHara (Nr. 1778)
+- Robert Schumann: Träumerei – Ying-Chun Liu (Nr. 504)
+- Ludwig van Beethoven: Pathétique, 2. Satz (Adagio cantabile) – Chris Sawer (Nr. 295)
+- Pjotr Iljitsch Tschaikowsky: Altfranzösisches Lied – David McNamara (Nr. 2080)
+- Felix Mendelssohn Bartholdy: Venezianisches Gondellied (op. 30 Nr. 6) – Ryan Prince (Nr. 1741)
+- Edvard Grieg: Hochzeitstag auf Troldhaugen – David Whipple (Nr. 781)
+- Friedrich Burgmüller: Ballade (op. 100 Nr. 15) – Bas Wassink (Nr. 227)
+- Johannes Brahms: Intermezzo in A-Dur (op. 118 Nr. 2) – Aron Fay (Nr. 535)
+- Johannes Brahms: Walzer in As-Dur (op. 39 Nr. 15) – Brian D. Rude (Nr. 794)
+- Christian Petzold (aus dem Notenbüchlein für Anna Magdalena Bach): Menuett in g-Moll – Allen Garvin (Nr. 76)
+- Claude Debussy: Arabesque Nr. 1 – Keith OHara (Nr. 1777)
+- Muzio Clementi: Sonatine in C-Dur, 3. Satz (op. 36 Nr. 1) – Brian D. Rude (Nr. 804)
+- Christian Petzold (aus dem Notenbüchlein für Anna Magdalena Bach): Menuett in G-Dur – Allen Garvin (Nr. 75)
+- Scott Joplin: Maple Leaf Rag – Chris Sawer (Nr. 23)
+- Pjotr Iljitsch Tschaikowsky: Marsch der Holzsoldaten – Anonymous (Nr. 1806)
+- Ludwig van Beethoven: Pathétique, 3. Satz (Rondo) – Chris Sawer (Nr. 296)
+- Pjotr Iljitsch Tschaikowsky: Januar: Am Kamin (Die Jahreszeiten) – Till Rettig (Nr. 1171)
+- Frédéric Chopin: Regentropfen-Prélude (op. 28 Nr. 15) – Magnus Lewis-Smith (Nr. 471)
+- Friedrich Burgmüller: Die Jagd (op. 100 Nr. 9) – Bas Wassink (Nr. 220)
+- Felix Mendelssohn Bartholdy: Tarantella (op. 102 Nr. 3) – Stelios Samelis (Nr. 589)
+- Franz Schubert: Moment musical Nr. 3 – Claude Chaudron (Nr. 1023)
+- Johann Sebastian Bach: Invention Nr. 8 in F-Dur – Allen Garvin (Nr. 61)
+- Friedrich Burgmüller: Unschuld (op. 100 Nr. 5) – Bas Wassink (Nr. 214)
+- Ludwig van Beethoven: Für Elise (ganzes Stück) – Stelios Samelis (Nr. 931)
+- Friedrich Burgmüller: Arabeske (op. 100 Nr. 2) – Bas Wassink (Nr. 203)
+- Pjotr Iljitsch Tschaikowsky: Februar: Karneval (Die Jahreszeiten) – Till Rettig (Nr. 1398)
+- Edvard Grieg: In der Halle des Bergkönigs (Klavierfassung) – Coyau (Nr. 1888)
+- Scott Joplin: The Entertainer – Chris Sawer (Nr. 263)
+- Felix Mendelssohn Bartholdy: Lied ohne Worte (op. 19 Nr. 1) – Nora Widdecke (Nr. )
+- Johann Sebastian Bach: Präludium in C-Dur (Wohltemperiertes Klavier) – Tobias Erbsland (Nr. 5)
+- Muzio Clementi: Sonatine in C-Dur, 1. Satz (op. 36 Nr. 1) – Brian D. Rude (Nr. 804)
+- Johann Sebastian Bach: Invention Nr. 13 in a-Moll – Allen Garvin (Nr. 59)
+- Wolfgang Amadeus Mozart: Türkischer Marsch (ganzes Stück) – Rune Zedeler and Chris Sawer (Nr. 108)
+- Frédéric Chopin: Revolutionsetüde (op. 10 Nr. 12) – Roland Goretzki (Nr. 743)
+- Friedrich Burgmüller: Unruhe (op. 100 Nr. 18) – Bas Wassink (Nr. 230)
+- Franz Schubert: Impromptu in Es-Dur (op. 90 Nr. 2) – Ph. Raynaud (Nr. 1551)
+- Frédéric Chopin: Fantaisie-Impromptu – Guy D. Lederfein (Nr. 1693)
+- Johann Sebastian Bach: Kleines Präludium in c-Moll (BWV 999) – Jakob Bagterp (Nr. 60)
+- Frédéric Chopin: Minutenwalzer (op. 64 Nr. 1) – Magnus Lewis-Smith (Nr. 483)

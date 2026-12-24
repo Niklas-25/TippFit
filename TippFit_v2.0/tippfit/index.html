@@ -28,9 +28,11 @@
   <link rel="stylesheet" href="css/v25.css">
   <link rel="stylesheet" href="css/v26.css">
   <link rel="stylesheet" href="css/v30.css">
+  <link rel="stylesheet" href="css/v31.css">
 </head>
 <body data-screen="home">
   <div id="theme-fx" aria-hidden="true"></div>
+  <canvas id="story-canvas" class="story-stage" aria-hidden="true"></canvas>
   <div id="theme-fx-front" aria-hidden="true"></div>
   <header class="topbar">
     <button class="logo" data-go="home" title="Zur Startseite"><span class="logo-key">T</span> <span class="logo-txt">TippFit</span></button>
@@ -97,7 +99,7 @@
         </button>
         <button class="menu-card game" data-setup="rhythm" style="--c:#e3f7ec">
           <div class="art">🎵<span class="tag">🎮 Spiel</span></div><b>Takt-Tasten</b>
-          <small>Die Steine fallen im Takt der Musik – triff die Linie!</small>
+          <small>Die Steine fallen im Takt der Musik. Jetzt mit 45 Klavierstücken!</small>
           <span class="rec" data-rec="rhythm"></span>
         </button>
         <button class="menu-card game" data-setup="orbit" style="--c:#e6e4ff">
@@ -383,6 +385,7 @@
 
     <!-- ===================== SPIEL: TIPP-ABENTEUER ===================== -->
     <section id="screen-story" class="screen">
+      <div class="story-gap" aria-hidden="true"></div>
       <div class="hud">
         <span id="st-title">📖 Tipp-Abenteuer</span>
         <span>Szene: <b id="st-scene">1</b></span>
@@ -392,9 +395,6 @@
         <button class="btn small secondary" data-pause="story">⏸ Pause (Esc)</button>
       </div>
       <div class="story-book" id="story-book" data-skin="buch">
-        <div class="canvas-wrap">
-          <canvas id="story-canvas" class="game-canvas story-canvas" aria-hidden="true"></canvas>
-        </div>
         <div class="overlay hidden" data-overlay="story"></div>
         <div class="story-page">
           <p id="story-log" class="story-log" role="status"></p>
@@ -844,6 +844,7 @@
   <script src="js/songs.js"></script>
   <script src="js/arrangements.js"></script>
   <script src="js/orchestra.js"></script>
+  <script src="js/klavier.js"></script>
   <script src="js/keyboard.js"></script>
   <script src="js/chart.js"></script>
   <script src="js/scenery.js"></script>
@@ -886,6 +887,15 @@
   <script src="js/games/race.js"></script>
   <script src="js/games/words.js"></script>
   <script src="js/games/flight.js"></script>
+  <script src="js/stage.js"></script>
+  <script src="js/stagefigures.js"></script>
+  <script src="js/stagefigures2.js"></script>
+  <script src="js/stagefigures3.js"></script>
+  <script src="js/stageplaces.js"></script>
+  <script src="js/stageplaces2.js"></script>
+  <script src="js/stagemap.js"></script>
+  <script src="js/storylog.js"></script>
+  <script src="js/storymap.js"></script>
   <script src="js/games/story.js"></script>
   <script src="js/games/orbit-music.js"></script>
   <script src="js/games/orbit.js"></script>

@@ -73,6 +73,7 @@ const Shop = (() => {
     { id: 'sk-rhythm-synth', type: 'skin', game: 'rhythm', ref: 'synth', label: '🌅 Synthwave', price: 95 },
     { id: 'sk-rhythm-spielzeug', type: 'skin', game: 'rhythm', ref: 'spielzeug', label: '🧸 Spielzeugklaviere', price: 70 },
     { id: 'sk-rhythm-jazz', type: 'skin', game: 'rhythm', ref: 'jazz', label: '🎷 Jazzbar', price: 90 },
+    { id: 'sk-rhythm-salon', type: 'skin', game: 'rhythm', ref: 'salon', label: '🕯️ Kerzensalon', price: 85 },
     { id: 'sk-rhythm-konzert', type: 'skin', game: 'rhythm', ref: 'konzert', label: '🎼 Klavierkonzert', price: 120 },
     { id: 'sk-rhythm-kristall', type: 'skin', game: 'rhythm', ref: 'kristall', label: '💎 Kristallflügel', price: 130 },
     { id: 'sk-race-gameboy', type: 'skin', game: 'race', ref: 'gameboy', label: '👾 8-Bit-Strecke', price: 55 },
@@ -115,6 +116,7 @@ const Shop = (() => {
     { id: 'sk-story-zeitung', type: 'skin', game: 'story', ref: 'zeitung', label: '🗞️ Alte Zeitung', price: 25 },
     { id: 'sk-story-comic', type: 'skin', game: 'story', ref: 'comic', label: '💥 Comic', price: 35 },
     { id: 'sk-story-samt', type: 'skin', game: 'story', ref: 'samt', label: '🎭 Theater-Samt', price: 45 },
+    { id: 'sk-story-bauplan', type: 'skin', game: 'story', ref: 'bauplan', label: '📐 Bauplan', price: 40 },
     { id: 'sk-story-konsole', type: 'skin', game: 'story', ref: 'konsole', label: '💻 Konsole', price: 60 },
     { id: 'sk-race-synth', type: 'skin', game: 'race', ref: 'synth', label: '🌅 Synthwave-Highway', price: 90 },
     // v2.0: Planeten für „Planeten-Tanz“

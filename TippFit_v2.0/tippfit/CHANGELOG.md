@@ -1,5 +1,22 @@
 # TippFit – Änderungen
 
+## Neu in Version 3.1
+
+- **📄 Lernnachweis zeigt den getippten Text.** Beim Tipp-Abenteuer steht ab Seite 2 im PDF, was wirklich getippt wurde, Szene für Szene und mit allen Fehlern.
+  - Gelb: verbessert, klein darüber steht der erste Versuch. Rot: falsch geblieben, klein darüber steht, was richtig wäre.
+  - Die Entscheidungen stehen dabei, mit Vermerk, wenn sie angeklickt statt getippt wurden.
+  - Denselben Text zeigt die Ergebnis-Seite. Im PDF aus 📈 Fortschritt und 👤 Profil ist er auch später noch zu finden (für die letzten 25 Runden mit getipptem Text).
+- **🎭 Bühnenbilder im Tipp-Abenteuer.** Der ganze Hintergrund zeigt jetzt, wo die Geschichte gerade spielt: Klassenzimmer, Schulflur, Leiterbahn, Drachenhöhle, Stadion, Mars.
+  - Alle 262 Szenen haben ein eigenes Bild mit passendem Ort, Licht und den Figuren, die gerade vorkommen. Vieles bewegt sich leicht.
+  - „Animation aus“ gilt auch hier, dann stehen die Bilder still.
+- **🧭 Kreuzungen zeigen, wo man schon war.** An jedem Weg steht „schon gewählt“ oder „neuer Weg“ und wie viele neue Enden dahinter noch warten.
+- **🗺️ Wegekarte:** Alle besuchten Kreuzungen auf einen Blick. Man steigt dort wieder ein und biegt anders ab, ohne von vorne zu tippen.
+- **🎹 Takt-Tasten: 45 Klavierstücke in voller Länge**, von 45 Sekunden bis 6 Minuten, gespielt auf einem Konzertflügel. Dabei sind *Clair de Lune*, *Für Elise* (ganz), *Türkischer Marsch* (ganz), *Träumerei*, *The Entertainer*, *Maple Leaf Rag*, *Minutenwalzer*, *Fantaisie-Impromptu* und *Gymnopédie Nr. 1*.
+  - Die Steine sind so gesetzt, dass man sie gut spielen kann, und liegen immer genau auf einem Ton.
+  - Schalter **„an die Noten halten“** (aus): Dann ist jeder Melodieton ein Stein, und gleiche Töne liegen auf der gleichen Taste.
+  - Länge wählbar: ganzes Stück oder Kurzfassung. Die anderen eingebauten Lieder gibt es auf Wunsch auch als Klavierfassung.
+- **🏅 Erfolge und 🪙 Shop:** 17 neue Erfolge für Wege und Klavierstücke. Neue Hintergründe für Takt-Tasten (Notenregen, Flügel am See, Kerzensalon) und neue Bücher (Schatzkarte, Bauplan).
+
 ## Neu in Version 3.0
 
 - **✈️ Neues Spiel: Papierflieger.** Der Text läuft ohne Pause weiter, und jeder richtige Buchstabe hält den Flieger in der Luft.

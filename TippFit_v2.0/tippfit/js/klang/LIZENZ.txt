@@ -11,3 +11,14 @@ Lizenz:  CC0 1.0 Universal (Verzicht auf alle Rechte, frei verwendbar)
 Für TippFit ausgewählt, gekürzt, in der Lautstärke angeglichen und als
 MP3 (mono, 56 kbit/s) in die JavaScript-Dateien dieses Ordners eingebettet,
 damit die Lieder auch ohne Internet und per Doppelklick funktionieren.
+
+
+Konzertflügel (flgS.js leise Anschläge, flgL.js laute Anschläge)
+----------------------------------------------------------------
+
+Quelle:  Splendid Grand Piano, Aufnahmen von AKAI (1990er-Jahre),
+         aufbereitet von sfzinstruments
+         https://github.com/sfzinstruments/SplendidGrandPiano
+Lizenz:  Public Domain (gemeinfrei, frei verwendbar)
+
+Für TippFit ebenfalls ausgewählt, gekürzt, angeglichen und eingebettet.

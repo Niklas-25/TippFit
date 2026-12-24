@@ -282,6 +282,7 @@ const PDF = (() => {
     const deferChart = false;
     footer(doc, new Date());
     if (hasTyped) typedPages(doc, s, deferChart);
+    if (s.mode === 'story' && s.typedLog && s.typedLog.scenes) storyPages(doc, s);
     doc.save(fileName(s.name, info.label, s.date));
   }
 
@@ -345,6 +346,53 @@ const PDF = (() => {
         if (ch !== ' ') doc.text(ch, x, y);
         x += cw;
       }
+    }
+    footer(doc, new Date());
+  }
+
+  // ---------- Tipp-Abenteuer: getippte Geschichte mit Fehlern (ab Seite 2) ----------
+  // gelb = verbessert (klein darüber: was zuerst getippt wurde), rot = falsch geblieben (klein darüber: was richtig wäre)
+  function storyPages(doc, s) {
+    const BG = { f: '#fde68a', w: '#fca5a5' }, UP = { f: '#b45309', w: '#15803d' }, FS = 11.5, SM = 7, LH = 8.6, maxX = PAGE_W - M;
+    const scenes = s.typedLog.scenes, c = StoryLog.counts(scenes), page = () => { doc.addPage(); header(doc, 'Getippter Text', `Tipp-Abenteuer · ${formatDateTime(s.date)}`, s.name + (s.klasse ? ' · Klasse ' + s.klasse : '')); return 42; };
+    let y = page(), x = M;
+    const need = h => { if (y + h > 280) { footer(doc, new Date()); y = page() + 4; x = M; } };
+    y = sectionTitle(doc, y, 'So wurde die Geschichte getippt');
+    doc.setFont('AH', 'bold'); doc.setFontSize(11); doc.setTextColor(C.text); doc.text(doc.splitTextToSize(String(s.detail || ''), maxX - M)[0] || '', M, y); y += 6;
+    doc.setFont('AH', 'normal'); doc.setFontSize(10);
+    doc.text(`${c.chars} Zeichen · ${c.fixed} ${c.fixed === 1 ? 'Stelle' : 'Stellen'} verbessert · ${c.wrong} ${c.wrong === 1 ? 'Stelle' : 'Stellen'} falsch geblieben`, M, y); y += 10;
+    let lx = M;
+    [['f', 'x', 'a', 'verbessert (klein darüber: zuerst getippt)'], ['w', 'a', 'x', 'falsch geblieben (klein darüber: so wäre es richtig)']].forEach(([k, up, t, label]) => {
+      doc.setFillColor(BG[k]); doc.rect(lx, y - 4.2, 4.5, 5.6, 'F'); doc.setFontSize(SM); doc.setTextColor(UP[k]); doc.text(up, lx + 1.3, y - 4.8);
+      doc.setFontSize(10); doc.setTextColor(C.text); doc.text(t, lx + 1.3, y); doc.text(label, lx + 6.5, y); lx += 11 + doc.getTextWidth(label);
+    });
+    y += 9.5;
+    // Text in Wörter teilen: jedes Wort ist eine Liste aus [Art, Text, klein darüber]
+    const wordsOf = t => {
+      const out = [[]]; const put = (k, a, b) => out[out.length - 1].push([k, a, b]);
+      for (const p of t) {
+        if (typeof p !== 'string') { put(p[0], StoryLog.vis(p[1]), StoryLog.vis(p[2])); if (p[1] === ' ') out.push([]); continue; }
+        p.split(/(?<= )/).forEach(w => { put('', w); if (w.endsWith(' ')) out.push([]); });
+      }
+      return out.filter(w => w.length);
+    };
+    const partW = ([k, a, b]) => { doc.setFontSize(FS); const w = doc.getTextWidth(a); if (!k) return w; doc.setFontSize(SM); return Math.max(w, doc.getTextWidth(b) + 0.6); };
+    for (const sc of scenes) {
+      need(LH * 2); x = M;
+      doc.setFont('AH', 'bold'); doc.setFontSize(9); doc.setTextColor(C.muted); doc.text(`Szene ${sc.n}`, M, y); y += 7.4;
+      doc.setFont('AH', 'normal');
+      for (const w of wordsOf(sc.t)) {
+        const ws = w.map(partW), full = ws.reduce((a, b) => a + b, 0);
+        if (x + full > maxX && x > M) { x = M; y += LH; need(2); }
+        w.forEach(([k, a, b], i) => {
+          if (k) { doc.setFillColor(BG[k]); doc.rect(x, y - 4.3, ws[i], 5.7, 'F'); doc.setFontSize(SM); doc.setTextColor(UP[k]); doc.text(b, x + (ws[i] - doc.getTextWidth(b)) / 2, y - 4.7); }
+          doc.setFontSize(FS); doc.setTextColor(k === 'w' ? '#9f1239' : C.text); if (a.trim()) doc.text(a, k ? x + (ws[i] - doc.getTextWidth(a)) / 2 : x, y); x += ws[i];
+        });
+      }
+      if (sc.z) { doc.setFontSize(9); doc.setTextColor(C.muted); if (x + 26 > maxX) { x = M; y += LH; need(2); } doc.text('(hier beendet)', x + 2, y); }
+      y += LH - 1;
+      if (sc.w) { need(LH); doc.setFont('AH', 'bold'); doc.setFontSize(10.5); doc.setTextColor(C.primary); doc.text('» ' + sc.w + (sc.k ? '  (angeklickt)' : ''), M + 6, y); y += LH; }
+      y += 1.5;
     }
     footer(doc, new Date());
   }

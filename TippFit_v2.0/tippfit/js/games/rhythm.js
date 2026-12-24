@@ -16,22 +16,31 @@
 
   // Alle Lieder (eingebaut + eigene) mit Schwierigkeit, sortiert von leicht nach extrem schwer
   function allSongs() {
-    const built = SONGS.map(x => ({ value: x.id, title: x.title, tier: songTier(x), nps: songNps(x), custom: false }));
+    const built = SONGS.map(x => ({ value: x.id, title: x.title, tier: songTier(x), nps: songNps(x), custom: false }))
+      .concat(Klavier.LIST.map(x => ({ value: 'piano:' + x.id, title: x.title, by: lastName(x.comp), len: x.len, tier: tierOf(x.nps), nps: x.nps, custom: false, piano: x.id })));
     const own = SongLib.playable('rhythm').map(m => ({ value: 'custom:' + m.id, title: (m.title || 'Eigenes Lied') + (m.artist ? ' – ' + m.artist : ''),
       tier: SongLib.tier(m, 'rhythm'), nps: (SongLib.rate(m, 'rhythm') || { nps: 99 }).nps, bpm: (SongLib.rate(m, 'rhythm') || { bpm: 0 }).bpm, custom: true }));
     return built.concat(own).sort((a, b) => a.nps - b.nps);
   }
 
+  const lastName = c => c.replace(/\s*\(.*$/, '').replace(/ Bartholdy$/, '').split(' ').pop();
+  // Name in der Auswahl: Klavierstücke mit Komponist, Länge und bestem Ergebnis
+  function choiceLabel(x, best) {
+    if (!x.piano) return `${x.custom ? '🎧 ' : ''}${x.title}${x.bpm ? ` (${x.bpm} BPM)` : ''}`;
+    const b = best[x.piano];
+    return `🎹 ${x.title} – ${x.by} (${fmtT(x.len)})${b ? ` · ⭐ ${b.pct} %` : ''}`;
+  }
+
   function songChoices() {
-    const list = allSongs();
-    const out = [['all', '📈 Alle Lieder – von leicht nach schwer']];
+    const list = allSongs(), best = Klavier.best();
+    const out = [['all', '📈 Alle Lieder – von leicht nach schwer'], ['piano', `🎹 Alle Klavierstücke (${Klavier.LIST.length}) – von leicht nach schwer`]];
     for (const t of DIFF_TIERS) {
       const inTier = list.filter(x => x.tier && x.tier.tier === t.tier);
       if (!inTier.length) continue;
       out.push(['group', `${t.icon} ${t.label}`]);
       const adj = { 1: 'leichten', 2: 'mittleren', 3: 'schweren', 4: 'extrem schweren' }[t.tier];
       out.push(['tier:' + t.tier, `${t.icon} Alle ${adj} Lieder (${inTier.length})`]);
-      inTier.forEach(x => out.push([x.value, `${t.icon} ${x.custom ? '🎧 ' : ''}${x.title}${x.bpm ? ` (${x.bpm} BPM)` : ''}`]));
+      inTier.forEach(x => out.push([x.value, `${t.icon} ${choiceLabel(x, best)}`]));
     }
     const unrated = list.filter(x => !x.tier);
     if (unrated.length) {
@@ -59,7 +68,14 @@
     ],
     options: [
       { id: 'song', type: 'select', label: 'Lieder', def: 'all', choices: songChoices,
-        note: 'Die Melodien sind gemeinfrei oder selbst komponiert und werden im Browser gespielt. Eigene Lieder fügst du unter ⚙️ Einstellungen hinzu.' },
+        note: 'Die Melodien sind gemeinfrei oder selbst komponiert und werden im Browser gespielt. 🎹 = ganzes Klavierstück, Ton für Ton nach den Noten auf einem Konzertflügel. Eigene Lieder fügst du unter ⚙️ Einstellungen hinzu.' },
+      { id: 'klang', type: 'seg', label: '🎹 Klang der eingebauten Lieder', short: 'Klang', def: 'orig',
+        choices: [['orig', '🎻 wie im Original'], ['klavier', '🎹 alles auf dem Klavier']],
+        note: 'Klavierstücke klingen immer nach Klavier. „Alles auf dem Klavier“ spielt auch die anderen eingebauten Lieder als Klavierfassung (eigene Lieder bleiben, wie sie sind).' },
+      { id: 'nachnoten', type: 'check', label: '🎼 Bei Klavierstücken genau an die Noten halten', short: 'Nach Noten', def: false,
+        note: 'Aus (Standard): Die Steine passen zum Takt und zur Musik, sind aber so ausgesucht, dass man sie gut spielen kann. An: Jeder Ton der Melodie ist ein Stein, und derselbe Ton liegt auf derselben Taste (tief = links, hoch = rechts; nur in sehr schnellen Läufen rückt er eine Taste weiter). Das ist bei schnellen Stücken deutlich schwerer.' },
+      { id: 'laenge', type: 'seg', label: 'Länge der Klavierstücke', short: 'Länge', def: 'ganz', advanced: true,
+        choices: [['ganz', '🎼 ganzes Stück'], ['kurz', '✂️ Kurzfassung (etwa 1 Minute)']] },
       { id: 'speed', type: 'seg', label: 'Start-Tempo', short: 'Start-Tempo', def: 'slow',
         choices: [['veryslow', '🐌 45 %'], ['slow', '🐢 60 %'], ['medium', '🐇 75 %'], ['fast', '🚀 90 %']] },
       { id: 'lives', type: 'seg', label: 'Herzen', def: '5', choices: [['3', '❤️ 3'], ['4', '❤️ 4'], ['5', '❤️ 5']] },
@@ -115,12 +131,17 @@
       return m && !m.missing ? { custom: true, id: m.id, title: m.title || 'Eigenes Lied', credit: SongLib.creditOf(m), meta: m, tier: SongLib.tier(m, 'rhythm', cfg && cfg.engine),
         engine: SongLib.engineFor(m, 'rhythm', cfg && cfg.engine) } : null;
     }
+    if (id.startsWith('piano:')) {
+      const x = Klavier.get(id.slice(6));
+      return x ? { custom: false, piano: true, id: x.id, title: `${x.title} – ${lastName(x.comp)}`, credit: `${x.title} – ${x.source}`, song: x, tier: tierOf(x.nps) } : null;
+    }
     const x = SONGS.find(y => y.id === id);
     return x ? { custom: false, id: x.id, title: x.title, credit: `Melodie: ${x.title} – ${x.source}`, song: x, tier: songTier(x) } : null;
   }
 
   function playlist() {
     if (cfg.song === 'all') return allSongs().map(x => songEntry(x.value)).filter(Boolean);
+    if (cfg.song === 'piano') return allSongs().filter(x => x.piano).map(x => songEntry(x.value)).filter(Boolean);
     if (cfg.song.startsWith('tier:')) {
       const t = parseInt(cfg.song.slice(5), 10);
       const l = allSongs().filter(x => x.tier && x.tier.tier === t).map(x => songEntry(x.value)).filter(Boolean);
@@ -165,6 +186,30 @@
         const l2 = chordPartner(lane);
         if (l2 >= 0) out.push(Object.assign(makeTile(time, time, l2), { chord: true }));
       }
+    });
+    return out;
+  }
+
+  // v3.1: Klavierstücke. Standard: spielbar ausgesucht, Spuren folgen der Melodie. „An die Noten halten“: jeder Melodieton
+  // ein Stein, gleicher Ton = gleiche Taste. In beiden Fällen liegt jeder Stein genau auf einem Ton des Stücks.
+  function tilesForPiano(song, t0, level, tempo) {
+    const picked = Klavier.pick(song.id, { level, tempo, notes: !!cfg.nachnoten, short: cfg.laenge === 'kurz' });
+    const n = s.lanes.length, hand = l => (fingerOf(s.lanes[l]) || 'L')[0], two = new Set(s.lanes.map((k, i) => hand(i))).size > 1;
+    let lanes;
+    if (cfg.nachnoten) { const map = Klavier.pitchLanes(picked.map(o => o.m), n); lanes = picked.map(o => map(o.m));
+      // schnelle Läufe: zwei verschiedene Töne hintereinander nie auf derselben Taste (eine weiter in Richtung der Melodie)
+      for (let i = 1; i < lanes.length; i++) {
+        const dz = picked[i].m - picked[i - 1].m;
+        if (dz && lanes[i] === lanes[i - 1] && (picked[i].t - picked[i - 1].t) / tempo < 0.3) { const l = lanes[i] + Math.sign(dz); lanes[i] = l < 0 ? 1 : l >= n ? n - 2 : l; }
+      }
+    }
+    else lanes = quasarLanes(picked.map(o => ({ t: o.t, z: o.m / 12 })), n, hand, tempo, two);
+    const out = [];
+    picked.forEach((o, i) => {
+      const nx = picked[i + 1], len = Math.min(o.d, nx ? nx.t - o.t - 0.14 * tempo : 9, 4 * tempo) / tempo, time = t0 + o.t / tempo, hold = cfg.holds && len >= 0.8;
+      out.push(makeTile(time, hold ? time + len * 0.88 : time, lanes[i]));
+      // beide Hände zusammen auf der „Eins“ → Doppel-Stein (nur wenn eingestellt)
+      if (cfg.chords !== 'off' && !hold && o.both && o.w >= 4) { const l2 = chordPartner(lanes[i]); if (l2 >= 0) out.push(Object.assign(makeTile(time, time, l2), { chord: true })); }
     });
     return out;
   }
@@ -300,7 +345,7 @@
   }
 
   // für automatische Tests (ändert nichts am Spiel)
-  window.TF_RHYTHM_TEST = { tempoFor, travelFor, mergeClose, tilesForSynth, practiceSpan, quasarLanes, set(c, st) { cfg = c; s = st; }, get state() { return s; } };
+  window.TF_RHYTHM_TEST = { tempoFor, travelFor, mergeClose, tilesForSynth, practiceSpan, quasarLanes, tilesForPiano, songChoices, playlist, set(c, st) { cfg = c; s = st; }, get state() { return s; } };
 
   // Zweite Spur für einen Doppel-Stein: nie derselbe Finger, je nach Einstellung andere Hand
   function chordPartner(lane) {
@@ -367,7 +412,7 @@
       skin: Cosmetics.get('rhythm', cfg.skin)
     };
     // v2.9: Instrumente schon laden, während die Lied-Angaben zu sehen sind
-    if (s.list[0].song && Klang.has(s.list[0].song)) Klang.load(ac, s.list[0].song).catch(() => {});
+    if (s.list[0].song) prepare(ac, s.list[0]).catch(() => {});
     App.show('rhythm');
     $('rhythm-kb').classList.toggle('hidden', !cfg.kb);
     $('rhythm-finger').classList.toggle('hidden', !cfg.finger);
@@ -391,10 +436,20 @@
   // v2.5: Bestwerte je eigenem Lied (Treffer-Quote und Punkte eines ganz gespielten Levels)
   function recordSong() {
     const e = s.entry, a = s.lvSnap;
-    if (!e || !e.custom || !a || s.practice || typeof SongLib === 'undefined' || !SongLib.recordBest) return;
+    if (!e || !a || s.practice || !(e.piano || (e.custom && SongLib.recordBest))) return;
     const c = s.counts, hits = c.perfect + c.good + c.ok - a.hits, miss = c.miss - a.miss;
     if (hits + miss < 8) return;
+    if (e.piano) { if (cfg.laenge !== 'kurz') { Klavier.record(e.id, Math.round(hits / (hits + miss) * 100), Math.round((s.tempo || 1) * 100)); s.pianoDone = (s.pianoDone || 0) + 1; } return; }
     SongLib.recordBest(e.id, 'rhythm', { pct: Math.round(hits / (hits + miss) * 100), score: s.score - a.score, tempo: Math.round((s.tempo || 1) * 100) });
+  }
+
+  // Womit wird ein eingebautes Lied gespielt? Klavierstück, Klavierfassung, Orchester oder (null) einfacher Klang
+  async function prepare(ac, entry) {
+    const song = entry.song;
+    if (entry.piano) await Klavier.load(song.id);
+    const arr = entry.piano ? Klavier.arr(song.id, cfg.laenge === 'kurz') : cfg.klang === 'klavier' ? Klavier.version(song) : Klang.has(song) ? arrangeSong(song) : null;
+    if (arr) await Klang.load(ac, arr);
+    return arr;
   }
 
   async function nextLevel() {
@@ -472,23 +527,35 @@
     } else {
       const song = entry.song;
       // v2.9: Lieder mit Original-Vorlage spielt ein kleines Orchester (echte Instrumenten-Töne, js/orchestra.js)
-      let orch = Klang.has(song);
-      if (orch) {
-        s.banner = { text: `Level ${s.level}`, sub: 'Instrumente werden gestimmt … (frei tippen zum Einspielen, zählt nicht)', until: ac.currentTime + 60 };
-        try { await Klang.load(ac, song); } catch (e) { orch = false; }
-        if (gone()) return;
+      let arr = null;
+      s.banner = { text: `Level ${s.level}`, sub: `${entry.piano || cfg.klang === 'klavier' ? 'Der Flügel wird gestimmt' : 'Instrumente werden gestimmt'} … (frei tippen zum Einspielen, zählt nicht)`, until: ac.currentTime + 60 };
+      try { arr = await prepare(ac, entry); } catch (e) { arr = null; }
+      if (gone()) return;
+      if (entry.piano && !arr) {
+        // Noten oder Flügel fehlen: Stück überspringen
+        s.banner = { text: 'Stück konnte nicht geladen werden', sub: entry.title, until: ac.currentTime + 2 };
+        s.list = s.list.filter(x => x !== entry);
+        if (!s.list.length) { gameOver(true); return; }
+        s.listPos = Math.max(0, s.listPos - 1); s.level--; setTimeout(() => { if (!gone()) nextLevel(); }, 1500); return;
       }
       s.beatLines = null;
       s.tempo = tempoFor(s.level);
       s.spb = 60 / (song.bpm * s.tempo);
-      const countIn = song.beatsPerBar * (s.level === 1 ? 2 : 1);
+      // einzählen: 2 Takte im ersten Level, sonst einer (mindestens 3 Schläge, bei langsamen Stücken höchstens etwa 6 s)
+      let countIn = song.beatsPerBar * (s.level === 1 ? 2 : 1);
+      if (entry.piano) { while (countIn < 3) countIn += song.beatsPerBar; while (countIn > Math.max(3, song.beatsPerBar) && countIn * s.spb > 6.5) countIn -= song.beatsPerBar; if (countIn * s.spb > 6.5) countIn = Math.max(2, Math.floor(6.5 / s.spb)); }
       const t0 = ac.currentTime + pause + countIn * s.spb;
-      if (orch) { countTicks(song, s.spb, t0, countIn, s.channel); s.orch = Klang.play(ac, song, s.spb, t0, s.channel).start(); }
+      if (arr) { countTicks(song, s.spb, t0, countIn, s.channel); s.orch = Klang.play(ac, arr, s.spb, t0, s.channel).start(); }
       else scheduleSynth(song, s.spb, t0, countIn, s.channel);
-      const newTiles = mergeClose(tilesForSynth(song, s.spb, t0));
+      const newTiles = mergeClose(entry.piano ? tilesForPiano(song, t0, s.level, s.tempo) : tilesForSynth(song, s.spb, t0));
       s.tiles.push(...newTiles);
       s.levelStart = t0;
       s.levelEnd = Math.max(...newTiles.map(t => t.end)) + 1.0;
+      if (entry.piano) {
+        const lat = songLat();
+        s.beatLines = arr.beats.map(b => t0 + b * s.spb + lat);
+        s.levelEnd = Math.max(s.levelEnd, t0 + arr.end * s.spb + 0.6);   // das Stück darf ausklingen
+      }
     }
     s.levelNotes = s.tiles.filter(t => t.time >= s.levelStart).length;
     s.banner = s.practice && entry.custom
@@ -817,7 +884,11 @@
     konzert:   { white: ['#fffdf4', '#ebe3cf'], whiteDown: ['#d6ccb2', '#b9ad90'], black: ['#1a1a1e', '#000000'], edge: '#2a1a10', text: '#1b1b1f', felt: '#9a1424', frame: ['#2a0a10', '#120306'], gold: true },
     jazz:      { white: ['#f6e7c4', '#dcc79a'], whiteDown: ['#c9a96a', '#a88a50'], black: ['#2a1a12', '#0c0705'], edge: '#3a2414', text: '#2a1608', felt: '#1f5a3a', frame: ['#3a2216', '#1c0f08'], gold: true },
     spielzeug: { white: ['#ffffff', '#f3eefc'], whiteDown: ['#ffd6ec', '#ffb3d9'], black: ['#ff6fae', '#d9468a'], edge: '#b06ad9', text: '#5a3a8a', felt: '#ffd34e', frame: ['#8fd3ff', '#5fb0ea'] },
-    kristall:  { white: ['#e8f8ff', '#b9e4f7'], whiteDown: ['#9fd8f2', '#6fc0e6'], black: ['#1d4a6e', '#0b2236'], edge: '#5ab4e0', text: '#0b3050', felt: '#bff4ff', frame: ['#0e3a5a', '#061c30'] }
+    kristall:  { white: ['#e8f8ff', '#b9e4f7'], whiteDown: ['#9fd8f2', '#6fc0e6'], black: ['#1d4a6e', '#0b2236'], edge: '#5ab4e0', text: '#0b3050', felt: '#bff4ff', frame: ['#0e3a5a', '#061c30'] },
+    // v3.1
+    notenregen: { white: ['#fff6df', '#ead9b0'], whiteDown: ['#d9c08a', '#bfa066'], black: ['#33240f', '#150d04'], edge: '#6b4f22', text: '#2b1c08', felt: '#b8862b', frame: ['#2c2010', '#150e06'], gold: true },
+    mondsee:   { white: ['#eef3ff', '#c9d5f0'], whiteDown: ['#a9bce6', '#879ed0'], black: ['#1c2748', '#080d20'], edge: '#5a6ea8', text: '#101a38', felt: '#cfdcff', frame: ['#121b38', '#060a1a'] },
+    salon:     { white: ['#fff4dc', '#e3cfa4'], whiteDown: ['#d1b378', '#b0905a'], black: ['#3a1d12', '#160905'], edge: '#5b2f1a', text: '#2e170b', felt: '#7d1f2b', frame: ['#4a2415', '#241008'], gold: true }
   };
   // v24: Klavier-Zeichnungen für die Hintergründe (Seitenansicht Flügel, Klavier, Spielzeugklavier)
   function grandPiano(x, y, sc, body, lid, keys, flip) {
@@ -999,6 +1070,48 @@
       cur(0, W * 0.07, 1); cur(W, W * 0.07, -1);
       ctx.fillStyle = '#8a0f22'; ctx.fillRect(0, 0, W, 26); ctx.fillStyle = '#c9a227'; ctx.fillRect(0, 26, W, 3);
       for (let x = 0; x < W; x += 40) { ctx.fillStyle = '#a3142a'; ctx.beginPath(); ctx.arc(x + 20, 26, 20, 0, Math.PI); ctx.fill(); }
+    } else if (skin === 'notenregen') {
+      // dunkles Pergament, goldene Notenzeilen, die Noten ziehen langsam vorbei
+      g(['#2a1d0c', '#1d1408', '#120c05']);
+      const gap = Math.max(9, H * 0.017), step = Math.max(150, H * 0.24);
+      for (let k = 0, y = H * 0.08; y < H; k++, y += step) {
+        const wave = x => Math.sin(x * 0.006 + k * 1.7) * gap * 1.6;
+        ctx.strokeStyle = 'rgba(226,186,104,0.30)'; ctx.lineWidth = 1.2;
+        for (let l = 0; l < 5; l++) { ctx.beginPath(); for (let x = 0; x <= W + 20; x += 20) ctx.lineTo(x, y + l * gap + wave(x)); ctx.stroke(); }
+        const sp = 92, off = (t * (9 + k * 3)) % sp, first = Math.floor(t * (9 + k * 3) / sp);
+        for (let i = -1; i * sp - off < W + 40; i++) {
+          const r = Math.abs(Math.sin((i + first) * 12.9 + k * 78.2) * 43758.5) % 1, x = i * sp - off + r * 24, yy = y + Math.round(r * 8) * gap / 2 + wave(x);
+          ctx.fillStyle = ctx.strokeStyle = `rgba(240,204,128,${0.34 + 0.2 * r})`; ctx.lineWidth = 2; ctx.save(); ctx.translate(x, yy); ctx.rotate(-0.35); ctx.beginPath(); ctx.ellipse(0, 0, gap * 0.72, gap * 0.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+          const up = r > 0.45, sx = x + (up ? 1 : -1) * gap * 0.64, ey = yy + (up ? -1 : 1) * gap * 3.4; ctx.beginPath(); ctx.moveTo(sx, yy); ctx.lineTo(sx, ey); if ((i + first) % 3 === 0) ctx.quadraticCurveTo(sx + gap * 0.4, ey + (up ? 1 : -1) * gap, sx + gap * 1.3, ey + (up ? 1 : -1) * gap * 1.6); ctx.stroke();
+        }
+      }
+    } else if (skin === 'mondsee') {
+      // Nacht am See: der Flügel steht auf dem Steg, der Mond spiegelt sich
+      g(['#060b20', '#101c44', '#24386c']); const hz = H * 0.62, mx = W * 0.8, my = H * 0.17, mr = Math.min(W, H) * 0.075;
+      for (let k = 0; k < 90; k++) { const a = Math.abs(Math.sin(k * 91.7) * 9301) % 1, b = Math.abs(Math.sin(k * 47.3) * 4957) % 1; ctx.fillStyle = `rgba(255,255,255,${0.25 + 0.35 * Math.abs(Math.sin(t * 0.7 + k))})`; ctx.fillRect(a * W, b * hz * 0.85, 1.8, 1.8); }
+      const mg = ctx.createRadialGradient(mx, my, mr * 0.6, mx, my, mr * 5); mg.addColorStop(0, 'rgba(214,226,255,0.42)'); mg.addColorStop(1, 'rgba(214,226,255,0)'); ctx.fillStyle = mg; ctx.fillRect(0, 0, W, hz);
+      ctx.fillStyle = '#eef2ff'; ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = 'rgba(150,166,210,0.4)'; [[-0.3, -0.2, 0.2], [0.25, 0.25, 0.26], [0.2, -0.4, 0.12]].forEach(([x, y, r]) => { ctx.beginPath(); ctx.arc(mx + x * mr, my + y * mr, r * mr, 0, Math.PI * 2); ctx.fill(); });
+      [['#16244f', 0.16, 0.004, 0], ['#0e1838', 0.09, 0.008, 2]].forEach(([col, a, f, p]) => { ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(0, hz); for (let x = 0; x <= W + 12; x += 12) ctx.lineTo(x, hz - H * a * (0.55 + 0.45 * Math.sin(x * f + p))); ctx.lineTo(W, hz); ctx.fill(); });
+      const wg = ctx.createLinearGradient(0, hz, 0, H); wg.addColorStop(0, '#1d3266'); wg.addColorStop(1, '#070d22'); ctx.fillStyle = wg; ctx.fillRect(0, hz, W, H - hz);
+      for (let k = 0; k < 16; k++) { const y = hz + 5 + k * k * (H - hz) / 256, w = mr * (0.5 + k * 0.1) * (0.7 + 0.3 * Math.sin(t * 1.2 + k * 1.9)); ctx.fillStyle = `rgba(226,234,255,${0.5 - k * 0.026})`; ctx.fillRect(mx - w + Math.sin(t * 0.8 + k) * 4, y, w * 2, 2.4); }
+      const sc = Math.max(0.6, Math.min(1.15, H / 680)), px = W * 0.13, py = H * 0.86; ctx.fillStyle = '#0a0f22'; for (let x = 20; x < W * 0.27; x += W * 0.08) ctx.fillRect(x, py, 9, H - py);
+      ctx.fillStyle = '#26304e'; ctx.fillRect(0, py, W * 0.28, 12 * sc); ctx.fillStyle = 'rgba(214,226,255,0.35)'; ctx.fillRect(0, py, W * 0.28, 2);
+      grandPiano(px, py, sc, '#05070f', '#141b34', '#eef2ff', 0);
+      ctx.strokeStyle = '#0a1024'; ctx.lineWidth = 3; for (let k = 0; k < 16; k++) { const x = W * 0.86 + k * W * 0.0095, h = H * (0.1 + 0.08 * Math.abs(Math.sin(k * 5.1))), s0 = Math.sin(t * 0.8 + k * 0.5) * 5; ctx.beginPath(); ctx.moveTo(x, H); ctx.quadraticCurveTo(x, H - h * 0.6, x + s0, H - h); ctx.stroke(); if (k % 3 === 0) { ctx.fillStyle = '#141c38'; ctx.beginPath(); ctx.ellipse(x + s0, H - h, 4, 14, s0 * 0.02, 0, Math.PI * 2); ctx.fill(); } }
+    } else if (skin === 'salon') {
+      // alter Salon: Tapete, Kerzenleuchter, Flügel auf dem Teppich
+      g(['#231014', '#33161b', '#1b0b0d']); const fl = H * 0.8, sc = Math.max(0.6, Math.min(1.1, H / 700));
+      for (let x = 0, k = 0; x < W; x += 34, k++) { ctx.fillStyle = k % 2 ? 'rgba(226,150,110,0.07)' : 'rgba(0,0,0,0.10)'; ctx.fillRect(x, 0, 34, fl); ctx.fillStyle = 'rgba(214,170,96,0.16)'; ctx.fillRect(x, 0, 1.5, fl); }
+      ctx.fillStyle = '#3d2014'; ctx.fillRect(0, fl - 46 * sc, W, 46 * sc); ctx.fillStyle = '#c9a227'; ctx.globalAlpha = 0.5; ctx.fillRect(0, fl - 48 * sc, W, 2); ctx.globalAlpha = 1; ctx.fillStyle = '#2a140b'; ctx.fillRect(0, fl, W, H - fl);
+      [[0.13, 0], [0.87, 1]].forEach(([fx, flip]) => {
+        ctx.fillStyle = '#5a1522'; ctx.beginPath(); ctx.ellipse(W * fx, H * 0.93, 190 * sc, 26 * sc, 0, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = 'rgba(201,162,39,0.6)'; ctx.lineWidth = 3; ctx.stroke();
+        grandPiano(W * fx, H * 0.93, sc, '#2a120a', '#4a2415', '#fff4dc', flip);
+      });
+      [0.06, 0.24, 0.76, 0.94].forEach((fx, i) => {   // Wandleuchter mit drei Kerzen
+        const x = W * fx, y = H * 0.36; ctx.strokeStyle = '#c9a227'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(x, y + 44); ctx.lineTo(x, y); ctx.moveTo(x - 26, y); ctx.quadraticCurveTo(x, y + 40, x + 26, y); ctx.stroke();
+        [-26, 0, 26].forEach((dx, k) => { const f = 1 + 0.12 * Math.sin(t * 5 + i * 2 + k * 1.7), cg = ctx.createRadialGradient(x + dx, y - 34, 1, x + dx, y - 34, 90 * f); cg.addColorStop(0, 'rgba(255,196,96,0.30)'); cg.addColorStop(1, 'rgba(255,170,60,0)'); ctx.fillStyle = cg; ctx.fillRect(x + dx - 100, y - 134, 200, 200);
+          ctx.fillStyle = '#f6e8c8'; ctx.fillRect(x + dx - 4, y - 24, 8, 24); ctx.fillStyle = '#ffce5c'; ctx.beginPath(); ctx.moveTo(x + dx, y - 42 * f); ctx.quadraticCurveTo(x + dx + 7, y - 30, x + dx, y - 25); ctx.quadraticCurveTo(x + dx - 7, y - 30, x + dx, y - 42 * f); ctx.fill(); });
+      });
     } else if (skin === 'jazz') {
       // Jazzbar: Backsteinwand, Klavier und Flügel, Neonschild, Lampen, Rauch und Noten
       g(['#1c0f0a', '#2a1610', '#140a06']);

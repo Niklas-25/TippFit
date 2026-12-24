@@ -248,6 +248,7 @@ function importV30(data, mode) {
       const h = S.obj(here[st]) || { ends: {}, seen: [] };
       h.ends = Object.assign(S.dates(x.ends, k => id.test(k)), S.obj(h.ends) || {});
       h.seen = [...new Set((Array.isArray(h.seen) ? h.seen : []).concat((Array.isArray(x.seen) ? x.seen : []).filter(k => typeof k === 'string' && id.test(k))))].slice(0, 200);
+      h.went = [...new Set((Array.isArray(h.went) ? h.went : []).concat((Array.isArray(x.went) ? x.went : []).filter(k => typeof k === 'string' && /^[\w-]{1,30}:\d{1,2}$/.test(k))))].slice(0, 300);
       here[st] = h;
     }
     Store.set('story_progress', here);
@@ -267,6 +268,13 @@ function importV30(data, mode) {
     const own = keep ? Store.get('story_own', []) : [];
     data.storyOwn.slice(0, 30).forEach(o => { if (S.obj(o) && typeof o.id === 'string' && id.test(o.id) && !own.some(x => x.id === o.id) && S.str(o.text, 1500)) own.push({ id: o.id, story: S.str(o.story, 30), end: S.str(o.end, 80), text: S.str(o.text, 1500), date: S.validDate(o.date) ? o.date : new Date().toISOString() }); });
     Store.set('story_own', own.slice(-30));
+  }
+  // v3.1: ganz gespielte Klavierstücke
+  const pb = S.obj(data.pianoBest);
+  if (pb) {
+    const here = keep ? Store.get('piano_best', {}) : {}, num = (v, m) => typeof v === 'number' && v >= 0 && v <= m ? Math.round(v) : 0;
+    for (const k of Object.keys(pb).slice(0, 200)) { const x = S.obj(pb[k]); if (!x || !id.test(k) || k in Object.prototype) continue; const o = S.obj(here[k]) || {}; here[k] = { pct: Math.max(num(o.pct, 100), num(x.pct, 100)), tempo: Math.max(num(o.tempo, 300), num(x.tempo, 300)) }; }
+    Store.set('piano_best', here);
   }
   if (S.obj(data.secrets)) Store.set('secrets', Object.assign(S.dates(data.secrets, k => id.test(k)), keep ? Store.get('secrets', {}) : {}));
   if (Array.isArray(data.flightWish)) Store.set('flight_wish', [...new Set((keep ? Store.get('flight_wish', []) : []).concat(data.flightWish.filter(x => typeof x === 'string' && x.length <= 8 && !/[<>&"']/.test(x))))].slice(0, 200));
@@ -373,7 +381,7 @@ const History = {
       // v2.4: Angaben der eigenen Lieder (ohne Musikdatei) – auf dem neuen Rechner nur noch die Datei neu wählen
       songMetas: typeof SongLib !== 'undefined' ? SongLib.exportMetas() : [],
       orbitSongs: Store.get('orbit_songprog', {}),
-      songBest: Store.get('song_best', {}),
+      songBest: Store.get('song_best', {}), pianoBest: Store.get('piano_best', {}),
       purchases: Store.get('purchases', {}), seenAch: Store.get('seenAch', ''), garage: Store.get('garage', null), hangar: Store.get('hangar', null), keystats: Store.get('keystats', null), letterCount: (typeof KeyStats !== 'undefined' ? (KeyStats.save(), Store.get('letterCount', null)) : null),
       // Einstellungen (ohne Ton-Verzögerung – die hängt vom Gerät ab)
       settings: (() => { const st = Settings.get(); return { theme: st.theme, sfxPack: st.sfxPack, music: st.music, sfx: st.sfx, dailyGoal: st.dailyGoal, beatEngine: st.beatEngine, beatEngineOrbit: st.beatEngineOrbit, syncSong: st.syncSong }; })(),
@@ -570,7 +578,7 @@ const History = {
 
   // all = true: auch Profil, Käufe und Einstellungen (beim „Ersetzen“ eines Kontos)
   clear(all) {
-    ['history', 'historyArchive', 'lessons', 'lessonProgress', 'achievements', 'typedLogs', 'keystats', 'letterCount', 'finaleShown', 'raceSeen', 'orbit_progress', 'orbit_songprog', 'song_best', 'story_progress', 'story_saves', 'secrets', 'flight_wish'].forEach(k => Store.remove(k));
+    ['history', 'historyArchive', 'lessons', 'lessonProgress', 'achievements', 'typedLogs', 'keystats', 'letterCount', 'finaleShown', 'raceSeen', 'orbit_progress', 'orbit_songprog', 'song_best', 'piano_best', 'story_progress', 'story_saves', 'secrets', 'flight_wish'].forEach(k => Store.remove(k));
     if (all) ['purchases', 'name', 'klasse', 'avatar', 'seenAch', 'garage', 'hangar', 'story_own', 'orbit_custom', 'orbit_tracks', 'library_journal', 'customTexts', 'weak_int', 'lessonOptions', 'bgx_dayLoc']
       .concat(Object.keys(MODES).map(m => 'setup_' + m)).forEach(k => Store.remove(k));
     this._cache = null;

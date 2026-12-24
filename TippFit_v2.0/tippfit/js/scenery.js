@@ -1,5 +1,5 @@
 // =====================================================================
-// v3.0: LANDSCHAFTEN für „Papierflieger“ (ziehen vorbei) und „Tipp-Abenteuer“ (Bühnenbild)
+// v3.0: LANDSCHAFTEN für den „Papierflieger“ (ziehen vorbei)
 // Scenery.draw(ctx, w, h, id, { x: Weg in Pixeln, t: Sekunden })
 // Alles ist gemalt (Canvas), keine Bilder. Eine neue Landschaft = ein Eintrag in P und in LIST.
 // =====================================================================

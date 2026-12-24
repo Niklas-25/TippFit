@@ -101,7 +101,9 @@ const Achievements = (() => {
           flightGold: f.reduce((a, s) => a + ex(s, 'gold'), 0), flightStreak: max(f.map(s => ex(s, 'streak'))), flightTop: max(f.map(s => ex(s, 'top'))),
           flightStorm: max(f.filter(s => s.extra && s.extra.storm).map(s => s.metrics.dist || 0)),
           storyEnds: st.ends, storyFull: st.full, storyStarted: st.started, storyScenes: by('story').reduce((a, s) => a + ex(s, 'scenes'), 0),
-          secrets: typeof Secrets !== 'undefined' ? Secrets.count() : 0
+          storyWays: st.ways || 0, secrets: typeof Secrets !== 'undefined' ? Secrets.count() : 0,
+          // v3.1: ganz gespielte Klavierstücke
+          pianoDone: typeof Klavier !== 'undefined' ? Klavier.played() : 0, pianoPct: typeof Klavier !== 'undefined' ? max(Object.values(Klavier.best()).map(x => x.pct || 0)) : 0
         };
       })(),
       // allgemeine Ziele (auch gut erreichbar, wenn man noch langsam tippt)
@@ -248,13 +250,21 @@ const Achievements = (() => {
     v => v === 1 ? 'Eine Geschichte ganz erforscht' : `${v} Geschichten ganz erforscht`, v => `Finde bei ${v === 1 ? 'einer Geschichte' : v + ' Geschichten'} jedes einzelne Ende.`, st => st.storyFull);
   tiers('Seitenzahl', '📃', [10, 50, 150, 400, 1000, 2500],
     v => `${n(v)} Szenen getippt`, v => `Tippe im Tipp-Abenteuer insgesamt ${n(v)} Szenen ab.`, st => st.storyScenes);
+  // v3.1: Wege an den Kreuzungen und Klavierstücke
+  const allWays = ST.reduce((a, x) => a + Object.values(x.nodes).reduce((b, k) => b + k.c.length, 0), 0) || 1, nKl = typeof Klavier !== 'undefined' ? Klavier.LIST.length : 45;
+  tiers('Neue Wege', '🧭', [5, 20, 50, 100, 175, allWays],
+    v => v === allWays ? 'Jeden Weg gegangen' : `${v} verschiedene Wege`, v => v === allWays ? `Wähle an jeder Kreuzung aller Geschichten jeden Weg einmal (${v} Wege).` : `Wähle im Tipp-Abenteuer ${v} verschiedene Wege. Die Wegekarte zeigt, welche noch neu sind.`, st => st.storyWays);
+  tiers('Klavierstücke', '🎹', [1, 3, 6, 12, 20, 30, nKl],
+    v => v === 1 ? 'Dein erstes Klavierstück' : v === nKl ? 'Alle Klavierstücke' : `${v} Klavierstücke`, v => `Spiele bei Takt-Tasten ${v === 1 ? 'ein Klavierstück' : v + ' verschiedene Klavierstücke'} in voller Länge.`, st => st.pianoDone);
+  tiers('Klavier-Treffer', '🎯', [80, 90, 95, 100],
+    v => v === 100 ? 'Ein Klavierstück ohne Fehler' : `Klavierstück mit ${v} % getroffen`, v => `Triff in einem ganzen Klavierstück ${v === 100 ? 'jeden Stein' : `mindestens ${v} % der Steine`}.`, st => st.pianoPct);
   tiers('Geheimnisse', '🤫', [1, 3, 6, 10, 15, typeof Secrets !== 'undefined' ? Secrets.LIST.length : 21],
     v => v === 1 ? 'Da war doch was' : v >= 20 ? 'Nichts bleibt verborgen' : `${v} Geheimnisse`, v => `Entdecke ${v === 1 ? 'ein Geheimnis' : v + ' Geheimnisse'} in „Papierflieger“ und „Tipp-Abenteuer“.`, st => st.secrets);
 
   // v16: Legenden-Erfolge – die neuen, sehr großen Ziele für Dauer-Spieler (eigene Diamant-Medaille)
   const OLD_COUNT = { 'Fleiß': 10, 'Übungszeit': 13, 'Anschläge': 10, 'Dranbleiben': 8, 'Übungstage': 7, 'Sorgfalt': 7, 'Fehlerfrei': 4, 'Münzen': 6,
     'Ballon-Punkte': 8, 'Ballon-Profi': 5, 'Ballon-Level': 7, 'Reaktion': 8, 'Reaktion-Level': 7, 'Reaktion-Treffer': 5, 'Takt-Level': 7, 'Takt-Perfekt': 7,
-    'Takt-Punkte': 6, 'Rennen-Level': 8, 'Rennen-Siege': 6, 'Tempo': 11, 'Tempo-Tests': 6, 'Wörter': 6, 'Wort-Sprints': 5, 'Flugweite': 6, 'Reisekilometer': 4, 'Goldene Wörter': 5, 'Flugkunst': 4, 'Höchsttempo': 3, 'Sturmflieger': 3, 'Enden-Sammlung': 7, 'Seitenzahl': 4 };
+    'Takt-Punkte': 6, 'Rennen-Level': 8, 'Rennen-Siege': 6, 'Tempo': 11, 'Tempo-Tests': 6, 'Wörter': 6, 'Wort-Sprints': 5, 'Flugweite': 6, 'Reisekilometer': 4, 'Goldene Wörter': 5, 'Flugkunst': 4, 'Höchsttempo': 3, 'Sturmflieger': 3, 'Enden-Sammlung': 7, 'Neue Wege': 4, 'Klavierstücke': 5, 'Seitenzahl': 4 };
   { const seen = {}; LIST.forEach(a => { seen[a.cat] = (seen[a.cat] || 0) + 1; if (OLD_COUNT[a.cat] && seen[a.cat] > OLD_COUNT[a.cat]) a.epic = true; }); }
   // Wort-Sprint-WPM: Legenden sind alle Ziele über 80
   LIST.forEach(a => { if (a.cat === 'Wort-Sprint' && a.target > 80) a.epic = true; });
@@ -265,13 +275,13 @@ const Achievements = (() => {
     { id: 'lesson', icon: '📘', label: 'Lektionen', cats: ['Lektionen', 'Sternesammler'] },
     { id: 'balloon', icon: '🎈', label: 'Ballon', cats: ['Ballon-Punkte', 'Ballon-Profi', 'Ballon-Level'] },
     { id: 'reaction', icon: '⚡', label: 'Reaktion', cats: ['Reaktion', 'Reaktion-Level', 'Reaktion-Treffer'] },
-    { id: 'rhythm', icon: '🎵', label: 'Takt-Tasten', cats: ['Takt-Level', 'Takt-Perfekt', 'Takt-Punkte'] },
+    { id: 'rhythm', icon: '🎵', label: 'Takt-Tasten', cats: ['Takt-Level', 'Takt-Perfekt', 'Takt-Punkte', 'Klavierstücke', 'Klavier-Treffer'] },
     { id: 'race', icon: '🏎️', label: 'Tipp-Rennen', cats: ['Rennen-Level', 'Rennen-Siege'] },
     { id: 'speed', icon: '⏱️', label: 'Tempo-Test', cats: ['Tempo', 'Genauigkeit', 'Tempo-Tests'] },
     { id: 'words', icon: '🔤', label: 'Wort-Sprint', cats: ['Wort-Sprint', 'Wörter', 'Wort-Sprints'] },
     { id: 'orbit', icon: '🪐', label: 'Planeten-Tanz', cats: ['Planeten-Level', 'Planeten-Perfekt', 'Planeten-Sterne'] },
     { id: 'flight', icon: '✈️', label: 'Papierflieger', cats: ['Flugweite', 'Reisekilometer', 'Goldene Wörter', 'Flugkunst', 'Höchsttempo', 'Sturmflieger'] },
-    { id: 'story', icon: '📖', label: 'Tipp-Abenteuer', cats: ['Enden-Sammlung', 'Bücherregal', 'Kartograf', 'Seitenzahl'] },
+    { id: 'story', icon: '📖', label: 'Tipp-Abenteuer', cats: ['Enden-Sammlung', 'Bücherregal', 'Kartograf', 'Neue Wege', 'Seitenzahl'] },
     { id: 'secret', icon: '🤫', label: 'Geheimnisse', cats: ['Geheimnisse'] },
     { id: 'songs', icon: '🎧', label: 'Eigene Lieder', cats: ['Eigene Lieder', 'Lieder-Sterne', 'Lieder-Tempo', 'Lieder-Treffer'] }
   ];

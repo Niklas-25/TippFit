@@ -38,7 +38,7 @@ const BG = (() => {
   const inGame = () => GAMES.includes(document.body.dataset.screen);
   const runInGame = () => cfg().bgInGame === 'on';
   const motionOff = () => Settings.motionOff();
-  function frozen() { return (inGame() && !runInGame()) || motionOff(); }
+  function frozen() { return (inGame() && !runInGame()) || motionOff() || document.body.dataset.screen === 'story'; }   // v3.1: im Tipp-Abenteuer liegt die Bühne davor
 
   // ---------- Werkzeuge für die Szenen ----------
   const U = {

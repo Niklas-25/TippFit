@@ -130,11 +130,12 @@ const Profile = (() => {
   }
 
   // ---------- Getippter Text der letzten Tempo-Tests (für das PDF) ----------
+  // Tipp-Abenteuer (s = 'S'): js/storylog.js.
   // Abschrift vom Blatt: getippter Text (c) und Vorlage (e), Kennzeichen s = 'X'. Die Korrektur wird daraus neu berechnet.
   function storeTypedLog(id, log) {
-    if (!id || !log || !(log.length || log.tokens)) return;
+    if (!id || !log || !(log.length || log.tokens || log.scenes)) return;
     const all = Store.get('typedLogs', {});
-    all[id] = log.tokens ? { c: log.typed, s: 'X', e: log.src } : { c: log.map(x => x[0]).join(''), s: log.map(x => x[1][0]).join(''), e: log.map(x => x[2]).join('') };
+    all[id] = log.scenes ? { c: JSON.stringify(log.scenes), s: 'S', e: '' } : log.tokens ? { c: log.typed, s: 'X', e: log.src } : { c: log.map(x => x[0]).join(''), s: log.map(x => x[1][0]).join(''), e: log.map(x => x[2]).join('') };
     const ids = Object.keys(all);
     while (ids.length > 25) delete all[ids.shift()];   // nur die letzten 25 aufheben
     Store.set('typedLogs', all);
@@ -142,6 +143,7 @@ const Profile = (() => {
   function typedLogFor(id) {
     const x = Store.get('typedLogs', {})[id];
     if (!x) return null;
+    if (x.s === 'S') return StoryLog.unpack(x.c);   // v3.1: Geschichte, Szene für Szene
     if (x.s === 'X') return { tokens: Exam.evaluate(x.c, x.e).tokens };
     const st = { o: 'ok', f: 'fixed', w: 'wrong' };
     return [...x.c].map((c, i) => [c, st[x.s[i]], x.e[i]]);
