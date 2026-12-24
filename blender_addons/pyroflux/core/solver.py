@@ -367,7 +367,8 @@ class Solver:
             kernel('combust')(
                 self.dims, scalar_img=self.scalar, solid_tx=self._bc(sim)['solid_tx'],
                 has_solid=self.has_solid, dims=self.dims, dt=dt, ignition=sim.ignition / KILO,
-                burn_rate=sim.burn_rate, needs_air=sim.needs_air, blue_base=sim.blue_base, radiation=sim.radiation, heat=sim.heat / KILO, flame_gain=sim.flame_gain,
+                burn_rate=sim.burn_rate, needs_air=sim.needs_air, blue_base=sim.blue_base, radiation=sim.radiation,
+                heat=sim.heat / KILO, flame_gain=sim.flame_gain,
                 burn_smoke=sim.burn_smoke, extinction=sim.extinction / KILO, soot=sim.soot,
                 keep=[max(0.0, 1.0 - f) ** dt for f in (sim.smoke_fade, sim.temperature_fade,
                                                         sim.fuel_fade, sim.flame_fade)],

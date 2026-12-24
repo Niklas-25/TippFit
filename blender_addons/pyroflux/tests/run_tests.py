@@ -28,7 +28,7 @@ except ImportError:  # the bpy module does not add Blender's bundled packages to
 NAMES = [a for a in sys.argv[1:] if a.split('.')[0].endswith('Tests')]
 
 import pyroflux
-from pyroflux import export, lights, material, mesh, nodes, presets, runtime, snapshot, tune
+from pyroflux import lights, material, mesh, nodes, presets, runtime, snapshot, tune
 from pyroflux.core.params import Emitter, Force, Frame, Grid, RenderParams, Shape, SimParams
 from pyroflux.core.solver import Solver
 

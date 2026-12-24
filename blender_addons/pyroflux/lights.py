@@ -402,7 +402,8 @@ def sync(domain, values):
 
 def color_key(v):
     """Settings a bake of the lamps depends on. The brightness is not one of them."""
-    parts = [v.fire_lamps, *v.flame_temp, v.use_blackbody, v.density, v.flame_opacity, v.glow_contrast, v.fuel_glow, *v.fuel_color]
+    parts = [v.fire_lamps, *v.flame_temp, v.use_blackbody, v.density, v.flame_opacity, v.glow_contrast,
+             v.fuel_glow, *v.fuel_color]
     parts += [v.blackbody_scale] if v.use_blackbody else [*v.flame_low, *v.flame_mid, *v.flame_high]
     return " ".join(f"{float(p):.4g}" for p in parts)
 
