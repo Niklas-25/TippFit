@@ -15,7 +15,9 @@ void main()
     float b = burning(s.y, s.z, ignition, needs_air);
     b = s.z * (1.0 - exp(-burn_rate * dt * b / s.z));
     s.z -= b;
-    s.y += b * heat;
+    /* Hotter than about 2600 K nothing burns in air, no matter how much fuel there is. */
+    float room = max(2.6 - s.y, 1e-3);
+    s.y += room * (1.0 - exp(-b * heat / room));
     /* Soot grows on soot: fresh fuel burns blue at first, further up the flame turns yellow. */
     s.w += b * flame_gain * mix(1.0, min(0.1 + s.w * 15.0, 1.0), blue_base);
     s.x += b * burn_smoke;
@@ -25,8 +27,6 @@ void main()
     s.w -= lost;
     s.x += lost * soot;
   }
-  /* Glowing soot radiates its heat away, exact solution of T' = -radiation T^4. */
-  s.y /= pow(1.0 + 3.0 * radiation * dt * s.y * s.y * s.y, 1.0 / 3.0);
   s = max(s * keep - loss * dt, vec4(0.0));
   s = min(s, vec4(16.0));
   /* Flush tiny values so that empty tiles become inactive again. */

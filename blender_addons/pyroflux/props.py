@@ -88,6 +88,7 @@ class PYROFLUX_PG_domain(bpy.types.PropertyGroup):
     needs_air: _f("Needs Air", _S.needs_air, hi=1.0, subtype='FACTOR', desc="1 burns only where fuel mixes with air, in thin sheets with a dark core. 0 brings its own air, like in explosives")
     mixing: _f("Mixing", _S.mixing, soft=50.0, desc="How fast heat, fuel and flame mix with the air [cm²/s]. About 0.5 for candles, more for large fires")
     blue_base: _f("Blue Base", _S.blue_base, hi=1.0, subtype='FACTOR', desc="Delays the glowing soot, so that fresh fuel burns blue at first")
+    absorption: _f("Self Absorption", _S.absorption, soft=20.0, desc="[1/m] Thick flames keep their heat inside, only the surface cools and turns dark. 0: every part cools alike")
     radiation: _f("Radiation", _S.radiation, soft=3.0, desc="Cooling by the glow, much faster for hot flames. Gives tips an orange and red colour")
     burn_rate: _f("Burn Rate", _S.burn_rate, soft=20.0, desc="How fast fuel is used up [1/s]")
     heat: _f("Heat Gain", _S.heat, soft=5000.0, desc="Temperature gained per unit of fuel [K]")

@@ -159,7 +159,7 @@ Simulation = _node(
     output=('Simulation', "Simulation"))
 Combustion = _node(
     'Combustion', "Combustion", 'LIGHT_HEMI', _D,
-    values=('ignition', 'burn_rate', 'needs_air', 'mixing', 'blue_base', 'heat', 'radiation', 'flame_gain', 'burn_smoke', 'expansion', 'extinction', 'soot'),
+    values=('ignition', 'burn_rate', 'needs_air', 'mixing', 'blue_base', 'heat', 'radiation', 'absorption', 'flame_gain', 'burn_smoke', 'expansion', 'extinction', 'soot'),
     output=('Settings', "Combustion"))
 Dissipation = _node(
     'Dissipation', "Dissipation", 'MOD_OPACITY', _D,

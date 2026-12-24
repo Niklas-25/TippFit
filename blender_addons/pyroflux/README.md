@@ -53,6 +53,7 @@ Ruß, der gelb bis rot glüht, beim Abkühlen dunkler wird und verdeckt, was hin
 | *Flame Gain* | Combustion | Menge an Ruß. Fast 0 ergibt eine blaue Gasflamme |
 | *Mixing* | Combustion | wie schnell sich Gas und Luft mischen, in $\mathrm{cm^2/s}$. Kerze etwa 1, Lagerfeuer 4, Hausbrand 40 |
 | *Radiation* | Combustion | Abkühlung durch das Glühen, färbt die Spitzen orange und rot |
+| *Self Absorption* | Combustion | dichte Flammen kühlen nur außen, dunkler Ruß umhüllt die Glut. Wichtig für Explosionen. Für große Feuer kleinere Werte: 6 m etwa 6, 20 m etwa 2 bis 4 |
 | *Fuel Glow*, *Fuel* | Shading, Fire Color | Stärke und Farbe des blauen Leuchtens |
 | *Flame Opacity* | Shading | Tiefe und scharfe Kanten. Kleine Flammen brauchen höhere Werte: Kerze 60, Lagerfeuer 40, Explosion 8 |
 | *Glow Contrast* | Shading | wie viel heller heißer Ruß glüht als kühler |

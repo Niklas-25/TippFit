@@ -149,6 +149,60 @@ class SolverTests(unittest.TestCase):
         spread = [(np.gradient(a, axis=2) ** 2).sum() for a in (start, mixed)]
         self.assertLess(spread[1], 0.8 * spread[0])
 
+    def test_thick_flames_cool_at_the_surface(self):
+        """Soot hides the inside of a fireball, so that only the surface radiates."""
+        g = grid(48)
+        inside, edge = [], []
+        for absorption in (0.0, 20.0):
+            s = Solver(g)
+            s.step(Frame(g, SimParams(radiation=0.0, mixing=0.0, **STILL),
+                         emitters=[ball(smoke=1.0, temperature=2000.0, fuel=0.0, r=0.5)]))
+            for _ in range(4):
+                s.step(Frame(g, SimParams(radiation=3.0, mixing=0.0, absorption=absorption, **STILL)))
+            n = g.dims[0] // 2
+            row = s.read_scalars()[int(1.0 / g.voxel), n, :, 1]
+            inside.append(row[n])
+            edge.append(row[n + int(0.45 / g.voxel)])
+        self.assertAlmostEqual(inside[0], edge[0], delta=60.0)
+        self.assertGreater(inside[1], 1800.0)
+        self.assertLess(edge[1], inside[1] - 200.0)
+
+    def test_flames_have_a_highest_temperature(self):
+        """Much fuel burns longer, not hotter."""
+        g = grid()
+        s = Solver(g)
+        for _ in range(10):
+            s.step(Frame(g, SimParams(needs_air=0.0, burn_rate=20.0, heat=6000.0, radiation=0.0, **STILL),
+                         emitters=[ball(smoke=0.0, temperature=1200.0, fuel=8.0)]))
+        hottest = s.read_scalars()[..., 1].max()
+        self.assertTrue(2000.0 < hottest < 2650.0, hottest)
+
+    def test_every_fire_burns_fuel(self):
+        """Without fuel no preset has a flame, and with fuel the reaction zone shines in all of them."""
+        for name, preset in presets.PRESETS.items():
+            size = preset['size']
+            g = Grid.fit(Matrix.Translation((0, 0, size[2] / 2)), size, 48)
+            values = {**vars(RenderParams()), **vars(SimParams()), 'use_blackbody': False, **preset['domain']}
+            v = types.SimpleNamespace(**values)
+            sim = SimParams(**{k: x for k, x in preset['domain'].items() if hasattr(SimParams, k)})
+            em = {k: x for k, x in preset['emitter'].items() if k != 'shape' and not k.startswith('burst')}
+            em['velocity'] = Vector(em.get('velocity', (0, 0, 0)))
+            shape = Shape(preset['emitter']['shape'], Matrix.Translation((0, 0, preset['emitter_height'])),
+                          Vector(preset['emitter_size']))
+            fire = {}
+            for fuel in {0.0, em['fuel']}:
+                s = Solver(g)
+                for i in range(8):
+                    s.step(Frame(g, sim, emitters=[Emitter(shape, **{**em, 'fuel': fuel})] if i < 6 else []))
+                _smoke, temperature, left, flame = np.moveaxis(s.read_scalars(), -1, 0)
+                fire[fuel] = flame.max(), lights.burning(temperature, left, flame, v).max() * v.fuel_glow
+            self.assertEqual(fire[0.0], (0.0, 0.0), name)
+            if name != 'SMOKE':
+                self.assertGreater(v.needs_air, 0.0, name)
+                if name != 'TORCH':  # burns blue
+                    self.assertGreater(fire[em['fuel']][0], 0.01, name)
+                self.assertGreater(fire[em['fuel']][1], 0.0, name)
+
     def test_candle_is_blue_at_the_wick(self):
         """Fresh fuel burns blue, soot glows above it and hides the blue light."""
         preset = presets.PRESETS['CANDLE']

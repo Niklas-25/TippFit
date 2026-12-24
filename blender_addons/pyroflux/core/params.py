@@ -114,6 +114,7 @@ class SimParams:
     extinction: float = 900.0
     soot: float = 0.4
     expansion: float = 1.0
+    absorption: float = 5.0  # [1/m] of dense soot and smoke, keeps the radiation inside of thick flames
     radiation: float = 0.5  # cooling by the glow, a flame of 1000 K loses this many 1000 K per second, 2000 K 16 times more
     # fraction lost per second (*) and absolute loss per second (-)
     smoke_fade: float = 0.1

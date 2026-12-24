@@ -119,7 +119,7 @@ class PYROFLUX_PT_combustion(_DomainPanel, bpy.types.Panel):
     bl_label = "Combustion"
 
     def content(self, layout, p):
-        _column(layout, p, "ignition", "burn_rate", "needs_air", "mixing", "blue_base", "heat", "radiation", "flame_gain", "burn_smoke", "expansion")
+        _column(layout, p, "ignition", "burn_rate", "needs_air", "mixing", "blue_base", "heat", "radiation", "absorption", "flame_gain", "burn_smoke", "expansion")
         _column(layout, p, "extinction", "soot")
         _column(layout, p, "smoke_fade", "temperature_fade", "fuel_fade", "flame_fade", heading="Dissipation ×")
         _column(layout, p, "smoke_loss", "fuel_loss", "flame_loss", heading="Dissipation −")

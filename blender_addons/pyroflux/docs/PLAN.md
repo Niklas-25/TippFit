@@ -61,7 +61,12 @@ $$b = \sigma\!\left(\frac{T}{T_\text{Zünd}}\right)\frac{F}{1 + (2aF)^2}$$
 - Hitze und Ruß: $T \mathrel{+}= h\,\Delta F$ und
   $\Phi \mathrel{+}= g\,\Delta F\left[1 - \beta + \beta\,\min(0{,}1 + 15\,\Phi,\,1)\right]$. Ruß wächst auf Ruß, mit *Blue Base* $\beta$ bleibt
   frisches Gas deshalb zuerst rußfrei und blau.
-- Strahlung $\dot T = -c\,T^4$, exakt gelöst: $T' = T\left(1 + 3c\,\Delta t\,T^3\right)^{-1/3}$ mit $T$ in $1000\,\mathrm{K}$
+- Mehr als etwa $2600\,\mathrm{K}$ erreicht die Verbrennung an Luft nicht, egal wie viel Brennstoff da ist. Der Zuwachs
+  ist $\left(2600\,\mathrm{K} - T\right)\left(1 - e^{-h\,\Delta F / (2600\,\mathrm{K} - T)}\right)$.
+- Strahlung $\dot T = -c\,\varepsilon\,T^4$, exakt gelöst: $T' = T\left(1 + 3c\,\varepsilon\,\Delta t\,T^3\right)^{-1/3}$ mit $T$ in $1000\,\mathrm{K}$
+- $\varepsilon = \frac{1}{6}\sum_{i=1}^{6} e^{-\tau_i}$ ist der Teil der Strahlung, der das Feuer verlässt, geschätzt aus der optischen Tiefe von
+  Ruß und Rauch in sechs Richtungen (*Self Absorption*). Dünne Flammen kühlen überall, ein dichter Feuerball nur an der
+  Oberfläche. Außen wird er dunkel, innen bleibt er heiß und leuchtet durch die Risse.
 - Mischung von $T$, $F$ und $\Phi$ durch Diffusion in physikalischen Einheiten, dazu ein kleiner Anteil, der mit der
   Geschwindigkeit wächst und die Wirbel unterhalb der Voxelgröße ersetzt
 
@@ -182,7 +187,7 @@ Bildsequenz und Flipbook als PNG oder EXR, mit den Pässen Combined, Smoke und E
 
 ### 10. Qualitätssicherung und Ausbau 🔶
 
-73 automatische Tests decken Physik, Kraftfelder, Hindernisse, Nodes, alle drei Renderer, Export und Animation ab. Sie laufen unter Blender 5.2.0 und
+76 automatische Tests decken Physik, Kraftfelder, Hindernisse, Nodes, alle drei Renderer, Export und Animation ab. Sie laufen unter Blender 5.2.0 und
 5.3.1. Die Oberfläche wurde unter 5.3.1 mit OpenGL und Vulkan geprüft, allerdings nur mit einem Software-Treiber. Offen, nach Nutzen geordnet:
 
 1. Messung auf der RTX 5060 Ti unter Windows, danach AMD, Intel und Apple
@@ -217,7 +222,7 @@ Für Version 0.4 wurden alle fünf Szenen mit der neuen Verbrennung neu gerechne
 | Ofen | $128 \times 112 \times 240$ | Flammen zwischen Scheiten |
 | Hausbrand | $160 \times 128 \times 192$ | Rußflammen vor Fassaden |
 | Wald | $176 \times 128 \times 96$ | jetzt mit Feuer am Boden statt nur Rauch |
-| Explosion | $224 \times 160 \times 160$ | bis $2700\,\mathrm{K}$ |
+| Explosion | $224 \times 160 \times 160$ | dunkle Rußwolken, heiße Risse |
 
 Gefunden und behoben: Der Docht galt als hohler Raum und füllte sich mit Hitze, Funken waren in Cycles unsichtbar, kleine
 Lampen brannten helle Flecken in Fassaden, Flammen endeten vor Scheiten in Voxelstufen, und schnelle Flammen sprangen
