@@ -209,6 +209,19 @@ Gefunden und behoben: kleine Emitter zündeten nicht, der Drucklöser divergiert
 erstickten die Flamme, ein Wald aus Kopien brauchte 283 statt 6 Distanzfelder, ab dem 513. Objekt fielen Hindernisse
 ohne Meldung weg.
 
+Für Version 0.4 wurden alle fünf Szenen mit der neuen Verbrennung neu gerechnet, beleuchtet nur vom Feuer:
+
+| Szene | Voxel | Besonderheit |
+|---|---|---|
+| Kerzen | $4 \times 80 \times 80 \times 160$ | eigene Domain je Kerze, $0{,}6\,\mathrm{mm}$ je Voxel, Docht als Hindernis |
+| Ofen | $128 \times 112 \times 240$ | Flammen zwischen Scheiten |
+| Hausbrand | $160 \times 128 \times 192$ | Rußflammen vor Fassaden |
+| Wald | $176 \times 128 \times 96$ | jetzt mit Feuer am Boden statt nur Rauch |
+| Explosion | $224 \times 160 \times 160$ | bis $2700\,\mathrm{K}$ |
+
+Gefunden und behoben: Der Docht galt als hohler Raum und füllte sich mit Hitze, Funken waren in Cycles unsichtbar, kleine
+Lampen brannten helle Flecken in Fassaden, und Flammen endeten vor Scheiten in Voxelstufen.
+
 ## Funktionsvergleich
 
 | EmberGen | PyroFlux |

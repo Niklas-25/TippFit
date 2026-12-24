@@ -160,13 +160,19 @@ def ensure_material(volume):
         mat["pyroflux"] = VERSION
         _build(mat)
         volume.materials.append(mat)
-    elif mat["pyroflux"] < VERSION and mat.is_editable:  # from a file of an older version
-        if mat["pyroflux"] < 2:
-            _add_switch(mat.node_tree)
-        _add_contrast(mat.node_tree)
-        _add_fuel(mat.node_tree)
-        mat["pyroflux"] = VERSION
+    _upgrade(mat)
     return mat
+
+
+def _upgrade(mat):
+    """Give the material of an older version the nodes that it does not have yet."""
+    if mat["pyroflux"] >= VERSION or not mat.is_editable:
+        return
+    if mat["pyroflux"] < 2:
+        _add_switch(mat.node_tree)
+    _add_contrast(mat.node_tree)
+    _add_fuel(mat.node_tree)
+    mat["pyroflux"] = VERSION
 
 
 def sync(domain, values=None):
@@ -179,9 +185,10 @@ def sync(domain, values=None):
     mat = next((m for m in ob.data.materials if m is not None and m.get("pyroflux")), None)
     if mat is None or not mat.is_editable:
         return
+    _upgrade(mat)
     lights.sync(domain, v)
     lamps = domain.pyroflux.domain.lamps
-    use = float(v.light_scene and lamps is not None and len(lamps.objects) > 0 and mat["pyroflux"] >= VERSION)
+    use = float(v.light_scene and lamps is not None and len(lamps.objects) > 0)
     get = mat.node_tree.nodes.get
     black = float(v.use_blackbody)
     for name, socket, value in (("Density", 1, v.density), ("Intensity", 1, v.flame_intensity),

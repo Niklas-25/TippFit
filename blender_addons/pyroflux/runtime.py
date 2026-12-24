@@ -311,6 +311,7 @@ def _on_loaded(*_args):
                 volume.data.filepath = ""
                 lights.show(ob, ())
                 sparks.show(ob, None)
+    material.sync_all()  # materials of older versions
 
 
 _workbench = []

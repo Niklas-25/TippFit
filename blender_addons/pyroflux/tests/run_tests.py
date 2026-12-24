@@ -974,8 +974,12 @@ class LightTests(BlenderTest):
         finally:
             material._add_fuel = added
         mat["pyroflux"] = 2
-        material.ensure_volume(domain)
-        material.sync(domain)
+        path = os.path.join(self.tmp.name, "old.blend")
+        bpy.ops.wm.save_as_mainfile(filepath=path)
+        bpy.ops.wm.open_mainfile(filepath=path)
+        domain = next(ob for ob in bpy.data.objects if ob.pyroflux.role == 'DOMAIN')
+        mat = domain.pyroflux.domain.volume.data.materials[0]
+        self.assertEqual(mat["pyroflux"], material.VERSION)
         nodes_, v = mat.node_tree.nodes, snapshot.settings(domain)
         volume = nodes_["PyroFlux Volume"]
         self.assertEqual(volume.inputs['Emission Color'].links[0].from_node.name, "PyroFlux Light")
