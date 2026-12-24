@@ -10,8 +10,9 @@ void main()
     vec3 q = trace(p, k);
     vec3 back = trace(p, -k);
     r = fwd;
-    bool inside = all(greaterThan(min(q, back), vec3(0.5))) &&
-                  all(lessThan(max(q, back), vec3(dims) - 0.5));
+    /* No correction where a wall ends one of the ways. */
+    bool inside = q == stop_at_walls(p, q) && back == stop_at_walls(p, back) &&
+                  all(greaterThan(min(q, back), vec3(0.5))) && all(lessThan(max(q, back), vec3(dims) - 0.5));
     if (inside) {
       ivec3 b = ivec3(floor(q - 0.5));
       vec4 lo = vec4(1e30);

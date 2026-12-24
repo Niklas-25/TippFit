@@ -183,6 +183,27 @@ class SolverTests(unittest.TestCase):
         self.assertGreater(d[z < 1.4].sum(), 10.0)
         self.assertEqual(d[z > 1.8].sum(), 0.0)
 
+    def test_fast_smoke_stays_behind_walls(self):
+        """A back-trace is several voxels long and must not reach through a wall."""
+        g = grid(48)
+        middle = Vector((0, 0, g.dims[2] * g.voxel / 2))
+        walls = [Shape('BOX', Matrix.Translation(middle + Vector([s * 0.5 if i == a else 0 for i in range(3)])),
+                       Vector([0.03 if i == a else 0.55 for i in range(3)])) for a in range(3) for s in (-1, 1)]
+        for mode in ('FAST', 'SHARP'):
+            sim = SimParams(advection=mode, vel_advection=mode, buoyancy=0.0)
+            storm = [Force('NOISE', middle, push=300.0, radius=10.0, noise_scale=0.6, mask=0.0)]
+            s = Solver(g)
+            for i in range(12):
+                s.step(Frame(g, sim, emitters=[ball(z=middle.z, r=0.3)] if i < 3 else [], colliders=walls,
+                             forces=storm))
+            smoke = s.read_scalars()[..., 0]
+            place = np.stack(np.meshgrid(*[(np.arange(n) + 0.5) * g.voxel for n in g.dims], indexing='ij'), -1)
+            place += np.array(g.to_world.translation) - np.array(middle)
+            outside = (np.abs(place).max(-1) > 0.53).transpose(2, 1, 0)
+            self.assertGreater(np.abs(s.read_velocity()).max() / 24.0 / g.voxel, 3.0, mode)
+            self.assertGreater(smoke[~outside].sum(), 10.0, mode)
+            self.assertLess(smoke[outside].sum(), 1e-3 * smoke.sum(), mode)
+
     def test_narrow_rooms_stay_stable(self):
         """Walls thinner than a coarse cell, slits and sealed cavities once made the solver diverge."""
         g = grid()

@@ -69,18 +69,19 @@ FLAME = {'flame_low': 'VEC3', 'flame_mid': 'VEC3', 'flame_high': 'VEC3', 'temp_l
          'temp_hi': 'FLOAT', 'flame_intensity': 'FLOAT', 'use_blackbody': 'INT', 'blackbody_scale': 'FLOAT',
          'glow_contrast': 'FLOAT', 'flame_opacity': 'FLOAT', 'fuel_glow': 'FLOAT', 'fuel_color': 'VEC3', 'ignition': 'FLOAT', 'needs_air': 'FLOAT'}
 _3D, _H4, _R32 = 'FLOAT_3D', 'RGBA16F', 'R32F'
-_TRACE = {'dims': 'IVEC3', 'k': 'FLOAT'}
+_TRACE = {'dims': 'IVEC3', 'k': 'FLOAT', 'has_solid': 'INT'}
 
 SPECS = {
-    'advect_vel': (['common', 'vel_sample', 'inflow', 'advect_vel'], {'out_img': (_H4, _3D, W)},
-                   {'vel_tx': _3D, 'src_tx': _3D}, _TRACE | _SIDES),
-    'correct_vel': (['common', 'vel_sample', 'inflow', 'correct_vel'], {'out_img': (_H4, _3D, W)},
-                    {'vel_tx': _3D, 'src_tx': _3D, 'fwd_tx': _3D}, _TRACE | _SIDES),
-    'advect_scalar': (['common', 'vel_sample', 'advect_scalar'], {'out_img': (_H4, _3D, W)},
+    'advect_vel': (['common', 'vel_sample', 'walls', 'inflow', 'advect_vel'], {'out_img': (_H4, _3D, W)},
+                   {'vel_tx': _3D, 'src_tx': _3D, 'solid_tx': _3D}, _TRACE | _SIDES),
+    'correct_vel': (['common', 'vel_sample', 'walls', 'inflow', 'correct_vel'], {'out_img': (_H4, _3D, W)},
+                    {'vel_tx': _3D, 'src_tx': _3D, 'fwd_tx': _3D, 'solid_tx': _3D}, _TRACE | _SIDES),
+    'advect_scalar': (['common', 'vel_sample', 'walls', 'advect_scalar'], {'out_img': (_H4, _3D, W)},
                       {'vel_tx': _3D, 'src_tx': _3D, 'tile_tx': _3D, 'solid_tx': _3D},
-                      _TRACE | {'has_solid': 'INT'}),
-    'correct_scalar': (['common', 'vel_sample', 'correct_scalar'], {'out_img': (_H4, _3D, W)},
-                       {'vel_tx': _3D, 'src_tx': _3D, 'fwd_tx': _3D, 'tile_tx': _3D}, _TRACE),
+                      _TRACE),
+    'correct_scalar': (['common', 'vel_sample', 'walls', 'correct_scalar'], {'out_img': (_H4, _3D, W)},
+                       {'vel_tx': _3D, 'src_tx': _3D, 'fwd_tx': _3D, 'tile_tx': _3D,
+                        'solid_tx': _3D}, _TRACE),
     'emit': (['common', 'shape', 'emit'],
              {'scalar_img': (_H4, _3D, RW), 'vel_img': (_H4, _3D, RW)}, {'sdf_tx': _3D},
              _SHAPE | {'amount': 'VEC3', 'velocity': 'VEC3', 'inherit': 'FLOAT', 'use_velocity': 'INT',

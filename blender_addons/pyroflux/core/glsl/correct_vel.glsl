@@ -13,7 +13,12 @@ void main()
     vec3 p = vec3(c) + 0.5 - 0.5 * vec3(e);
     vec3 q = trace(p, k);
     if (from_outside(q)) { continue; }
-    vec3 back = clamp(trace(p, -k), vec3(0.0), vec3(dims));
+    vec3 back = trace(p, -k);
+    if (q != stop_at_walls(p, q) || back != stop_at_walls(p, back)) {  /* the correction would look behind a wall */
+      r[a] = fwd[a];
+      continue;
+    }
+    back = clamp(back, vec3(0.0), vec3(dims));
     float v = textureLod(fwd_tx, (back + 0.5 * vec3(e)) / vec3(size), 0.0)[a];
     q = clamp(q, vec3(0.0), vec3(dims)) + 0.5 * vec3(e) - 0.5;
     ivec3 b = ivec3(floor(q));

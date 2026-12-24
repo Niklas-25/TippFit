@@ -206,18 +206,15 @@ class Solver:
 
     def _advect(self, sim, k):
         vel, n = self.vel, self.dims
-        args = {'vel_tx': vel, 'dims': n}
-        solid = {'solid_tx': self._bc(sim)['solid_tx'], 'has_solid': self.has_solid}
+        args = {'vel_tx': vel, 'dims': n, 'solid_tx': self._bc(sim)['solid_tx'], 'has_solid': self.has_solid}
         if sim.advection == 'SHARP':
             if self.scalar_c is None:
                 self.scalar_c = make_texture(n, 'RGBA16F', True)
-            kernel('advect_scalar')(n, out_img=self.scalar_c, src_tx=self.scalar, tile_tx=self.tiles, k=k,
-                                    **solid, **args)
+            kernel('advect_scalar')(n, out_img=self.scalar_c, src_tx=self.scalar, tile_tx=self.tiles, k=k, **args)
             kernel('correct_scalar')(n, out_img=self.scalar_b, src_tx=self.scalar, fwd_tx=self.scalar_c,
                                      tile_tx=self.tiles, k=k, **args)
         else:
-            kernel('advect_scalar')(n, out_img=self.scalar_b, src_tx=self.scalar, tile_tx=self.tiles, k=k,
-                                    **solid, **args)
+            kernel('advect_scalar')(n, out_img=self.scalar_b, src_tx=self.scalar, tile_tx=self.tiles, k=k, **args)
         self.scalar, self.scalar_b = self.scalar_b, self.scalar
         args |= {'closed_lo': sim.closed_lo, 'closed_hi': sim.closed_hi}
         if sim.vel_advection == 'SHARP':
