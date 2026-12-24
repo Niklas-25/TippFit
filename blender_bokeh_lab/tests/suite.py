@@ -532,9 +532,11 @@ def presets_are_valid():
     _scene, cam = new_scene(res=(24, 16), samples=4)
     core.enable(cam)
     names = set(core.lens_param_names(cam))
-    for key, (_name, _description, _fstop, values) in presets.LENSES.items():
+    for key, (_name, _description, camera, values) in presets.LENSES.items():
         assert set(values) <= names, (key, set(values) - names)
-        assert bpy.ops.bokeh_lab.apply_preset(preset=key) == {'FINISHED'}
+        # Selecting is enough, no button needed.
+        cam.bokeh_lab.preset = key
+        assert ui.original_values(cam) == camera
         for name, value in values.items():
             meta = core.params(cam).id_properties_ui(name).as_dict()
             if isinstance(value, (int, float)) and "min" in meta:
@@ -575,17 +577,20 @@ def defaults_match_the_shader():
 def user_presets():
     _scene, cam = new_scene()
     core.enable(cam)
-    core.apply_lens(cam, {"swirl": 1.25, "ghost_tint": (0.1, 0.2, 0.3), "blades": 7}, 2.8)
+    core.apply_lens(cam, {"swirl": 1.25, "ghost_tint": (0.1, 0.2, 0.3), "blades": 7})
+    cam.dof.aperture_fstop = 2.8
     presets.user_directory = lambda: TMP
     try:
         assert bpy.ops.bokeh_lab.save_preset(name="Test/Lens ä") == {'FINISHED'}
         assert cam.bokeh_lab.preset == "USER:Test_Lens ä", cam.bokeh_lab.preset
         bpy.ops.bokeh_lab.apply_preset(preset="NEUTRAL")
         assert core.get(cam, "swirl") == 0.0
-        bpy.ops.bokeh_lab.apply_preset()
+        cam.bokeh_lab.preset = "USER:Test_Lens ä"
         close(core.get(cam, "swirl"), 1.25, 1e-6)
         assert core.get(cam, "blades") == 7
         close(core.get(cam, "ghost_tint")[2], 0.3, 1e-6)
+        cam.dof.aperture_fstop = 8.0
+        assert bpy.ops.bokeh_lab.original_camera() == {'FINISHED'}
         close(cam.dof.aperture_fstop, 2.8, 1e-5)
         assert bpy.ops.bokeh_lab.save_preset(name="A Lens") == {'FINISHED'}
         cam.bokeh_lab.preset = "USER:Test_Lens ä"
@@ -612,6 +617,63 @@ def enable_disable_keeps_everything():
     bpy.ops.bokeh_lab.enable()
     close(core.get(cam, "swirl"), 1.5, 1e-6)
     close(core.get(cam, "focal_length"), 35.0, 1e-4)
+
+
+@test("addon")
+def lens_changes_look_and_never_the_camera():
+    scene, cam = new_scene(lens=35.0)
+    core.enable(cam)
+    cam.dof.aperture_fstop = 4.0
+    cam.dof.focus_distance = 3.0
+    cam.bokeh_lab.preset = "HELIOS"
+    close(core.get(cam, "swirl"), 0.75, 1e-6, "look is applied")
+    bpy.context.view_layer.update()
+    assert np.allclose((cam.lens, cam.dof.aperture_fstop, cam.dof.focus_distance), (35, 4, 3))
+    assert bpy.ops.bokeh_lab.original_camera() == {'FINISHED'}
+    bpy.context.view_layer.update()
+    assert np.allclose((cam.lens, cam.dof.aperture_fstop), (58, 2))
+    core.set_params(cam, {"swirl": 0.0})
+    assert bpy.ops.bokeh_lab.apply_preset() == {'FINISHED'}
+    close(core.get(cam, "swirl"), 0.75, 1e-6, "reset")
+
+
+@test("addon")
+def focus_button_and_blur_hint():
+    scene, cam = new_scene(lens=50.0)
+    core.enable(cam)
+    target = lights([(0, 0, 0, 0.1)])
+    target.location = (0.5, 4.0, 0.2)
+    bpy.context.view_layer.update()
+    assert bpy.ops.bokeh_lab.focus_selected() == {'CANCELLED'}
+    target.select_set(True)
+    assert bpy.ops.bokeh_lab.focus_selected() == {'FINISHED'}
+    assert cam.dof.focus_object == target
+    close(core.focus_distance(cam, scene.camera), 4.0, 1e-4)
+    # f^2 / (N F) / sensor width
+    close(core.background_blur(cam, scene.camera), 0.05 ** 2 / (1.4 * 4.0) / 0.036, 1e-5)
+    cam.dof.use_dof = False
+    assert core.background_blur(cam) == 0.0
+
+
+@test("addon")
+def picker_shows_translated_names():
+    view = bpy.context.preferences.view
+    old = view.language, view.use_translate_interface
+    view.language = "de" if "de" in bpy.app.translations.locales else "de_DE"
+    view.use_translate_interface = True
+    names = {item[0]: item[1] for item in ui.preset_items(None, None)}
+    view.language, view.use_translate_interface = old
+    assert names["TRIOPLAN"] == "Seifenblasen", names["TRIOPLAN"]
+
+
+@test("addon")
+def details_appear_with_their_effect():
+    _scene, cam = new_scene()
+    core.enable(cam)
+    assert set(ui.DETAILS) | set(ui.DETAILS.values()) <= set(core.params(cam).keys())
+    assert not ui.is_visible(cam, "ghost_count") and ui.is_visible(cam, "ghosts")
+    core.set_params(cam, {"ghosts": 1.0, "shape": 1})
+    assert ui.is_visible(cam, "ghost_count") and not ui.is_visible(cam, "blades")
 
 
 @test("addon")
@@ -684,7 +746,7 @@ def test_scenes_and_panels():
     core.enable(cam)
     names = set(core.params(cam).keys())
     shown = {e[0] for _s, _t, rows in ui.SECTIONS for e in rows if e}
-    shown |= {e[0] for e in ui.FLARE_ROWS if e} | {"focal_length", "shift_x", "shift_y", "output_mode"}
+    shown |= {e[0] for e in ui.FLARE_ROWS if e} | {"focal_length", "output_mode"}
     hidden = core.MANAGED | {"aperture_image", "image_gain"}
     assert shown | hidden == names, (shown | hidden) ^ names
     assert ui.preset_items(None, None)
@@ -703,8 +765,12 @@ def german_translation_is_complete():
     from bokeh_lab import ops
     for cls in ops.classes:
         texts |= {cls.bl_label, cls.bl_description}
-    for _name, description, _f, _v in presets.LENSES.values():
-        texts.add(description)
+    for name, description, _camera, _values in presets.LENSES.values():
+        texts |= {name, description}
+    # Texts written directly into the layout.
+    import re
+    with open(ui.__file__, encoding="utf-8") as file:
+        texts |= set(re.findall(r'(?:text=|iface\()"([^"]+)"', file.read()))
     texts.discard("")
     missing = sorted(t for t in texts if t not in i18n.GERMAN)
     assert not missing, "missing: %s" % missing

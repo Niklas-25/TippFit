@@ -21,17 +21,39 @@ nicht nachträglich im Compositor. Sie reagieren deshalb auf Tiefe, Verdeckung u
 
 ## Schnellstart
 
-1. Kamera auswählen und in der Seitenleiste (`N`) unter **Bokeh Lab** auf *Bokeh Lab aktivieren* klicken.
-   Dieselben Panels gibt es in den Kamera-Eigenschaften.
-2. In der Galerie ein Objektiv wählen und *Objektiv anwenden*.
-3. Fokus und Blendenzahl einstellen. Kleine Blendenzahlen und helle, kleine Lichter ergeben das
-   deutlichste Bokeh.
-4. Für Flares: Lampen oder leuchtende Objekte auswählen und unter *Lens Flares* auf
-   *Auswahl hinzufügen* klicken.
+Kamera auswählen, in der 3D-Ansicht `N` drücken, Tab **Bokeh Lab** öffnen und auf *Bokeh Lab aktivieren*
+klicken. Dieselben Panels gibt es in den Kamera-Eigenschaften. Danach führt das Panel in drei Schritten
+von oben nach unten:
 
-Solange Bokeh Lab für die Kamera nicht aktiv ist, bietet das Panel auch eine fertige Testszene an.
+![Bokeh Lab in Blender](docs/ui.jpg)
 
-<img src="docs/panel.png" alt="Panel in der Seitenleiste" width="256">
+**1. Objektiv wählen.** Auf das Vorschaubild klicken und ein Objektiv aussuchen. Es wirkt sofort und ändert
+nur den *Look*, nie die Kamera. Der Pfeil daneben verwirft eigene Änderungen, *+* speichert ein eigenes
+Objektiv.
+
+**2. Kamera einstellen.**
+
+| Einstellung | Wirkung |
+| --- | --- |
+| Brennweite | Bildausschnitt. Mehr Millimeter: näher dran und mehr Unschärfe |
+| Blende (f) | Kleine Zahl: viel Unschärfe. Große Zahl: alles scharf |
+| Wie Original | Übernimmt Brennweite und Blende des echten Objektivs, z. B. 58 mm und f/2 |
+| Scharf auf / Scharf bei | Objekt oder Abstand, der scharf sein soll |
+| Auf Auswahl scharfstellen | Erst das Objekt in der Szene auswählen, dann klicken |
+| Hintergrund-Unschärfe | Sagt, ob das Bokeh stark genug ist, und gibt sonst einen Tipp |
+
+**3. Look anpassen.** Hier lässt sich jeder Effekt einzeln regeln. Detailregler erscheinen erst, wenn ihr
+Effekt eingeschaltet ist.
+
+Für **Lens Flares** eine Lampe oder ein leuchtendes Objekt auswählen und unter *Lens Flares* auf
+*Auswahl hinzufügen* klicken. Zum Ausprobieren gibt es eine fertige Testszene, solange Bokeh Lab für die
+Kamera noch nicht aktiv ist.
+
+## Alle Objektive
+
+Gleiche Szene, gleiche Kamera: 85 mm, f/1.4, Fokus auf 2 m.
+
+![Alle 20 Objektive](docs/all_lenses.jpg)
 
 ## Effekte
 
@@ -81,7 +103,8 @@ des Lichts, funktionieren auch bei Lichtern knapp außerhalb des Bilds und rausc
 
 ## Gut zu wissen
 
-- **Brennweite und Shift** werden im Bokeh-Lab-Panel eingestellt. Die Felder der Blender-Kamera sind per
+- **Brennweite und Shift** werden im Bokeh-Lab-Panel eingestellt (Shift unter *Tilt, Shift und Split
+  Diopter*). Die Felder der Blender-Kamera sind per
   Driver daran gekoppelt (lila).
 - **Lampen** sind für Kamerastrahlen in Cycles unsichtbar. Als Flare-Quelle erhalten sie eine kleine
   leuchtende Hülle, die nur die Kamera sieht. Die Beleuchtung ändert sich nicht, die Lampe
@@ -89,7 +112,7 @@ des Lichts, funktionieren auch bei Lichtern knapp außerhalb des Bilds und rausc
   *Quellen aktualisieren* anklicken.
 - **HDRI-Sonne:** ein Empty in Richtung der Sonne platzieren, die Größe des Empty an die Sonne anpassen
   und als Quelle hinzufügen.
-- **Compositing:** Mit *Ausgabe* lassen sich Bild und Flares getrennt rendern. Die Summe ergibt das
+- **Compositing:** Unter *Ausgabe und Ausschalten* lassen sich Bild und Flares getrennt rendern. Die Summe ergibt das
   Gesamtbild.
 - **Animation:** Alle Parameter können Keyframes bekommen.
 - **Renderfarm:** Der kompilierte Shader steckt in der Kamera. Fertige Dateien rendern auch ohne das

@@ -4,12 +4,31 @@ import bpy
 
 GERMAN = {
     # Panels
-    "Aperture": "Blende",
+    "Aperture Shape": "Blendenform",
     "Bokeh Character": "Bokeh-Charakter",
     "Swirl and Aberrations": "Swirl und Abbildungsfehler",
     "Chromatic Aberration": "Chromatische Aberration",
     "Anamorphic": "Anamorphot",
-    "Tilt and Split Diopter": "Tilt und Split Diopter",
+    "Tilt, Shift and Split Diopter": "Tilt, Shift und Split Diopter",
+    "Output and Switch Off": "Ausgabe und Ausschalten",
+    # Steps
+    "1. Choose a Lens": "1. Objektiv wählen",
+    "2. Set Up the Camera": "2. Kamera einstellen",
+    "Adjust the look:": "3. Look anpassen:",
+    "Aperture (f)": "Blende (f)",
+    "Set like original: %s mm, f/%s": "Wie Original: %s mm, f/%s",
+    "Like original: %s mm, f/%s": "Original: %s mm, f/%s",
+    "Blur (Depth of Field)": "Unschärfe",
+    "Focus on": "Scharf auf",
+    "Sharp at": "Scharf bei",
+    "Background blur: %s": "Hintergrund-Unschärfe: %s",
+    "very strong": "sehr stark",
+    "strong": "stark",
+    "medium": "mittel",
+    "weak": "schwach",
+    "Tip: lower f, longer lens or closer focus":
+        "Tipp: f kleiner, mehr mm oder näher ran",
+    "No blur: depth of field is off": "Keine Unschärfe: oben ausgeschaltet",
     "Diffusion Filter": "Diffusionsfilter",
     "Lens Flares": "Lens Flares",
     # Labels
@@ -22,7 +41,7 @@ GERMAN = {
     "Blade Count": "Lamellen",
     "Blade Curvature": "Rundung",
     "Rotation": "Drehung",
-    "Soap Bubble Rim": "Seifenblasen-Rand",
+    "Soap Bubble Rim": "Seifenblase",
     "Rim Width": "Randbreite",
     "Apodization": "Apodisation",
     "Donut": "Donut",
@@ -31,7 +50,7 @@ GERMAN = {
     "Dust": "Staub",
     "Dust Scale": "Staub-Skalierung",
     "Cat's Eye": "Katzenauge",
-    "Compensate Light Loss": "Lichtverlust ausgleichen",
+    "Compensate Light Loss": "Lichtausgleich",
     "Swirl": "Swirl",
     "Spherical": "Sphärisch",
     "Coma": "Koma",
@@ -88,7 +107,10 @@ GERMAN = {
     "No camera": "Keine Kamera",
     "Cycles is disabled": "Cycles ist deaktiviert",
     "No image loaded": "Kein Bild geladen",
-    "Select lamps or glowing objects": "Lampen oder leuchtende Objekte auswählen",
+    "Flares need a light source": "Flares brauchen eine Lichtquelle",
+    "Select a lamp, then click Add Selected": "Lampe auswählen, dann hinzufügen",
+    "Select the object that should be in focus first":
+        "Zuerst das Objekt auswählen, das scharf sein soll",
     "Bokeh Lab only works with Cycles": "Bokeh Lab funktioniert nur mit Cycles",
     "GPU rendering of custom cameras needs OptiX. Use OptiX or the CPU":
         "GPU-Rendering eigener Kameras braucht OptiX. Bitte OptiX oder CPU verwenden",
@@ -98,7 +120,8 @@ GERMAN = {
         "Zuerst Lampen, leuchtende Objekte oder Empties auswählen",
     "This light creates lens flares": "Dieses Licht erzeugt Lens Flares",
     "Strength of the flares of this light": "Stärke der Flares dieses Lichts",
-    "Lens preset": "Objektiv-Vorlage",
+    "Choose the look of a lens. Focal length, aperture and focus stay the same":
+        "Look eines Objektivs wählen. Brennweite, Blende und Fokus bleiben gleich",
     # Operators
     "Enable Bokeh Lab": "Bokeh Lab aktivieren",
     "Replace the lens of the active camera with a simulated one":
@@ -106,9 +129,17 @@ GERMAN = {
     "Disable": "Deaktivieren",
     "Return to the previous camera type. The lens settings are kept":
         "Zurück zum vorherigen Kameratyp. Die Objektiv-Einstellungen bleiben erhalten",
-    "Apply Lens": "Objektiv anwenden",
-    "Load the selected lens. Focal length and focus distance stay the same":
-        "Lädt das gewählte Objektiv. Brennweite und Fokusabstand bleiben gleich",
+    "Reset Look": "Look zurücksetzen",
+    "Discard your changes and load the look of the selected lens again":
+        "Verwirft deine Änderungen und lädt den Look des gewählten Objektivs neu",
+    "Use Original Values": "Originalwerte übernehmen",
+    "Set focal length and aperture of the camera to the values of the real lens. This changes the "
+    "framing":
+        "Stellt Brennweite und Blende der Kamera auf die Werte des echten Objektivs. Das ändert "
+        "den Bildausschnitt",
+    "Focus on Selected Object": "Auf Auswahl scharfstellen",
+    "Keep the selected object in focus, even if it or the camera moves":
+        "Hält das ausgewählte Objekt scharf, auch wenn es oder die Kamera sich bewegt",
     "Save Lens": "Objektiv speichern",
     "Save the current lens as your own preset":
         "Speichert das aktuelle Objektiv als eigene Vorlage",
@@ -133,6 +164,27 @@ GERMAN = {
     "Create Test Scene": "Testszene erstellen",
     "New scene with light points in front of and behind the focus plane":
         "Neue Szene mit Lichtpunkten vor und hinter der Schärfeebene",
+    # Preset names
+    "Neutral": "Neutral",
+    "Modern Prime": "Modern 50 mm",
+    "Swirly 58 mm": "Swirl 58 mm",
+    "Petzval 85 mm": "Petzval 85 mm",
+    "Soap Bubble 100 mm": "Seifenblasen",
+    "Mirror 500 mm": "Spiegel 500 mm",
+    "Smooth Portrait (STF)": "Weich (STF)",
+    "Aspherical Zoom": "Asphärisch",
+    "Fast 50 mm f/0.95": "Lichtstark f/0.95",
+    "Anamorphic 2x Blue": "Anamorph Blau",
+    "Anamorphic 1.5x Gold": "Anamorph Gold",
+    "Uncoated Vintage": "Vintage",
+    "Science Fiction": "Science-Fiction",
+    "Toy Camera": "Spielzeugkamera",
+    "Dreamy Soft Focus": "Weichzeichner",
+    "Tilt (Miniature)": "Tilt (Miniatur)",
+    "Split Diopter": "Split Diopter",
+    "Heart Bokeh": "Herz-Bokeh",
+    "Star Bokeh": "Stern-Bokeh",
+    "Snowflake Bokeh": "Schneeflocken",
     # Preset descriptions
     "Perfect thin lens": "Perfekte dünne Linse",
     "Well corrected lens: rounded blades, mild cat's eye":

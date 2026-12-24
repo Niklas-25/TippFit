@@ -56,8 +56,8 @@ class BOKEHLAB_OT_disable(LensOperator, Operator):
 
 class BOKEHLAB_OT_apply_preset(LensOperator, Operator):
     bl_idname = "bokeh_lab.apply_preset"
-    bl_label = "Apply Lens"
-    bl_description = "Load the selected lens. Focal length and focus distance stay the same"
+    bl_label = "Reset Look"
+    bl_description = "Discard your changes and load the look of the selected lens again"
 
     preset: StringProperty(options={'SKIP_SAVE'})
 
@@ -65,11 +65,46 @@ class BOKEHLAB_OT_apply_preset(LensOperator, Operator):
         cam = core.active_camera(context)
         identifier = self.preset or cam.bokeh_lab.preset
         try:
-            fstop, values = presets.load(identifier)
+            presets.load(identifier)
         except (OSError, ValueError, KeyError) as ex:
             self.report({'ERROR'}, "Preset could not be loaded: %s" % ex)
             return {'CANCELLED'}
-        core.apply_lens(cam, values, fstop)
+        # Selecting a lens applies it.
+        cam.bokeh_lab.preset = identifier
+        return {'FINISHED'}
+
+
+class BOKEHLAB_OT_original_camera(LensOperator, Operator):
+    bl_idname = "bokeh_lab.original_camera"
+    bl_label = "Use Original Values"
+    bl_description = ("Set focal length and aperture of the camera to the values of the real lens. "
+                      "This changes the framing")
+
+    def execute(self, context):
+        cam = core.active_camera(context)
+        camera, _values = presets.load(cam.bokeh_lab.preset)
+        if camera is None:
+            return {'CANCELLED'}
+        core.set_params(cam, {"focal_length": camera[0]})
+        cam.dof.use_dof = True
+        cam.dof.aperture_fstop = camera[1]
+        return {'FINISHED'}
+
+
+class BOKEHLAB_OT_focus_selected(LensOperator, Operator):
+    bl_idname = "bokeh_lab.focus_selected"
+    bl_label = "Focus on Selected Object"
+    bl_description = "Keep the selected object in focus, even if it or the camera moves"
+
+    def execute(self, context):
+        cam = core.active_camera(context)
+        candidates = [ob for ob in context.selected_objects if ob.data != cam]
+        if not candidates:
+            self.report({'WARNING'}, "Select the object that should be in focus first")
+            return {'CANCELLED'}
+        active = context.view_layer.objects.active
+        cam.dof.focus_object = active if active in candidates else candidates[0]
+        cam.dof.use_dof = True
         return {'FINISHED'}
 
 
@@ -86,7 +121,9 @@ class BOKEHLAB_OT_save_preset(LensOperator, Operator):
     def execute(self, context):
         cam = core.active_camera(context)
         try:
-            name = presets.save_user(self.name, cam.dof.aperture_fstop, core.lens_values(cam))
+            name = presets.save_user(
+                self.name, (core.get(cam, "focal_length"), cam.dof.aperture_fstop),
+                core.lens_values(cam))
         except (OSError, ValueError) as ex:
             self.report({'ERROR'}, "Preset could not be saved: %s" % ex)
             return {'CANCELLED'}
@@ -246,6 +283,8 @@ classes = (
     BOKEHLAB_OT_enable,
     BOKEHLAB_OT_disable,
     BOKEHLAB_OT_apply_preset,
+    BOKEHLAB_OT_original_camera,
+    BOKEHLAB_OT_focus_selected,
     BOKEHLAB_OT_save_preset,
     BOKEHLAB_OT_delete_preset,
     BOKEHLAB_OT_load_image,

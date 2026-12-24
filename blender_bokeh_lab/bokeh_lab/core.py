@@ -258,12 +258,27 @@ def reset(cam):
     set_params(cam, {name: default(name) for name in lens_param_names(cam)})
 
 
-def apply_lens(cam, values, fstop=None):
+def apply_lens(cam, values):
+    """Change the look only. Focal length, aperture and focus belong to the camera."""
     reset(cam)
     set_params(cam, values)
-    if fstop is not None:
-        cam.dof.use_dof = True
-        cam.dof.aperture_fstop = fstop
+
+
+def focus_distance(cam, camera_ob=None):
+    ob = cam.dof.focus_object
+    if ob is None or camera_ob is None:
+        return cam.dof.focus_distance
+    matrix = camera_ob.matrix_world.normalized().inverted()
+    return abs((matrix @ ob.matrix_world.translation).z)
+
+
+def background_blur(cam, camera_ob=None):
+    """Diameter of a very distant point of light relative to the image width."""
+    distance = focus_distance(cam, camera_ob)
+    if not cam.dof.use_dof or distance <= 0.0:
+        return 0.0
+    focal = get(cam, "focal_length") * 1e-3
+    return focal * focal / (cam.dof.aperture_fstop * distance) / (cam.sensor_width * 1e-3)
 
 
 def device_problem(context):

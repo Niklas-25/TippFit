@@ -16,7 +16,7 @@ from bpy.props import (
     BoolProperty, CollectionProperty, EnumProperty, FloatProperty, PointerProperty)
 from bpy.types import Object, PropertyGroup
 
-from . import core, flares, i18n, ops, ui
+from . import core, flares, i18n, ops, presets, ui
 
 
 def _update_gain(self, _context):
@@ -33,8 +33,22 @@ class BokehLabSource(PropertyGroup):
         soft_max=10.0, update=_update_gain)
 
 
+def _apply_preset(self, _context):
+    cam = self.id_data
+    if not core.is_active(cam):
+        return
+    try:
+        _camera, values = presets.load(self.preset)
+    except (OSError, ValueError, KeyError) as ex:
+        print("Bokeh Lab: preset could not be loaded:", ex)
+        return
+    core.apply_lens(cam, values)
+
+
 class BokehLabSettings(PropertyGroup):
-    preset: EnumProperty(name="Lens", description="Lens preset", items=ui.preset_items)
+    preset: EnumProperty(
+        name="Lens", items=ui.preset_items, update=_apply_preset,
+        description="Choose the look of a lens. Focal length, aperture and focus stay the same")
     sources: CollectionProperty(type=BokehLabSource)
 
 

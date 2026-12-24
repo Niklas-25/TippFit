@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import os
+import textwrap
 import zlib
 
 import bpy
@@ -12,7 +13,7 @@ _previews = None
 
 # (panel suffix, title, rows). A row is (parameter, label) or None for a gap.
 SECTIONS = (
-    ("aperture", "Aperture", (
+    ("aperture", "Aperture Shape", (
         ("shape", "Shape"), ("blades", "Blade Count"), ("roundness", "Blade Curvature"),
         ("rotation", "Rotation"))),
     ("profile", "Bokeh Character", (
@@ -29,7 +30,8 @@ SECTIONS = (
         ("loca", "Longitudinal"), ("loca_type", "Green / Magenta"), ("lateral_ca", "Lateral"))),
     ("anamorphic", "Anamorphic", (
         ("squeeze", "Squeeze"), ("anamorphic_astigmatism", "Waterfall"))),
-    ("focus", "Tilt and Split Diopter", (
+    ("focus", "Tilt, Shift and Split Diopter", (
+        ("shift_x", "Lens Shift X"), ("shift_y", "Lens Shift Y"), None,
         ("tilt_x", "Tilt X"), ("tilt_y", "Tilt Y"), None,
         ("diopter", "Diopter"), ("diopter_position", "Position"), ("diopter_angle", "Angle"),
         ("diopter_softness", "Softness"))),
@@ -55,21 +57,46 @@ def prop(layout, cam, name, label):
     layout.prop(core.params(cam), '["%s"]' % name, text=label)
 
 
+# Detail settings that do nothing while the main setting is zero.
+DETAILS = {
+    "rim_width": "rim", "onion_rings": "onion", "dust_scale": "dust",
+    "cats_eye_compensation": "cats_eye", "loca_type": "loca", "mist_size": "mist",
+    "diopter_position": "diopter", "diopter_angle": "diopter", "diopter_softness": "diopter",
+    "ghost_count": "ghosts", "ghost_size": "ghosts", "ghost_spread": "ghosts",
+    "ghost_dispersion": "ghosts", "ghost_tint": "ghosts", "ghost_variation": "ghosts",
+    "flare_seed": "ghosts", "starburst_size": "starburst", "streak_length": "streak",
+    "streak_angle": "streak", "streak_tint": "streak", "halo_size": "halo",
+}
+
+
+def is_visible(cam, name):
+    if name in DETAILS:
+        return core.get(cam, DETAILS[name]) != 0.0
+    shape = core.get(cam, "shape")
+    if name == "blades":
+        return shape in {0, 2, 5}
+    if name == "roundness":
+        return shape == 0 and core.get(cam, "blades") >= 3
+    return True
+
+
 def rows(layout, cam, entries):
     column = layout.column(align=True)
     for entry in entries:
         if entry is None:
             column.separator()
-        else:
+        elif is_visible(cam, entry[0]):
             prop(column, cam, *entry)
 
 
 def preset_items(_self, _context):
+    translate = bpy.app.translations.pgettext_iface
     items = preset_items.cache
     items.clear()
-    for index, (key, (name, description, _fstop, _values)) in enumerate(presets.LENSES.items()):
+    for index, (key, (name, description, _camera, _values)) in enumerate(presets.LENSES.items()):
         icon = _previews[key].icon_id if _previews and key in _previews else 0
-        items.append((key, name, description, icon, index))
+        # The popup with the pictures does not translate the names itself.
+        items.append((key, translate(name), description, icon, index))
     for name in presets.user_presets():
         # The number must not change when other presets are added or deleted.
         number = 1000 + zlib.crc32(name.encode()) % 2**30
@@ -122,31 +149,85 @@ def draw_main(self, context):
         layout.operator_menu_enum("bokeh_lab.test_scene", "kind", icon='SCENE_DATA')
         return
 
+    draw_lens(layout, cam)
+    draw_camera(layout, context, cam)
+    layout.label(text="Adjust the look:")
+
+
+def draw_lens(layout, cam):
     settings = cam.bokeh_lab
-    layout.template_icon_view(settings, "preset", show_labels=True, scale=6.0, scale_popup=5.0)
-    row = layout.row(align=True)
+    box = layout.box()
+    box.label(text="1. Choose a Lens", icon='OUTLINER_OB_CAMERA')
+    box.template_icon_view(settings, "preset", show_labels=True, scale=6.0, scale_popup=6.0)
+    row = box.row(align=True)
     row.prop(settings, "preset", text="")
+    row.operator("bokeh_lab.apply_preset", text="", icon='LOOP_BACK').preset = ""
     row.operator("bokeh_lab.save_preset", text="", icon='ADD')
     row.operator("bokeh_lab.delete_preset", text="", icon='REMOVE')
-    layout.operator("bokeh_lab.apply_preset", icon='CHECKMARK').preset = ""
+    if settings.preset in presets.LENSES:
+        text = bpy.app.translations.pgettext_tip(presets.LENSES[settings.preset][1])
+        column = box.column(align=True)
+        column.scale_y = 0.8
+        for line in textwrap.wrap(text, 38):
+            column.label(text=line, translate=False)
 
-    layout.use_property_split = True
-    layout.use_property_decorate = False
-    column = layout.column(align=True)
+
+def draw_camera(layout, context, cam):
+    iface = bpy.app.translations.pgettext_iface
+    box = layout.box()
+    box.label(text="2. Set Up the Camera", icon='CAMERA_DATA')
+    box.use_property_split = True
+    box.use_property_decorate = False
+
+    column = box.column(align=True)
     prop(column, cam, "focal_length", "Focal Length")
-    prop(column, cam, "shift_x", "Lens Shift X")
-    prop(column, cam, "shift_y", "Lens Shift Y")
-    column.separator()
-    column.prop(cam.dof, "use_dof", text="Depth of Field")
     sub = column.column(align=True)
     sub.active = cam.dof.use_dof
-    sub.prop(cam.dof, "focus_object")
-    distance = sub.row()
-    distance.active = cam.dof.focus_object is None
-    distance.prop(cam.dof, "focus_distance")
-    sub.prop(cam.dof, "aperture_fstop")
-    column.separator()
-    prop(column, cam, "output_mode", "Output")
+    sub.prop(cam.dof, "aperture_fstop", text="Aperture (f)")
+
+    camera = original_values(cam)
+    if camera is not None:
+        text = iface("Set like original: %s mm, f/%s") % ("%g" % camera[0], "%g" % camera[1])
+        same = (abs(core.get(cam, "focal_length") - camera[0]) < 0.01
+                and abs(cam.dof.aperture_fstop - camera[1]) < 0.01)
+        if same:
+            text = iface("Like original: %s mm, f/%s") % ("%g" % camera[0], "%g" % camera[1])
+        row = box.row()
+        row.enabled = not same
+        row.operator("bokeh_lab.original_camera", text=text, icon='CHECKMARK' if same else 'IMPORT',
+                     translate=False)
+
+    column = box.column(align=True)
+    column.prop(cam.dof, "use_dof", text="Blur (Depth of Field)")
+    sub = column.column(align=True)
+    sub.active = cam.dof.use_dof
+    sub.prop(cam.dof, "focus_object", text="Focus on")
+    if cam.dof.focus_object is None:
+        sub.prop(cam.dof, "focus_distance", text="Sharp at")
+    box.operator("bokeh_lab.focus_selected", icon='RESTRICT_SELECT_OFF')
+
+    blur = 100.0 * core.background_blur(cam, core.camera_object(context, cam))
+    if blur <= 0.0:
+        box.label(text="No blur: depth of field is off", icon='ERROR')
+    else:
+        level = "very strong" if blur > 12 else "strong" if blur > 5 else (
+            "medium" if blur > 2 else "weak")
+        box.label(text=iface("Background blur: %s") % iface(level), translate=False,
+                  icon='INFO' if blur > 2 else 'ERROR')
+        if blur <= 2:
+            box.label(text="Tip: lower f, longer lens or closer focus")
+
+
+def original_values(cam):
+    """Values of the real lens, None if there are none or a preset file is missing."""
+    try:
+        return presets.load(cam.bokeh_lab.preset)[0]
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def draw_output(_self, layout, cam):
+    prop(layout.column(), cam, "output_mode", "Output")
     layout.operator("bokeh_lab.disable", icon='X')
 
 
@@ -154,7 +235,8 @@ def draw_flares(_self, layout, cam):
     box = layout.box()
     settings = cam.bokeh_lab
     if not settings.sources:
-        box.label(text="Select lamps or glowing objects", icon='INFO')
+        box.label(text="Flares need a light source", icon='INFO')
+        box.label(text="Select a lamp, then click Add Selected")
     for index, item in enumerate(settings.sources):
         row = box.row(align=True)
         row.use_property_split = False
@@ -167,8 +249,11 @@ def draw_flares(_self, layout, cam):
     row = box.row(align=True)
     row.operator("bokeh_lab.add_sources", icon='ADD')
     row.operator("bokeh_lab.refresh_sources", text="", icon='FILE_REFRESH')
+    if not settings.sources:
+        return
     rows(layout, cam, FLARE_ROWS)
-    layout.operator("bokeh_lab.random_flare", icon='MOD_NOISE')
+    if core.get(cam, "ghosts") > 0.0:
+        layout.operator("bokeh_lab.random_flare", icon='MOD_NOISE')
 
 
 def _section_drawer(suffix, entries):
@@ -204,7 +289,7 @@ def _build_classes():
         result.append(type(main_id, (Panel,), main))
         for suffix, title, draw_section in (
                 [(s, t, _section_drawer(s, e)) for s, t, e in SECTIONS]
-                + [("flares", "Lens Flares", draw_flares)]):
+                + [("flares", "Lens Flares", draw_flares), ("output", "Output and Switch Off", draw_output)]):
             name = "BOKEHLAB_PT_%s_%s" % (space.lower(), suffix)
             result.append(type(name, (LensPanel, Panel), {
                 "bl_idname": name, "bl_label": title, "bl_parent_id": main_id,
