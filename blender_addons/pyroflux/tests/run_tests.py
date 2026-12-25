@@ -937,6 +937,25 @@ class LightTests(BlenderTest):
             exact = 0.75 / depth * (1 - 0.5 / depth ** 2 + (1 / depth + 0.5 / depth ** 2) * math.exp(-2 * depth))
             self.assertAlmostEqual(free[ball_].mean() / exact, 1.0, delta=0.03)
 
+    def test_lamps_stay_on_their_side_of_a_wall(self):
+        """A lamp in one room must not carry the light of the flames in the next one."""
+        settings = snapshot.settings(self.setup_effect('CAMPFIRE')[0])
+        settings.density = settings.flame_opacity = settings.fuel_glow = 0.0
+        for half, length in ((2, 40), (4, 40), (4, 160)):  # long fires are grouped in larger cells
+            data = np.zeros((40, length, 60, 5), dtype=np.float32)
+            data[..., 1] = 1500.0
+            data[..., 30:32, 4] = 1.0
+            data[10:30, 5:-5, 22:30, 3] = 1.0  # a big fire
+            data[20 - half:20 + half, 20 - half:length - 20 + half, 32:36, 3] = 1.0  # a small one behind the wall
+            shares = []
+            for count in (100, 8, 16):  # 100: plenty for both sides
+                centres = None
+                for _ in range(3):
+                    centres, _radii, light = lights.group(data, settings, count, centres)
+                shares.append(light[centres[:, 0] > 31.0].sum() / light.sum())
+            self.assertGreater(shares[0], 0.01)
+            np.testing.assert_allclose(shares[1:], shares[0], rtol=0.05, err_msg=f"{half} {length}")
+
     def test_same_light_as_the_volume(self):
         """The lamps replace the light of the glowing volume. A path tracer without lamps is the reference."""
         for blackbody, density in ((False, 0.0), (True, 0.0), (False, 150.0)):  # 150: only an eighth gets out

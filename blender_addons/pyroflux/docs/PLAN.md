@@ -149,19 +149,24 @@ heraus, deshalb wird $\bar T(\mathbf{x}_L)$ für jede Lampe ab dem Abstand $\fra
 sonst schiene die Lampe durch dünne Wände. Das Material blendet das eigene Licht des
 Volumens für diffuse Strahlen aus, damit nichts doppelt zählt. Rauch, Spiegelungen und Kamera sehen weiter die Flamme.
 
-Licht auf den Flächen der Testszenen, die nur das Feuer beleuchtet, verglichen mit reiner Pfadverfolgung (100 gegen 400
-bis 4000 Samples, 192 Lampen, gebackene Volumen):
+Eine Lampe sammelt nur Flammen ein, die sie auch sieht. Zellen hinter einer Wand suchen unter den 16 nächsten Lampen eine
+in Sichtweite. Finden sie keine, bekommen sie die schwächste Lampe, sobald ihr Feuer heller ist als deren Gruppe. An
+Hindernissen sind die Zellen höchstens zwei Voxel groß, damit keine auf beiden Seiten einer Wand liegt. Vorher trugen
+Lampen vor der Hauswand das Licht des Feuers im Zimmer nach draußen.
 
-| Szene | Licht der Lampen |
-|---|---|
-| Feuer im Ofen | $100\,\%$ |
-| Brennendes Haus | $112\,\%$ |
-| Explosion, Bild 19 | $98\,\%$ |
-| Explosion, Bild 36, dichter Rauch | $105\,\%$ |
+Licht auf den Flächen der Testszenen, die nur das Feuer beleuchtet, verglichen mit reiner Pfadverfolgung (60 bis 150 gegen
+600 bis 1500 Samples, 192 Lampen, Volumen aus Version 0.4). Die Blöcke sind $10 \times 10$ Pixel groß, gezählt sind die mit
+$90\,\%$ des Lichts:
+
+| Szene | Licht gesamt | Median der Blöcke | mittlere Hälfte der Blöcke | gesamt ohne Prüfung der Wände |
+|---|---|---|---|---|
+| Feuer im Ofen, Bild 40 | $89\,\%$ | $94\,\%$ | $76$ bis $109\,\%$ | $101\,\%$ |
+| Brennendes Haus, Bild 40 | $109\,\%$ | $91\,\%$ | $71$ bis $119\,\%$ | $266\,\%$ |
+| Explosion, Bild 30 | $101\,\%$ | $102\,\%$ | $90$ bis $118\,\%$ | $86\,\%$ |
 
 - Das sind Mittelwerte. Direkt an einer Wand neben den Flammen können einzelne Stellen deutlich zu hell oder dunkel sein.
 - Im dichten Feuerball schwankt das Licht an einem Punkt von Bild zu Bild um etwa $10\,\%$ mehr als in Wirklichkeit, am
-  Haus um $4\,\%$. Mehr Lampen machen es ruhiger.
+  Haus um $4\,\%$ (gemessen mit Version 0.3). Mehr Lampen machen es ruhiger.
 - Der Gewinn ist bei kleinen Feuern am größten: Am Lagerfeuer rauschten beleuchtete Flächen bei 64 Samples ohne Lampen
   etwa siebenmal so stark. Einen großen Feuerball trifft Cycles auch von selbst gut, dort kann *Light the Scene* aus bleiben.
 
@@ -187,7 +192,7 @@ Bildsequenz und Flipbook als PNG oder EXR, mit den Pässen Combined, Smoke und E
 
 ### 10. Qualitätssicherung und Ausbau 🔶
 
-77 automatische Tests decken Physik, Kraftfelder, Hindernisse, Nodes, alle drei Renderer, Export und Animation ab. Sie laufen unter Blender 5.2.0 und
+78 automatische Tests decken Physik, Kraftfelder, Hindernisse, Nodes, alle drei Renderer, Export und Animation ab. Sie laufen unter Blender 5.2.0 und
 5.3.1. Die Oberfläche wurde unter 5.3.1 mit OpenGL und Vulkan geprüft, allerdings nur mit einem Software-Treiber. Offen, nach Nutzen geordnet:
 
 1. Messung auf der RTX 5060 Ti unter Windows, danach AMD, Intel und Apple

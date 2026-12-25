@@ -29,6 +29,8 @@ FREEDOM = 1.2  # lamps stand where this much more light gets out than on average
 ROOM = 6  # cells around a lamp that are searched for walls
 REACH = 0.9  # largest lamp radius, as a part of the mean free path in the smoke
 BINS = 24  # cells along the longest side of the flame that are grouped
+FINE = 2  # largest cells beside obstacles [voxels]
+NEIGHBOURS = 16  # nearest lamps that are tried for a cell when walls are in the way
 # Blackbody node of Cycles: upper limit [K], then a / T + b * T + c for red and green, a cubic polynomial for blue
 _BLACKBODY = np.array((
     (965.0, 1.61919106e+03, -2.05010916e-03, 5.02995757e+00, -4.88999748e+02, 6.04330754e-04, -7.55807526e-02,
@@ -152,6 +154,20 @@ def clearance(solid, step):
     return result[1:-1, 1:-1, 1:-1]
 
 
+def hidden(solid, start, end):
+    """True where an obstacle lies between two places in voxels, [n, (x, y, z)] each. An end inside of one is no reason."""
+    way = end - start
+    steps = min(64, max(2, math.ceil(1.5 * float(np.linalg.norm(way, axis=1).max(initial=0.0)))))
+    result = np.zeros(len(start), dtype=bool)
+    entered = result.copy()
+    for i in range(steps + 1):
+        x, y, z = np.clip(start + way * (i / steps), 0, np.array(solid.shape[::-1]) - 1).astype(int).T
+        inside = solid[z, y, x]
+        result |= entered & ~inside
+        entered |= inside
+    return result
+
+
 def group(data, v, count, old=None, voxel=0.0):
     """Split the flame into at most `count` groups.
 
@@ -188,6 +204,15 @@ def group(data, v, count, old=None, voxel=0.0):
     # Cells instead of voxels: sums of light, position and squared position
     cell = max(1.0, float(np.ptp(pos, axis=0).max()) / BINS)
     index = ((pos - pos.min(0)) / cell).astype(int)
+    solid = data[..., 4] > 0.0 if data.shape[-1] > 4 else None
+    if solid is not None and cell > FINE:  # a cell must not hold the fire on both sides of a wall
+        size = index.max(0) + 1
+        x, y, z = np.clip(((np.argwhere(solid)[:, ::-1] + 0.5 - pos.min(0)) / cell).astype(int), 0, size - 1).T
+        split = np.zeros(size, dtype=bool)
+        split[x, y, z] = True
+        parts = math.ceil(cell / FINE)
+        fine = ((pos - pos.min(0)) / cell * parts).astype(int)
+        index = np.where(split[tuple(index.T)][:, None], fine, index * parts)
     size = index.max(0) + 1
     _keys, index = np.unique((index[:, 2] * size[1] + index[:, 1]) * size[0] + index[:, 0], return_inverse=True)
     weight = light @ LUMINANCE
@@ -210,6 +235,24 @@ def group(data, v, count, old=None, voxel=0.0):
         c = centres.astype(np.float32)
         return np.maximum((points ** 2).sum(-1)[:, None] - 2.0 * points @ c.T + (c ** 2).sum(-1), 0.0)
 
+    def nearest_in_sight(gaps):
+        """The nearest centre of every point, its squared distance, and the points that see no centre because of walls.
+        With obstacles it is the nearest one in sight."""
+        nearest, far = gaps.argmin(1), gaps.min(1)
+        if solid is None or gaps.shape[1] < 2:
+            return nearest, far, np.empty(0, dtype=int)
+        # The middle of a group may lie in a log, its nearest burning cell does not.
+        eyes = points[gaps.argmin(0)]
+        lost = np.nonzero(hidden(solid, eyes[nearest], points))[0]
+        others = gaps[lost].argsort(1)[:, 1:NEIGHBOURS]
+        for i in range(others.shape[1]):
+            lamp = others[:, i]
+            blocked = hidden(solid, eyes[lamp], points[lost])
+            found, lamp = lost[~blocked], lamp[~blocked]
+            nearest[found], far[found] = lamp, gaps[found, lamp]
+            lost, others = lost[blocked], others[blocked]
+        return nearest, far, lost
+
     centres = np.empty((0, 3)) if old is None else old[:count]
     far = distances(centres).min(1) if len(centres) else np.ones(len(points))
     rounds = 8 if len(centres) < count else 3
@@ -219,10 +262,12 @@ def group(data, v, count, old=None, voxel=0.0):
             far = distances(new)[:, 0] if not len(centres) else np.minimum(far, distances(new)[:, 0])
             centres = np.vstack((centres, new))
         gaps = distances(centres)
-        nearest, far = gaps.argmin(1), gaps.min(1)
+        nearest, far, lost = nearest_in_sight(gaps)
         power = np.bincount(nearest, total, count)
         used = power > 1e-3 * power.sum() / count if left else power > 0.0
         centres = np.stack([np.bincount(nearest, total * c, count) for c in points.T], -1)[used] / power[used, None]
+        if left and total[lost].sum() > power[used].min():  # a fire behind a wall needs the weakest lamp more
+            centres[power[used].argmin()] = points[lost[total[lost].argmax()]]
     power = power[used]
     spread = np.bincount(nearest, squares, count)[used] / power - (centres ** 2).sum(-1)
     # Half the radius of a ball with this spread (3/5 r^2): full size lamps reach into the floor and lose light there.
