@@ -154,16 +154,17 @@ in Sichtweite. Finden sie keine, bekommen sie die schwächste Lampe, sobald ihr 
 Hindernissen sind die Zellen höchstens zwei Voxel groß, damit keine auf beiden Seiten einer Wand liegt. Vorher trugen
 Lampen vor der Hauswand das Licht des Feuers im Zimmer nach draußen.
 
-Licht auf den Flächen der Testszenen, die nur das Feuer beleuchtet, verglichen mit reiner Pfadverfolgung (60 bis 150 gegen
-600 bis 1500 Samples, 192 Lampen, Volumen aus Version 0.4). Die Blöcke sind $10 \times 10$ Pixel groß, gezählt sind die mit
+Licht auf den Flächen der Testszenen, die nur das Feuer beleuchtet, verglichen mit reiner Pfadverfolgung (80 bis 150 gegen
+600 bis 1500 Samples, 192 Lampen, gebackene Volumen aus Version 0.4). Die Blöcke sind $10 \times 10$ Pixel groß, gezählt sind die mit
 $90\,\%$ des Lichts:
 
 | Szene | Licht gesamt | Median der Blöcke | mittlere Hälfte der Blöcke | gesamt ohne Prüfung der Wände |
 |---|---|---|---|---|
-| Feuer im Ofen, Bild 40 | $89\,\%$ | $94\,\%$ | $76$ bis $109\,\%$ | $101\,\%$ |
-| Brennendes Haus, Bild 40 | $109\,\%$ | $91\,\%$ | $71$ bis $119\,\%$ | $266\,\%$ |
-| Explosion, Bild 30 | $101\,\%$ | $102\,\%$ | $90$ bis $118\,\%$ | $86\,\%$ |
+| Feuer im Ofen, Bild 40 | $95\,\%$ | $95\,\%$ | $81$ bis $113\,\%$ | $101\,\%$ |
+| Brennendes Haus, Bild 40 | $110\,\%$ | $91\,\%$ | $70$ bis $119\,\%$ | $266\,\%$ |
+| Explosion, Bild 30 | $92\,\%$ | $99\,\%$ | $84$ bis $111\,\%$ | $86\,\%$ |
 
+- Die Lampen folgen denen des Bildes davor, deshalb schwanken die Werte je nach Verlauf um etwa $10\,\%$.
 - Das sind Mittelwerte. Direkt an einer Wand neben den Flammen können einzelne Stellen deutlich zu hell oder dunkel sein.
 - Im dichten Feuerball schwankt das Licht an einem Punkt von Bild zu Bild um etwa $10\,\%$ mehr als in Wirklichkeit, am
   Haus um $4\,\%$ (gemessen mit Version 0.3). Mehr Lampen machen es ruhiger.
