@@ -75,7 +75,7 @@ Das Add-on ist auf **Cycles** ausgelegt. *Add Effect* und *Set Up Cycles* stelle
 
 | Renderer | Ergebnis |
 |---|---|
-| Solid-Ansicht | schnelle farbige Vorschau des Add-ons |
+| Solid-Ansicht | schnelle farbige Vorschau des Add-ons, Objekte mitten in den Flammen verdeckt sie nur ungefähr |
 | Cycles | Flammen, Rauch und Funken, das Feuer beleuchtet die Szene |
 | EEVEE, Material Preview | läuft mit, wird aber nicht mehr eigens abgestimmt |
 | Workbench, fertiges Bild | nur graue Dichte, denn Workbench kennt weder Materialien von Volumen noch Leuchten |

@@ -200,6 +200,7 @@ def sync(domain, v):
     mat = look.inputs['Material'].default_value if look is not None else None
     if mat is None or not mat.is_editable:
         return
+    assign(mat, 'diffuse_color', (*v.flame_high, 1.0))  # Solid view
     color, glow = (mat.node_tree.nodes.get(PREFIX + n) for n in ("Spark Color", "Spark Glow"))
     if color is not None:
         for key, value in (('A_Color', v.flame_mid), ('B_Color', v.flame_high)):

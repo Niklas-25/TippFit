@@ -477,7 +477,7 @@ def build(domain, objects):
     tree.links.new(shading.outputs[0], out.inputs["Shading"])
     tree.links.new(fire.outputs[0], shading.inputs["Fire Color"])
     y = 60
-    for cls, height in ((Combustion, 260), (Dissipation, 240), (Motion, 310), (Sparks, 240)):
+    for cls, height in ((Combustion, 350), (Dissipation, 240), (Motion, 310), (Sparks, 240)):
         tree.links.new(add(cls, -270, y, group).outputs[0], sim.inputs[cls.bl_label])
         y -= height
     y = 60
