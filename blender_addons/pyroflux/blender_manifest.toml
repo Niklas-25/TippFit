@@ -1,0 +1,17 @@
+schema_version = "1.0.0"
+
+id = "pyroflux"
+version = "0.4.0"
+name = "PyroFlux"
+tagline = "Real-time GPU fire, smoke and explosions in the viewport"
+maintainer = "Niklas-25"
+type = "add-on"
+tags = ["3D View", "Animation", "Physics"]
+blender_version_min = "5.2.0"
+license = ["SPDX:GPL-3.0-or-later"]
+
+[permissions]
+files = "Write VDB, PNG and EXR files, and temporary live volumes"
+
+[build]
+paths_exclude_pattern = ["__pycache__/", "/tests/", "/docs/", "*.zip"]
