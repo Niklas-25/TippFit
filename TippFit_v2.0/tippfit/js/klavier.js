@@ -6,7 +6,8 @@
 //    wenn ein Stück gespielt wird (auch ohne Internet, per file://).
 //    Komponisten seit über 70 Jahren tot, Notensatz: Mutopia Project, nur
 //    Ausgaben mit CC0 (gemeinfrei). Siehe js/noten/LIZENZ.txt.
-// 2. Steine dazu: „spielbar“ (Standard, je Level dichter) oder
+// 2. Steine dazu: passend zur Schwierigkeit (Standard, je Level dichter),
+//    „Zwischentöne“ (alles, was spielbar bleibt) oder
 //    „an die Noten halten“ (jeder Melodieton ein Stein, gleicher Ton =
 //    gleiche Taste). Immer gilt: kein Ton = kein Stein.
 // 3. Jedes eingebaute Lied als Klavierfassung (Einstellung „Klang“).
@@ -138,7 +139,7 @@ const Klavier = (() => {
   function arr(id, short) {
     const x = byId[id], P = piece(id), k = x.bpm / 60, cut = short ? cutAt(id) : Infinity;
     const list = P.notes.filter(n => n.t < cut - 0.01);
-    const ev = list.map(n => ({ i: 'flg', m: n.m, b: n.t * k, d: Math.min(n.d, cut + 1.2 - n.t) * k, v: n.v, leg: 1 }));
+    const ev = list.map(n => ({ i: 'flg', h: n.h, m: n.m, b: n.t * k, d: Math.min(n.d, cut + 1.2 - n.t) * k, v: n.v, leg: 1 }));
     return { gain: 1.3, events: ev, end: list.reduce((a, n) => Math.max(a, n.t + Math.min(n.d, 2.5)), 0) * k, beats: P.beats.filter(b => b < cut + 0.01).map(b => b * k) };
   }
 
@@ -160,32 +161,36 @@ const Klavier = (() => {
     return out;
   }
 
-  // Welche Töne werden Steine? Ergebnis: [{t, m (Tonhöhe), d, both}] – immer genau auf einem Ton
-  function pick(id, { level = 1, notes = false, short = false, tempo = 1 } = {}) {
-    const all = onsets(id, short), x = byId[id];
-    if (notes) {
+  // Welche Töne werden Steine? Ergebnis: [{t, m (Tonhöhe), d, both, left}] – immer genau auf einem Ton
+  // at: Stelle im Stück (s) → echte Zeit (s), damit der Abstand auch stimmt, wenn das Lied schneller wird
+  // v3.2: rich („Zwischentöne“) = jeder Ton beider Hände, solange er spielbar bleibt. Sonst so viele Melodietöne, wie zur
+  // Schwierigkeit (tier 1–4) und zum Level passen; Läufe bleiben vollständig oder werden gleichmäßig ausgedünnt.
+  function pick(id, { level = 1, notes = false, short = false, tempo = 1, at = null, rich = false, tier = 2 } = {}) {
+    const all = onsets(id, short), x = byId[id], real = at || (t => t / tempo);
+    const item = o => ({ t: o.t, m: (o.r || o.l).m, d: (o.r || o.l).d, both: !!(o.r && o.l), left: !o.r, w: o.w });
+    if (notes && !rich) {
       // an die Noten halten: jeder Ton der Oberstimme; in Pausen der rechten Hand spielt die linke weiter
       const R = all.filter(o => o.r), barT = x.bar * 60 / x.bpm, out = [];
       let i = 0;
       for (const o of all) {
-        if (o.r) { out.push({ t: o.t, m: o.r.m, d: o.r.d, both: !!o.l, w: o.w }); continue; }
+        if (o.r) { out.push(item(o)); continue; }
         while (i < R.length && R[i].t < o.t) i++;
         const a = i ? R[i - 1].t : -9, b = i < R.length ? R[i].t : 1e9;
-        if (b - a > barT * 1.01 && o.t - a > barT * 0.3) out.push({ t: o.t, m: o.l.m, d: o.l.d, both: false, w: o.w });
+        if (b - a > barT * 1.01 && o.t - a > barT * 0.3) out.push(item(o));
       }
       return out;
     }
-    // spielbar: Schläge zuerst, dann halbe Schläge, dann der Rest – mit Mindestabstand, der je Level kleiner wird
-    const gap = Math.max(0.17, 0.46 - 0.03 * (level - 1)) * tempo;
-    const order = all.map((o, i) => ({ o, i, s: o.w + (o.r ? 0.6 : 0) + o.v * 0.3 })).sort((a, b) => b.s - a.s || a.i - b.i);
-    const keep = new Set(), T = all.map(o => o.t);
-    for (const { i } of order) {
-      let ok = true;
-      for (let k = i - 1; k >= 0 && T[i] - T[k] < gap - 1e-6; k--) if (keep.has(k)) { ok = false; break; }
-      for (let k = i + 1; ok && k < T.length && T[k] - T[i] < gap - 1e-6; k++) if (keep.has(k)) ok = false;
-      if (ok) keep.add(i);
-    }
-    return all.filter((o, i) => keep.has(i)).map(o => ({ t: o.t, m: (o.r || o.l).m, d: (o.r || o.l).d, both: !!(o.r && o.l), w: o.w }));
+    const gap = rich ? 0.11 : Math.max(0.15, [0.36, 0.32, 0.27, 0.23][Math.max(1, Math.min(4, tier)) - 1] - 0.024 * (level - 1));
+    const gapL = rich ? 0.14 : Math.max(0.3, 0.5 - 0.02 * (level - 1));   // Begleitung füllt nur die Pausen der Melodie
+    const T = all.map(o => real(o.t)), keep = new Set();
+    const free = (i, g) => {
+      for (let k = i - 1; k >= 0 && T[i] - T[k] < g - 1e-6; k--) if (keep.has(k)) return false;
+      for (let k = i + 1; k < T.length && T[k] - T[i] < g - 1e-6; k++) if (keep.has(k)) return false;
+      return true;
+    };
+    const order = all.map((o, i) => ({ i, r: !!o.r, s: o.w + o.v * 0.3 })).sort((a, b) => b.r - a.r || b.s - a.s || a.i - b.i);
+    for (const o of order) if (free(o.i, o.r ? gap : gapL)) keep.add(o.i);
+    return all.filter((o, i) => keep.has(i)).map(item);
   }
 
   // Gleicher Ton = gleiche Taste: tiefe Töne links, hohe rechts; häufige Töne bekommen mehr Platz

@@ -1,6 +1,6 @@
 # TippFit – 10-Finger-Training für die Schule
 
-Version 3.1 · [Was ist neu?](CHANGELOG.md)
+Version 3.2 · [Was ist neu?](CHANGELOG.md)
 
 Ein Tippspiel im Browser. **Starten: Doppelklick auf `index.html`.** Es braucht kein Internet, keine Installation und keine Adminrechte (Chrome, Edge oder Firefox).
 
@@ -11,7 +11,7 @@ Ein Tippspiel im Browser. **Starten: Doppelklick auf `index.html`.** Es braucht 
 | 📘 **Lektionen** | 24 aufbauende Lektionen von der Grundstellung bis zu ganzen Texten, mit Großschreibung, Satzzeichen und Ziffern | Anschläge/Min, Genauigkeit, Sterne |
 | 🎯 **Schwächentraining** | Übung aus den eigenen Fehlern: falscher Finger, falsche Reihe, langsame Übergänge … | Tempo, Genauigkeit |
 | 🪐 **Planeten-Tanz** | Im Takt die Taste auf dem nächsten Feld drücken, mit 2 oder 4 Tasten. 35 Level, eigene Strecken und eigene Lieder | Treffer, Sterne |
-| 🎵 **Takt-Tasten** | Steine fallen im Takt der Musik, jedes Level wird schneller. Eingebaute Lieder, 45 Klavierstücke in voller Länge und eigene Lieder | Punkte, Level, Trefferquote |
+| 🎵 **Takt-Tasten** | Steine fallen im Takt der Musik, auch im Lied wird es langsam schneller. Die Melodie spielt man selbst: Danebengedrückt klingt falsch, verpasst bleibt still. TippFit-Lieder, 45 Klavierstücke in voller Länge und eigene Lieder | Punkte, Level, Trefferquote |
 | 🎈 **Ballon-Spiel** | Buchstaben oder Wörter auf Ballons tippen, bevor sie entkommen | Punkte, Level, Genauigkeit |
 | ⚡ **Blitz-Reaktion** | Tasten oder Wörter tippen, die Zeit wird immer kürzer | Level, Reaktionszeit |
 | 🔤 **Wort-Sprint** | So viele Wörter wie möglich, die Leertaste schickt das Wort ab | Wörter pro Minute, Genauigkeit |
@@ -26,7 +26,7 @@ Beim **Tempo-Test** gibt es drei Arten zu tippen:
 - **In eigener Zeile:** wie beim Abschreiben, die Fehler zeigt erst die Auswertung.
 - **Abschrift vom Blatt:** für Prüfungen, siehe unten.
 
-Das **Tipp-Abenteuer** gibt es ebenfalls „im Text“ oder „in eigener Zeile“. Ein Lesezeichen merkt sich die letzte Kreuzung. An jeder Kreuzung steht, welche Wege man schon gewählt hat und welche neu sind. Über die **🗺️ Wegekarte** steigt man an einer besuchten Kreuzung wieder ein, ohne alles noch einmal zu tippen. Am Ende kann man die eigene Geschichte lesen, als PDF speichern oder einen eigenen Schluss dazuschreiben.
+Das **Tipp-Abenteuer** gibt es ebenfalls „im Text“ oder „in eigener Zeile“. Jede Geschichte beginnt vorne. Wer mittendrin aufhört, liest am Lesezeichen weiter. An jeder Kreuzung steht, welcher Weg neu ist. Die **🗺️ Karte** zeigt die Geschichte als gezeichnete Landkarte: Erkundetes ist farbig, der Rest noch grau. Am Ende kann man die eigene Geschichte lesen, als PDF speichern oder einen eigenen Schluss dazuschreiben.
 
 Runden, die vor 30 Sekunden abgebrochen werden, zählen nicht. Wer vorher alle Herzen verliert, wird trotzdem gewertet.
 
@@ -60,7 +60,7 @@ Der Fortschritt liegt nur im Browser dieses Rechners. Darum am Ende der Stunde u
 
 ## Motivation
 
-- **🏅 Erfolge:** 459 Ziele, viele leichte für den Anfang. Mit ihnen schaltet man Designs und Sounds frei.
+- **🏅 Erfolge:** 465 Ziele, viele leichte für den Anfang. Mit ihnen schaltet man Designs und Sounds frei.
 - **🪙 Münzen:** Für richtige Anschläge ab 80 % Genauigkeit, Rekorde und Erfolge. Im Shop gibt es Profilbilder, Designs, Sounds, Spiel-Hintergründe, Planeten und Teile für das eigene Rennauto und den Papierflieger. Es geht nie um echtes Geld.
 - **✈️ Flieger-Werkstatt:** Zehn Modelle (nur mit geflogenen Metern freischaltbar), Papier, Farben, Sticker und Spuren, dazu ein eigener Name und eine selbst gemalte Zeichnung.
 - **📈 Fortschritt:** Lernkurve, Bestwerte, Tagesziel und Übungskalender.
@@ -102,7 +102,7 @@ Kein Build, keine Pakete: Dateien ändern und `index.html` neu laden.
 | Spiele | `js/games/` |
 | Geschichten im Tipp-Abenteuer | `js/stories.js` (Schreibweise steht oben in der Datei), `js/stories2.js`, `js/stories3.js` |
 | Bühnenbilder im Tipp-Abenteuer | `js/stagemap.js` (welche Szene zeigt was), `js/stageplaces.js`, `js/stageplaces2.js` (Orte), `js/stagefigures*.js` (Figuren), `js/stage.js` |
-| Wegekarte, getippter Text | `js/storymap.js`, `js/storylog.js` |
+| Landkarten, getippter Text | `js/storymap.js`, `js/storylog.js` |
 | Landschaften, Flieger-Werkstatt | `js/scenery.js`, `js/hangar.js` |
 | Spielmenü vor jeder Runde | `js/setup.js` |
 | Auswertung der Prüfung | `js/exam.js` |

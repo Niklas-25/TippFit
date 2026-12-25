@@ -171,7 +171,7 @@ const Sanitize = (() => {
       metrics[k] = m[k];
     }
     const extra = plain(obj(s.extra) || {});
-    for (const k of ['keys', 'hits', 'level', 'wins', 'perfect', 'words', 'remaining', 'gold', 'zones', 'streak']) {
+    for (const k of ['keys', 'hits', 'level', 'wins', 'perfect', 'words', 'remaining', 'gold', 'zones', 'streak', 'self']) {
       if (extra[k] !== undefined && !num(extra[k], 0, 1e7)) return null;
     }
     // Nicht mehr Anschläge, als in dieser Zeit möglich sind (über 1000 Anschläge pro Minute schafft niemand)

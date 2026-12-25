@@ -50,7 +50,7 @@ const Story = (() => {
         note: '„Im Text“: Du schreibst direkt über die Vorlage, bei einem Fehler wartet der Cursor auf die richtige Taste. „In eigener Zeile“: Dein Text steht unter der Vorlage. Fehler verbesserst du mit ⌫ oder schreibst einfach weiter.' },
       { id: 'capitals', type: 'check', label: 'Großbuchstaben und Satzzeichen', short: 'Großbuchstaben', def: true },
       { id: 'skin', type: 'select', label: 'Buch', def: 'buch', choices: () => Cosmetics.choices('story'), note: 'Weitere Bücher bekommst du für gefundene Enden oder im 🪙 Münz-Shop.' },
-      { id: 'karte', type: 'button', label: '🗺️ Wegekarte: an einer Kreuzung einsteigen', fn: st => wayMap(st && st.story) },
+      { id: 'karte', type: 'button', label: '🗺️ Karte ansehen', fn: st => wayMap(st && st.story) },
       { id: 'album', type: 'button', label: '🗂️ Enden-Album ansehen', fn: () => album() },
       'kb', 'finger'
     ],
@@ -100,8 +100,7 @@ const Story = (() => {
   }
   function start(config) {
     cfg = config || cfg; setup(); cancelAnimationFrame(rafId);
-    const st = Stories.get(cfg.story) || Stories.LIST[0], at = cfg.at && st.nodes[cfg.at] && !st.nodes[cfg.at].end ? StoryMap.path(st, progress()[st.id].seen.concat(cfg.at), cfg.at) : null, sv = cfg.fresh || at ? null : saveOf(st.id);
-    cfg.at = null;   // nur für diesen Start
+    const st = Stories.get(cfg.story) || Stories.LIST[0], sv = cfg.fresh ? null : saveOf(st.id);
     const name = sv ? sv.name : cleanName(cfg.hero) || defName();
     s = {
       st, name, freund: sv ? sv.freund : randomItem(FRIENDS.filter(f => f.toLowerCase() !== name.toLowerCase())), flags: sv ? sv.flags.slice() : [], log: sv ? sv.log.map(x => Object.assign({}, x)) : [], resumed: !!sv,
@@ -111,23 +110,17 @@ const Story = (() => {
     $('screen-story').classList.toggle('with-kb', !!cfg.kb); $('story-kb').classList.toggle('hidden', !cfg.kb); $('story-finger').classList.toggle('hidden', !cfg.finger);
     $('story-book').dataset.skin = Cosmetics.get('story', cfg.skin); $('st-title').textContent = `${st.icon} ${st.title}`;
     App.hideOverlay('story'); resize(); App.setKeyHandler(onKey);
-    if (at) enterAt(at); else if (sv && s.log.length) logNote('🔖', `Weiter ab: „${s.log[s.log.length - 1].choice}“`); else logNote('', '');
-    if (!at) scene(sv ? sv.node : st.start); s.last = performance.now(); rafId = requestAnimationFrame(loop);
+    if (sv && s.log.length) logNote('🔖', `Weiter ab: „${s.log[s.log.length - 1].choice}“`); else logNote('', '');
+    scene(sv ? sv.node : st.start); s.last = performance.now(); rafId = requestAnimationFrame(loop);
   }
   const typable = t => cfg.capitals ? t : t.toLowerCase().replace(/"/g, '').replace(/[?!:;]/g, '.').replace(/\.\./g, '.');
   function logNote(ic, text) { $('story-log').innerHTML = text ? `<span aria-hidden="true">${ic}</span> ${escapeHTML(text)}` : ''; }
 
-  // Einstieg über die Wegekarte: den bekannten Weg bis zur Kreuzung nacherzählen, dann gleich entscheiden lassen
-  function enterAt(at) {
-    for (const p of at.steps) { const n = s.st.nodes[p.key], c = n.c[p.i]; s.log.push({ key: p.key, text: Stories.fill(n.t, { name: s.name, freund: s.freund, flags: s.flags }), choice: c.w }); c.set.forEach(f => { if (!s.flags.includes(f)) s.flags.push(f); }); }
-    scene(at.key, true); logNote('🗺️', 'Eingestiegen über die Wegekarte. Wohin diesmal?'); s.log.push({ key: s.key, text: s.full, choice: '' }); showChoices();
-  }
-
   // ---------- Eine Szene ----------
-  function scene(key, known) {
-    const n = s.st.nodes[key]; s.key = key; s.node = n; s.phase = 'text'; if (!known) s.scenes++; s.stage = 0; s.prev = s.shown; s.shown = key; s.fade = s.prev && s.prev !== key ? 1 : 0;
+  function scene(key) {
+    const n = s.st.nodes[key]; s.key = key; s.node = n; s.phase = 'text'; s.scenes++; s.stage = 0; s.prev = s.shown; s.shown = key; s.fade = s.prev && s.prev !== key ? 1 : 0;
     s.full = Stories.fill(n.t, { name: s.name, freund: s.freund, flags: s.flags }); s.text = typable(s.full);
-    s.pos = known ? s.text.length : 0; s.bad = []; s.miss = []; s.known = !!known; s.buf = ''; s.wi = 0; s.words = s.text.split(' '); s.typed = known ? s.words.slice() : []; if (known) s.wi = s.words.length; s.fresh = true;
+    s.pos = 0; s.bad = []; s.miss = []; s.buf = ''; s.wi = 0; s.words = s.text.split(' '); s.typed = []; s.fresh = true;
     $('story-choices').classList.add('hidden'); $('story-choices').innerHTML = ''; $('story-text').classList.remove('dim');
     $('story-live').textContent = s.full; layout(); hud();
     if (s.top != null) window.scrollTo(0, s.top); s.top = null;   // zurück dorthin, wo du vor der Kreuzung warst
@@ -153,7 +146,6 @@ const Story = (() => {
   const rowOf = i => s.rows.findIndex(r => r.includes(i));
   // getippter Text dieser Szene für den Lernnachweis (js/storylog.js)
   function keepTyped(z) {
-    if (s.known) return;
     const t = s.below ? StoryLog.below(s.words, s.typed, s.miss, s.buf) : StoryLog.inline(s.text, s.bad, s.pos);
     if (t.length) s.typedLog.push({ n: s.log.length + (z ? 1 : 0), w: '', k: 0, z: z ? 1 : 0, t });
   }
@@ -226,12 +218,12 @@ const Story = (() => {
   function showChoices(magic) {
     s.phase = 'choice'; if (s.top == null) s.top = window.scrollY; s.choice = ''; s.fresh = true; $('story-text').classList.add('dim');
     const p = progress()[s.st.id];
-    s.opts = s.node.c.filter(c => !c.not.some(f => s.flags.includes(f))).map(c => ({ c, open: magic || c.need.every(f => s.flags.includes(f)), i: s.node.c.indexOf(c) })); s.opts.forEach(o => { o.badge = StoryMap.badge(StoryMap.way(s.st, p, s.key, o.i)); });
+    s.opts = s.node.c.filter(c => !c.not.some(f => s.flags.includes(f))).map(c => ({ c, open: magic || c.need.every(f => s.flags.includes(f)), i: s.node.c.indexOf(c) })); s.opts.forEach(o => { o.fresh = !StoryMap.taken(s.st, p, s.key, o.i); });
     const n = s.opts.filter(o => o.open).length;
     $('story-choices').innerHTML = `<h3 class="st-q">Wie geht es weiter? <small>Tippe deine Entscheidung${n > 1 ? ' oder klicke sie an' : ''}.</small></h3><div class="st-opts">` + s.opts.map((o, i) => o.open
-      ? `<button type="button" class="st-opt" data-ch="${i}"><span class="st-word">${escapeHTML(o.c.w)}</span><small>${escapeHTML(o.c.info)}</small><span class="st-badge ${o.badge.cls}">${o.badge.text}</span>${o.badge.more ? `<i class="st-seen">${escapeHTML(o.badge.more)}</i>` : ''}</button>`
+      ? `<button type="button" class="st-opt" data-ch="${i}"><span class="st-word">${escapeHTML(o.c.w)}</span><small>${escapeHTML(o.c.info)}</small>${o.fresh ? '<span class="st-badge">✨ neuer Weg</span>' : ''}</button>`
       : '<div class="st-opt locked"><span class="st-word">🔒 Noch ein Weg</span><small>Dafür hättest du vorher etwas anderes tun müssen.</small></div>').join('') + '</div>';
-    $('story-choices').classList.remove('hidden'); $('story-live').textContent = 'Wie geht es weiter? ' + s.opts.filter(o => o.open).map(o => `${o.c.w}: ${o.c.info}, ${o.badge.text.slice(2)}`).join('. ');
+    $('story-choices').classList.remove('hidden'); $('story-live').textContent = 'Wie geht es weiter? ' + s.opts.filter(o => o.open).map(o => `${o.c.w}: ${o.c.info}${o.fresh ? ', neuer Weg' : ''}`).join('. ');
     $('story-choices').scrollIntoView({ block: 'nearest' }); paintChoice();
   }
   const openOpts = () => s.opts.filter(o => o.open);
@@ -264,7 +256,7 @@ const Story = (() => {
   }
   function decide(o, clicked) {
     if (!o || !o.open || s.phase !== 'choice') return;
-    noteWay(s.st.id, s.key, o.i); { const l = s.typedLog[s.typedLog.length - 1]; if (l && !s.known) { l.w = o.c.w; l.k = clicked ? 1 : 0; } }
+    noteWay(s.st.id, s.key, o.i); { const l = s.typedLog[s.typedLog.length - 1]; if (l) { l.w = o.c.w; l.k = clicked ? 1 : 0; } }
     s.choices++; s.log[s.log.length - 1].choice = o.c.w; o.c.set.forEach(f => { if (!s.flags.includes(f)) s.flags.push(f); });
     const next = randomItem(o.c.to); s.phase = 'wait';
     document.querySelectorAll('#story-choices [data-ch]').forEach(b => b.classList.toggle('taken', s.opts[+b.dataset.ch] === o)); Sound.level();
@@ -317,7 +309,7 @@ const Story = (() => {
     if (s.over) return; if (s.phase === 'text') keepTyped(true); s.over = true; cancelAnimationFrame(rafId); App.setKeyHandler(null); App.hideOverlay('story');
     const min = Math.max(s.typeTime, 1) / 60, apm = Math.round(s.chars / min), acc = s.chars + s.errors ? Math.round(s.chars / (s.chars + s.errors) * 100) : 0, st = s.st, e = quit ? null : s.node.end, p = progress()[st.id], got = Object.keys(p.ends).length;
     lastRun = { st, name: s.name, end: e, log: s.log.slice(), typed: s.typedLog, date: new Date() };
-    const btns = `<div class="btn-row st-res-btns">${s.log.length ? '<button class="btn secondary" data-story="read">📜 Meine Geschichte lesen</button><button class="btn secondary" data-story="pdf">📄 Geschichte als PDF</button>' : ''}<button class="btn secondary" data-story="map">🗺️ Anders abbiegen</button>${e ? '<button class="btn secondary" data-story="own">✍️ Eigenen Schluss schreiben</button>' : ''}<button class="btn secondary" data-story="album">🗂️ Enden-Album</button></div>`;
+    const btns = `<div class="btn-row st-res-btns">${s.log.length ? '<button class="btn secondary" data-story="read">📜 Meine Geschichte lesen</button><button class="btn secondary" data-story="pdf">📄 Geschichte als PDF</button>' : ''}<button class="btn secondary" data-story="map">🗺️ Karte ansehen</button>${e ? '<button class="btn secondary" data-story="own">✍️ Eigenen Schluss schreiben</button>' : ''}<button class="btn secondary" data-story="album">🗂️ Enden-Album</button></div>`;
     Results.show({
       aborted: quit, mode: 'story', title: quit ? 'Lesezeichen gesetzt 🔖' : `Ende: ${e.name}`, detail: quit ? st.title : `${st.title}: ${e.name}`,
       hero: `<div class="st-res${e ? '' : ' quit'}"><div class="st-res-ic" aria-hidden="true">${e ? e.icon : '🔖'}</div><div><b>${escapeHTML(st.title)}</b><p>${e ? (s.isNew ? `<b class="st-new">Neues Ende entdeckt!</b> ` : 'Dieses Ende kanntest du schon. ') + `Du hast jetzt <b>${got} von ${st.ends.length}</b> Enden gefunden.` + (got < st.ends.length ? ' Beim nächsten Mal biegst du vielleicht anders ab.' : ' Das sind alle!') : 'Beim nächsten Mal geht es an der letzten Kreuzung weiter.'}</p>${btns}</div></div>`,
@@ -343,10 +335,10 @@ const Story = (() => {
     if (r.end) put('Ende: ' + r.end.name, 14, 'bold', [30, 40, 60], 4); if (r.own) { put('Mein eigener Schluss', 12, 'bold', [40, 90, 190], 1); put(r.own, 12.5, 'normal', [25, 25, 30], 2); }
     doc.save('TippFit_Geschichte_' + r.st.id + '.pdf');
   }
-  // ---------- Wegekarte ----------
+  // ---------- Karte ----------
   function wayMap(id) {
-    const st = Stories.get(id) || Stories.LIST[0], name = cleanName((lastRun && lastRun.st === st && lastRun.name) || (cfg && cfg.hero)) || defName();
-    StoryMap.show(st, progress()[st.id], { name, paint: (cv, key) => Stage.thumb(cv, st.id, key), go: key => Games.launch('story', { state: { story: st.id }, cfg: { at: key } }) });
+    const st = Stories.get(id) || Stories.LIST[0], sv = saveOf(st.id);
+    StoryMap.show(st, progress()[st.id], { paint: (cv, key) => Stage.thumb(cv, st.id, key), here: sv ? sv.node : null });
   }
   const ownList = () => { const l = Store.get('story_own', []); return Array.isArray(l) ? l : []; };
   function ownEnd() {

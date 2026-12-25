@@ -115,7 +115,10 @@ const Klang = (() => {
   const TOUCH = [{ to: 0.32, i: 'flgS', hz: 1500 }, { to: 0.46, i: 'flgS', hz: 2600 }, { to: 0.6, i: 'flgS', hz: 6000 }, { to: 0.76, i: 'flgL', hz: 4200 }, { to: 0.88, i: 'flgL', hz: 7500 }, { to: 9, i: 'flgL', hz: 0 }];
 
   // Lied ab Zeit t0 spielen. Die Töne werden in kleinen Portionen vorgeplant (schont langsame Rechner).
+  // v3.2: spb darf auch eine Funktion sein (Schlag → Zeit), wenn das Lied unterwegs schneller wird. Töne mit „own“ spielt
+  // nicht das Orchester, sondern der Mensch an der Tastatur (player.sound).
   function play(ac, arr, spb, t0, dest) {
+    const when = typeof spb === 'function' ? spb : b => t0 + b * spb;
     const ev = arr.events, chains = {};
     const lim = ac.createDynamicsCompressor();
     lim.threshold.value = -9; lim.knee.value = 8; lim.ratio.value = 6; lim.attack.value = 0.004; lim.release.value = 0.2;
@@ -145,12 +148,12 @@ const Klang = (() => {
       return (chains[key] = g);
     }
     let next = 0;
-    function note(e) {
+    function note(e, from) {
       const step = e.i === 'flg' ? TOUCH.findIndex(x => e.v < x.to) : -1, iName = step < 0 ? e.i : TOUCH[step].i;
       const inst = ready[iName], cf = INST[iName];
       let best = inst[0];
       for (const x of inst) if (Math.abs(x.m - e.m) < Math.abs(best.m - e.m)) best = x;
-      const at = t0 + e.b * spb, dur = Math.max(0.06, e.d * spb * e.leg);
+      const at = from === undefined ? when(e.b) : from, dur = Math.max(0.06, when(e.b + e.d * e.leg) - Math.max(at, when(e.b)));
       const src = ac.createBufferSource(), g = ac.createGain();
       const rate = e.i === 'bk' ? 1 : Math.pow(2, (e.m - best.m) / 12);
       src.buffer = best.buf;
@@ -166,11 +169,13 @@ const Klang = (() => {
       src.connect(g).connect(step < 0 ? chain(e.i) : grand(e, step));
       src.start(at, best.from);
       src.stop(stop);
+      // Taste zu früh losgelassen: Ton klingt gleich aus
+      return () => { const t = Math.max(ac.currentTime, at); g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, 0.06); };
     }
-    function pump(until) { while (next < ev.length && t0 + ev[next].b * spb < until) note(ev[next++]); return next < ev.length; }
+    function pump(until) { while (next < ev.length && when(ev[next].b) < until) { const e = ev[next++]; if (!e.own) note(e); } return next < ev.length; }
     let timer = null;
     const player = {
-      pump,
+      pump, sound: note,
       start() { if (pump(ac.currentTime + 4)) timer = setInterval(() => { if (!pump(ac.currentTime + 4)) player.stop(); }, 400); return player; },
       stop() { clearInterval(timer); timer = null; }
     };

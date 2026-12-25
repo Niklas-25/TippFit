@@ -1,4 +1,4 @@
-/* ===== v3.1: Bühne, Wege, Wegekarte und getippter Text im Tipp-Abenteuer ===== */
+/* ===== v3.1: Bühne, Wege, Karte und getippter Text im Tipp-Abenteuer ===== */
 
 /* ---------- Bühne: das Bild zur Szene füllt den ganzen Hintergrund ---------- */
 .story-stage { display: none; position: fixed; z-index: 0; pointer-events: none; top: var(--nav-t); left: var(--nav-l); width: calc(100vw - var(--nav-l) - var(--nav-r)); height: calc(100vh - var(--nav-t) - var(--nav-b)); }
@@ -19,23 +19,16 @@ body[data-screen=story] #theme-fx { display: none !important; }
 .story-book[data-skin=bauplan] { --bk: #12407a; --ink: #f2f8ff; --ink2: #b9d3f2; --opt: #1b4f92; --line: #8fbcf0; --hl: #ffe27a; --hlt: #10294a; --bad: #ffc0b2; --badbg: #7a2a35; border-width: 3px; font-family: "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace; }
 .story-book[data-skin=bauplan] .story-page { background: linear-gradient(rgba(255, 255, 255, .06) 1px, transparent 1px) 0 0 / 100% 24px, linear-gradient(90deg, rgba(255, 255, 255, .06) 1px, transparent 1px) 0 0 / 24px 100%, #12407a; }
 
-/* ---------- Kreuzung: schon gewählt oder neu? ---------- */
-.st-badge { justify-self: start; margin-top: 5px; font-size: .85rem; font-weight: 700; padding: 2px 10px; border-radius: 999px; border: 1.5px solid currentColor; color: var(--ink); background: transparent; }
-.st-badge.new { background: var(--hl); color: var(--hlt); border-color: var(--hl); }
+/* ---------- Kreuzung: neuer Weg ---------- */
+.st-badge { justify-self: start; margin-top: 5px; font-size: .85rem; font-weight: 700; padding: 2px 10px; border-radius: 999px; border: 1.5px solid var(--hl); color: var(--hlt); background: var(--hl); }
 .st-opt.taken .st-badge { color: inherit; border-color: currentColor; background: transparent; }
 
-/* ---------- Wegekarte ---------- */
-.sm-list { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); text-align: left; }
-.sm-card { border: 2px solid var(--border); border-radius: 14px; overflow: hidden; background: var(--panel-2); display: flex; flex-direction: column; }
-.sm-card.fresh { border-color: var(--primary); }
-.sm-card > canvas { width: 100%; height: auto; display: block; }
-.sm-body { padding: 10px 14px 14px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
-.sm-body p { margin: 0; font-size: .95rem; color: var(--muted); }
-.sm-body ul { list-style: none; margin: 0 0 auto; padding: 0; display: grid; gap: 6px; }
-.sm-body li { padding-left: 10px; border-left: 4px solid var(--border); }
-.sm-body li.new { border-color: var(--primary); }
-.sm-body li small { display: block; color: var(--muted); }
-.sm-body .btn { align-self: start; }
+/* ---------- v3.2: Landkarte ---------- */
+.modal-box.sm-box { padding: 16px 18px 18px; }
+.sm-map { overflow-x: auto; border-radius: 14px; }
+.sm-map:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.sm-map canvas { display: block; width: 100%; min-width: 760px; max-width: calc((92vh - 110px) * 1.579); margin: 0 auto; height: auto; aspect-ratio: 1200 / 760; }
+.own-none { margin: 0 0 8px; }
 
 /* ---------- Getippter Text (Ergebnis) ---------- */
 .sl-legend { display: flex; flex-wrap: wrap; gap: 6px 24px; margin: 6px 0 12px; font-size: .95rem; line-height: 2.1; }

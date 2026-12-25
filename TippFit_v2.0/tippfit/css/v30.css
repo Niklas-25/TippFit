@@ -85,11 +85,10 @@ button.st-opt:hover, .st-opt.match { border-color: currentColor; }
 .st-opt.off { opacity: .55; }
 .st-opt.locked { border-style: dashed; color: var(--ink2); }
 .st-opt.taken { background: var(--hl); color: var(--hlt); }
-.st-opt.taken small, .st-opt.taken .st-seen { color: inherit; }
+.st-opt.taken small { color: inherit; }
 .st-word { font-weight: 800; font-size: 1.18rem; }
 .st-word mark { background: var(--hl); color: var(--hlt); border-radius: 4px; }
 .st-opt small { color: var(--ink2); }
-.st-seen { font-size: .82rem; color: var(--ink2); }
 
 /* Bücher (Cosmetics „story“) – jedes mit gut lesbarem Kontrast */
 .story-book[data-skin=heft] { --bk: #ffffff; --ink: #1b357e; --ink2: #5a6a94; --opt: #f3f7ff; --line: #c3d6f0; --bad: #b3261e; --badbg: #ffe1df; }

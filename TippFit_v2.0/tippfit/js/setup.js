@@ -112,6 +112,10 @@ const Games = (() => {
         g.querySelector('button').addEventListener('click', () => o.fn(state));
       } else if (o.type === 'custom') {   // v23: eigenes Feld (z. B. Tastenwahl im Planeten-Tanz)
         o.render(g, state, save);
+      } else if (o.type === 'range') {   // v3.2: Regler
+        const show = v => String(v).replace('.', ',') + ' ' + o.unit;
+        g.innerHTML = `<span class="opt-title">${o.label}</span><div class="slider-row"><input type="range" aria-label="${plain(o.label)}" min="${o.min}" max="${o.max}" step="${o.step}" value="${state[o.id]}" aria-valuetext="${show(state[o.id])}"><span>${show(state[o.id])}</span></div>`;
+        g.querySelector('input').addEventListener('input', e => { state[o.id] = +e.target.value; e.target.setAttribute('aria-valuetext', show(state[o.id])); e.target.nextElementSibling.textContent = show(state[o.id]); save(); });
       } else if (o.type === 'number') {
         g.innerHTML = `<span class="opt-title">${o.label}</span><input class="field" type="number" aria-label="${plain(o.label)}" min="${o.min}" max="${o.max}" step="${o.step || 1}" value="${state[o.id]}" style="max-width:140px">`;
         g.querySelector('input').addEventListener('input', e => {
@@ -293,7 +297,7 @@ const Games = (() => {
       if (o.summary === false || o.type === 'button') continue;
       if (o.type === 'custom') { if (o.sum) rows.push([o.short || o.label, o.sum(cfg)]); continue; }
       if (o.type === 'check') v = v ? 'ja' : 'nein';
-      else if (o.type === 'number') v = String(v).replace('.', ',') + (o.unit ? ' ' + o.unit : '');
+      else if (o.type === 'number' || o.type === 'range') v = String(v).replace('.', ',') + (o.unit ? ' ' + o.unit : '');
       else { const c = o.choices.find(([val]) => String(val) === String(v)); v = c ? c[1] : v; }
       v = String(v).replace(/^[^\p{L}\p{N}]+/u, '');   // Symbole wie 🐢 entfernen (für das PDF)
       rows.push([o.short || o.label.replace(/\s*\(.*\)$/, '').replace(/„.*“/, '').trim(), v]);
@@ -309,7 +313,7 @@ const Games = (() => {
     document.querySelectorAll('[data-setup]').forEach(b => b.addEventListener('click', () => open(b.dataset.setup)));
   }
 
-  // Spiel direkt starten, mit den zuletzt gewählten Einstellungen und Zusätzen (z. B. Einstieg an einer Kreuzung)
+  // Spiel direkt starten, mit den zuletzt gewählten Einstellungen und Zusätzen
   function launch(id, extra) { open(id); Object.assign(state, extra.state || {}); startCurrent(true, extra.cfg); }
 
   function startCurrent(skipHint, extra) {
@@ -341,6 +345,7 @@ const Games = (() => {
         return;
       }
     }
+    if (game.syncState) game.syncState(state);
     const cfg = Object.assign({}, state, extra);
     cfg.summary = summary(current, cfg);
     App.setKeyHandler(null);

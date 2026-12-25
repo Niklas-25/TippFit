@@ -132,7 +132,7 @@ const Stage = (() => {
     if (prev && fade > 0 && !still) { x.save(); const l = layers(story, prev, st); x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = fade; x.drawImage(l.base, 0, 0); x.drawImage(l.veil, 0, 0); x.restore(); x.globalAlpha = 1; }
     x.setTransform(1, 0, 0, 1, 0, 0);
   }
-  // kleines Vorschaubild (Auswahl, Wegekarte, Shop)
+  // kleines Vorschaubild (Auswahl, Karte, Shop)
   function thumb(cv, story, key, t = 1.2) { thumbInto(cv.getContext('2d'), cv.width, cv.height, story, key, t); }
   function thumbInto(x, w, h, story, key, t = 1.2) {
     const tmp = thumbInto.cv || (thumbInto.cv = document.createElement('canvas')); if (tmp.width !== w || tmp.height !== h) { tmp.width = w; tmp.height = h; }

@@ -21,9 +21,9 @@ test('Klavierstücke: kein Ton = kein Stein, und die Steine sind nie zu dicht', 
     const at = new Set(K.piece(x.id).notes.map(n => n.t.toFixed(5))), cut = short ? K.cutAt(x.id) : Infinity;
     let last = 0;
     for (const level of [1, 5, 10]) {
-      const st = K.pick(x.id, { level, short });
+      const st = K.pick(x.id, { level, short, tier: 3 });
       assert.ok(st.length >= 20 && st.length >= last, `${x.id} Level ${level}: ${st.length} Steine`); last = st.length;
-      st.forEach((o, i) => { assert.ok(at.has(o.t.toFixed(5)) && o.t < cut, `${x.id}: Stein ohne Ton bei ${o.t}`); if (i) assert.ok(o.t - st[i - 1].t >= 0.169, `${x.id}: Abstand`); });
+      st.forEach((o, i) => { assert.ok(at.has(o.t.toFixed(5)) && o.t < cut, `${x.id}: Stein ohne Ton bei ${o.t}`); if (i) assert.ok(o.t - st[i - 1].t >= 0.149, `${x.id}: Abstand`); });
     }
     const st = K.pick(x.id, { notes: true, short }), right = K.onsets(x.id, short).filter(o => o.r);
     assert.ok(st.every(o => at.has(o.t.toFixed(5)))); const set = new Set(st.map(o => o.t));
@@ -53,25 +53,18 @@ test('Getippter Text: gespeicherte Runden werden geprüft, HTML bleibt Text', ()
   if (c.get('typeof escapeHTML') === 'function') assert.ok(!L.html(r.scenes).includes('<img>'));
 });
 
-// ---------- Wege und Wegekarte ----------
-test('Wege: schon gewählt oder neu, auch bei Spielständen vor 3.1', () => {
+// ---------- Wege ----------
+test('Wege: schon gegangen oder neu, auch bei Spielständen vor 3.1', () => {
   const c = story(), M = c.get('StoryMap'), st = c.get('Stories').get('schule'), first = st.nodes[st.start].c[0].to[0];
   const old = { ends: {}, seen: [st.start, first], went: [] }, neu = { ends: {}, seen: [st.start, first], went: [st.start + ':1'] };
-  assert.strictEqual(M.way(st, old, st.start, 0).taken, true); assert.strictEqual(M.way(st, neu, st.start, 0).taken, false); assert.strictEqual(M.way(st, neu, st.start, 1).taken, true);
-  assert.match(M.badge(M.way(st, neu, st.start, 0)).text, /neuer Weg/); assert.match(M.badge(M.way(st, neu, st.start, 1)).text, /schon gewählt/);
+  assert.strictEqual(M.taken(st, old, st.start, 0), true); assert.strictEqual(M.taken(st, neu, st.start, 0), false); assert.strictEqual(M.taken(st, neu, st.start, 1), true);
 });
-test('Wegekarte: jede Kreuzung ist erreichbar, und jeder Weg lässt sich irgendwann wählen', () => {
-  const c = story(), M = c.get('StoryMap');
-  for (const st of c.get('Stories').LIST) {
-    const all = Object.keys(st.nodes);
-    for (const k of all.filter(x => !st.nodes[x].end)) {
-      const r = M.path(st, all, k); assert.ok(r, `${st.id}/${k}: kein Weg`);
-      let at = st.start, flags = [];
-      for (const p of r.steps) { assert.strictEqual(p.key, at); const w = st.nodes[at].c[p.i]; assert.ok(M.openWay(w, flags), `${st.id}/${k}: verschlossener Weg`); flags = flags.concat(w.set); const i = r.steps.indexOf(p), next = i + 1 < r.steps.length ? r.steps[i + 1].key : k; assert.ok(w.to.includes(next)); at = next; }
-    }
-    const seen = new Set(), taken = new Set(), todo = [[st.start, []]];
-    while (todo.length) { const [k, f] = todo.pop(), id = k + f.slice().sort(); if (seen.has(id)) continue; seen.add(id); st.nodes[k].c.forEach((w, i) => { if (!M.openWay(w, f)) return; taken.add(k + i); w.to.forEach(t => todo.push([t, [...new Set(f.concat(w.set))]])); }); }
-    assert.strictEqual(taken.size, all.reduce((a, k) => a + st.nodes[k].c.length, 0), st.id + ': ein Weg ist nie wählbar');
+test('Geschichten: jede Szene ist vom Anfang aus erreichbar, und jeder Weg lässt sich irgendwann wählen', () => {
+  const open = (w, f) => !w.not.some(x => f.includes(x)) && w.need.every(x => f.includes(x));
+  for (const st of story().get('Stories').LIST) {
+    const all = Object.keys(st.nodes), seen = new Set(), taken = new Set(), keys = new Set(), todo = [[st.start, []]];
+    while (todo.length) { const [k, f] = todo.pop(), id = k + f.slice().sort(); if (seen.has(id)) continue; seen.add(id); keys.add(k); st.nodes[k].c.forEach((w, i) => { if (!open(w, f)) return; taken.add(k + i); w.to.forEach(t => todo.push([t, [...new Set(f.concat(w.set))]])); }); }
+    assert.strictEqual(keys.size, all.length, st.id); assert.strictEqual(taken.size, all.reduce((a, k) => a + st.nodes[k].c.length, 0), st.id + ': ein Weg ist nie wählbar');
   }
 });
 

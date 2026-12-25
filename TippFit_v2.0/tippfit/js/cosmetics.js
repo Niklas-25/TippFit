@@ -46,7 +46,9 @@ const Cosmetics = (() => {
       { id: 'arcade',  label: '🕹️ Arcade',           need: { type: 'score',  value: 100000 } },
       // v3.1: für ganz gespielte Klavierstücke
       { id: 'notenregen', label: '🎼 Notenregen',    need: { type: 'piano',  value: 3 } },
-      { id: 'mondsee', label: '🌙 Flügel am See',    need: { type: 'piano',  value: 10 } }
+      { id: 'mondsee', label: '🌙 Flügel am See',    need: { type: 'piano',  value: 10 } },
+      // v3.2: für selbst gespielte Melodietöne
+      { id: 'openair', label: '🎪 Open-Air',          need: { type: 'selbst', value: 800 } }
     ],
     // v22: Planeten-Tanz – freischalten mit Leveln, Sternen und Punkten
     orbit: [
@@ -100,7 +102,8 @@ const Cosmetics = (() => {
     meters: v => `${v.toLocaleString('de-DE')} m insgesamt fliegen`,
     ends: v => `${v} Enden finden`,
     ways: v => `${v} verschiedene Wege gehen`,
-    piano: v => `${v} Klavierstücke ganz spielen`
+    piano: v => `${v} Klavierstücke ganz spielen`,
+    selbst: v => `${v} Töne selbst spielen`
   };
 
   function value(game, type) {
@@ -114,6 +117,7 @@ const Cosmetics = (() => {
       case 'ends': return typeof Story !== 'undefined' ? Story.counts().ends : 0;
       case 'ways': return typeof Story !== 'undefined' ? Story.counts().ways : 0;
       case 'piano': return typeof Klavier !== 'undefined' ? Klavier.played() : 0;
+      case 'selbst': return list.reduce((a, r) => a + ((r.extra && r.extra.self) || 0), 0);
       case 'hits': return list.reduce((a, r) => a + ((r.extra && r.extra.hits) || 0), 0);
       case 'avg': {
         const v = list.filter(r => (r.extra && r.extra.hits || 0) >= 10).map(r => r.metrics.reaction).filter(x => x > 0);

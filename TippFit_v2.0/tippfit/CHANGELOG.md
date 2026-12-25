@@ -1,5 +1,20 @@
 # TippFit – Änderungen
 
+## Neu in Version 3.2
+
+- **🎹 Takt-Tasten: selbst spielen.** Bei TippFit-Liedern und Klavierstücken machen die eigenen Tasten die Melodie, die Begleitung läuft von allein.
+  - Getroffen klingt der richtige Ton, danebengedrückt ein falscher, verpasst bleibt es still.
+  - Der Schalter „Selbst spielen“ ist an. Ausgeschaltet läuft das Lied wie bisher von allein.
+- **⏩ Schneller im Lied.** Das Tempo steigt während des Lieds ganz gleichmäßig an, normal um 4 % pro Minute. Die Anzeige läuft mit einer Nachkommastelle mit.
+  - Gilt für alle Lieder, auch für eigene, und lässt sich ausschalten. Unter „Weitere Einstellungen“ stellt ein Regler 1 bis 12 % ein.
+- **🎼 Mehr Noten bei Klavierstücken.** Schnelle Läufe haben jetzt viel weniger Lücken: In Level 1 werden im Mittel rund 90 % der Melodietöne zu Steinen statt 40 %. Wie viele es sind, richtet sich nach Schwierigkeit und Level.
+- **🎶 Zwischentöne für alle Lieder.** Eingeschaltet kommt alles, was noch spielbar ist, auch die Begleitung. Das ist richtig schwer.
+- **🗂️ Lieder getrennt.** Oben im Spielmenü wählt man „TippFit-Lieder“, „Klavierstücke“ oder „Eigene Lieder“. Das Menü zeigt nur noch die Einstellungen, die dazu passen.
+- **🗺️ Tipp-Abenteuer: eine richtige Landkarte.** Jede der 12 Geschichten hat eine eigene gezeichnete Karte mit Küste, Bergen, Wäldern oder Planeten. Gegangene Wege sind farbig und zeigen das Bild der Szene, alles andere ist noch grau.
+- **📖 Jede Geschichte beginnt vorne.** Mitten einsteigen geht nicht mehr. Das Lesezeichen für angefangene Geschichten bleibt.
+- **✨ Kreuzungen zeigen nur noch „neuer Weg“**, ohne zu verraten, wie viel dahinter liegt.
+- **🏅 Erfolge:** 6 neue für selbst gespielte Töne, dazu der Takt-Tasten-Hintergrund „Open-Air“.
+
 ## Neu in Version 3.1
 
 - **📄 Lernnachweis zeigt den getippten Text.** Beim Tipp-Abenteuer steht ab Seite 2 im PDF, was wirklich getippt wurde, Szene für Szene und mit allen Fehlern.
