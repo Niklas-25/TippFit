@@ -17,7 +17,7 @@
   // Alle Lieder (eingebaut + eigene) mit Schwierigkeit, sortiert von leicht nach extrem schwer
   function allSongs() {
     const built = SONGS.map(x => ({ value: x.id, title: x.title, tier: songTier(x), nps: songNps(x), custom: false }))
-      .concat(Klavier.LIST.map(x => ({ value: 'piano:' + x.id, title: x.title, by: lastName(x.comp), len: x.len, tier: tierOf(x.nps), nps: x.nps, custom: false, piano: x.id })));
+      .concat(Klavier.LIST.map(x => ({ value: 'piano:' + x.id, title: x.title, by: lastName(x.comp), len: x.len, tier: tierOf(x.nps), nps: x.nps, custom: false, piano: x.id, group: x.g || 'mehr' })));
     const own = SongLib.playable('rhythm').map(m => ({ value: 'custom:' + m.id, title: (m.title || 'Eigenes Lied') + (m.artist ? ' – ' + m.artist : ''),
       tier: SongLib.tier(m, 'rhythm'), nps: (SongLib.rate(m, 'rhythm') || { nps: 99 }).nps, bpm: (SongLib.rate(m, 'rhythm') || { bpm: 0 }).bpm, custom: true }));
     return built.concat(own).sort((a, b) => a.nps - b.nps);
@@ -37,17 +37,32 @@
     klavier: { all: 'piano', tier: 'ptier:', name: 'Klavierstücke', has: x => !!x.piano },
     eigene:  { all: 'own', tier: 'otier:', name: 'eigenen Lieder', has: x => x.custom }
   };
+  // v3.3: Klavierstücke stehen nach Bekanntheit in Gruppen, innerhalb jeder Gruppe von leicht nach schwer
+  const PGROUPS = [['hit', '⭐', 'Bekannte Klassiker'], ['volk', '🌳', 'Volks- und Kinderlieder'], ['fest', '🎄', 'Winter und Feste'], ['mehr', '🎼', 'Weitere Klavierstücke']];
   const PICK = { tippfit: 'songT', klavier: 'songP', eigene: 'songE' };
   const songsOf = src => allSongs().filter(SOURCES[src].has);
   function songChoices(src) {
     const S = SOURCES[src], list = songsOf(src), best = Klavier.best();
     const out = [[S.all, `📈 Alle ${S.name} nacheinander (${list.length})`]];
+    const adj = { 1: 'leichten', 2: 'mittleren', 3: 'schweren', 4: 'extrem schweren' };
+    if (src === 'klavier') {
+      for (const t of DIFF_TIERS) {
+        const n = list.filter(x => x.tier.tier === t.tier).length;
+        if (n > 1) out.push([S.tier + t.tier, `${t.icon} Alle ${adj[t.tier]} nacheinander (${n})`]);
+      }
+      for (const [id, icon, name] of PGROUPS) {
+        const l = list.filter(x => x.group === id);
+        if (!l.length) continue;
+        out.push(['group', `${icon} ${name}`], ['pgroup:' + id, `${icon} ${name}: alle nacheinander (${l.length})`]);
+        l.forEach(x => out.push([x.value, `${x.tier.icon} ${choiceLabel(x, best)}`]));
+      }
+      return out;
+    }
     for (const t of DIFF_TIERS) {
       const inTier = list.filter(x => x.tier && x.tier.tier === t.tier);
       if (!inTier.length) continue;
       out.push(['group', `${t.icon} ${t.label}`]);
-      const adj = { 1: 'leichten', 2: 'mittleren', 3: 'schweren', 4: 'extrem schweren' }[t.tier];
-      if (inTier.length > 1) out.push([S.tier + t.tier, `${t.icon} Alle ${adj} nacheinander (${inTier.length})`]);
+      if (inTier.length > 1) out.push([S.tier + t.tier, `${t.icon} Alle ${adj[t.tier]} nacheinander (${inTier.length})`]);
       inTier.forEach(x => out.push([x.value, `${t.icon} ${choiceLabel(x, best)}`]));
     }
     const unrated = list.filter(x => !x.tier);
@@ -90,7 +105,7 @@
       { id: 'songT', type: 'select', label: '🎵 TippFit-Lied', short: 'Lied', def: 'all', choices: () => songChoices('tippfit'), showIf: st => !isOwn(st) && !isPiano(st),
         note: 'Bekannte Melodien (gemeinfrei) und eigene Stücke von TippFit, gespielt von einem kleinen Orchester.' },
       { id: 'songP', type: 'select', label: '🎹 Klavierstück', short: 'Lied', def: 'piano', choices: () => songChoices('klavier'), showIf: isPiano,
-        note: 'Ganze Klavierstücke, Ton für Ton nach den Noten auf einem Konzertflügel. ⭐ = dein bestes Ergebnis.' },
+        note: 'Klavierstücke für beide Hände auf einem Konzertflügel: bekannte Klassiker, Volkslieder, Winter- und Festlieder und mehr. ⭐ = dein bestes Ergebnis.' },
       { id: 'songE', type: 'custom', label: '🎧 Eigenes Lied', short: 'Lied', def: 'own', render: renderOwn, showIf: isOwn,
         sum: c => { const x = songChoices('eigene').find(y => y[0] === c.songE); return x ? x[1] : 'Alle eigenen Lieder'; } },
       { id: 'selbst', type: 'check', label: '🎹 Selbst spielen: Deine Tasten machen die Melodie', short: 'Selbst spielen', def: true, showIf: st => !isOwn(st),
@@ -112,7 +127,7 @@
       { id: 'regain', type: 'check', label: '💖 Herz zurückgewinnen (alle 30 Treffer in Folge)', short: 'Herz zurückgewinnen', def: true, advanced: true },
       { id: 'holds', type: 'check', label: 'Lange Töne gedrückt halten', short: 'Halten', def: true },
       { id: 'rich', type: 'check', label: '🎶 Zwischentöne (viel mehr Steine)', short: 'Zwischentöne', def: false,
-        note: 'Hier kommt wirklich alles, was noch spielbar ist: bei TippFit-Liedern Melodie und Begleitung, bei Klavierstücken jeder Ton beider Hände, bei eigenen Liedern zusätzlich Melodie, Akkorde und Schlagzeug. Das ist richtig schwer.' },
+        note: 'Hier kommt wirklich alles, was noch spielbar ist: bei TippFit-Liedern Melodie und Begleitung, bei Klavierstücken jeder Ton beider Hände, bei eigenen Liedern zusätzlich Melodie, Akkorde und Schlagzeug. Das ist richtig schwer. Zwei Steine auf einmal kommen nur, wenn „Zwei Tasten gleichzeitig“ an ist.' },
       { id: 'chords', type: 'seg', label: 'Zwei Tasten gleichzeitig', short: 'Zwei Tasten', def: 'off',
         choices: [['off', '1️⃣ aus'], ['hands', '🙌 ja – linke + rechte Hand'], ['any', '✌️ ja – auch gleiche Hand']], advanced: true,
         note: 'Bei kräftigen Schlägen kommen zwei Steine auf einmal. Es sind immer zwei verschiedene Finger (z. B. f + j), nie derselbe Finger (z. B. d + e). „Linke + rechte Hand“ ist leichter. Beide Steine getroffen = ✌️ Extrapunkte.' },
@@ -186,6 +201,10 @@
   }
 
   function playlist() {
+    if (cfg.song.startsWith('pgroup:')) {
+      const l = songsOf('klavier').filter(x => x.group === cfg.song.slice(7)).map(x => songEntry(x.value)).filter(Boolean);
+      if (l.length) return l;
+    }
     for (const src of Object.keys(SOURCES)) {
       const S = SOURCES[src];
       if (cfg.song !== S.all && !cfg.song.startsWith(S.tier)) continue;
@@ -223,6 +242,15 @@
   function makeWarp(T, k) {
     return { k, at: u => k > 0 ? (-T + Math.sqrt(Math.max(0, T * T + 2 * k * u))) / k : u / T, tempo: t => T + k * Math.max(0, t) };
   }
+  // v3.3: Starttempo des Levels. Es geht genau dort weiter, wo das letzte Lied aufgehört hat (ohne Runden). War das Lied
+  // so kurz, dass weniger als ein normaler Level-Schritt dazukam, gibt es diesen Schritt. Eigene Aufnahmen steigen über
+  // 120 % nur halb so stark (sonst klingt es zu hoch).
+  function levelTempo(own) {
+    if (!s.startT) return tempoFor(s.level);
+    const step = tempoFor(s.level) - tempoFor(s.level - 1);
+    return Math.max(s.endT || 0, s.startT + step * (own && s.startT > 1.2 ? 0.5 : 1));
+  }
+  const pct1 = x => (Math.round(x * 1000) / 10).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' %';
   const driftK = () => cfg.drift ? Math.min(12, Math.max(0, +cfg.driftrate || 4)) / 100 / 60 : 0;
 
   // when: Schlag → Zeit. Jeder Stein merkt sich mit „b“ seinen Schlag im Lied (für „Selbst spielen“).
@@ -261,14 +289,13 @@
         if (nx < t.end + 0.16) { t.end = nx - 0.16; if (t.end - t.time < 0.45) { t.end = t.time; t.hold = false; } }
       }
       // Spielt die Begleitung fast nur zusammen mit der Melodie, kommt sie als zweiter Stein dazu (andere Hand)
-      if (arr && out.length < solo * 1.3) {
-        const mode = cfg.chords; cfg.chords = mode === 'off' ? 'hands' : mode;
+      // – aber nur, wenn „Zwei Tasten gleichzeitig“ an ist (v3.3)
+      if (arr && cfg.chords !== 'off' && out.length < solo * 1.3) {
         for (const t of out.filter(x => !x.chord && !x.extra && whole(x.b) && at.has(Math.round(x.b * 48) / 48))) {
           if (out.some(x => x !== t && x.chord && x.b === t.b) || arr.events.filter(e => Math.abs(e.b - t.b) < 0.03).length < 2) continue;
           t.hold = false; t.end = t.time;
           const l2 = chordPartner(t.lane); if (l2 >= 0) put(t.b, when(t.b), l2, { chord: true });
         }
-        cfg.chords = mode;
       }
       // nicht zweimal schnell dieselbe Taste
       out.sort((x, y) => x.time - y.time);
@@ -399,7 +426,7 @@
       const time = t0 + at(o.t), end = t0 + at(o.end || o.t);
       out.push(makeTile(time, end, lane));
       // v2.5 (Nova 4.3): Bass und heller Ton gleichzeitig → Doppel-Ton auf beide Hände (leichter als schnell hintereinander)
-      if (o.pair && !o.end) {
+      if (o.pair && !o.end && cfg.chords !== 'off') {   // v3.3: „aus“ heißt aus
         const other = s.lanes.map((k, i) => i).filter(i => twoHands ? hand(i) !== hand(lane) : fingerOf(s.lanes[i]) !== fingerOf(s.lanes[lane]));
         if (other.length) {
           const l2 = other[Math.min(other.length - 1, Math.floor((zs.filter(z => z < o.pair.z).length / zs.length) * other.length))];
@@ -461,7 +488,7 @@
   }
 
   // für automatische Tests (ändert nichts am Spiel)
-  window.TF_RHYTHM_TEST = { tempoFor, travelFor, mergeClose, tilesForSynth, practiceSpan, quasarLanes, tilesForPiano, songChoices, playlist, makeWarp, markMelody, shareNotes, syncState, set(c, st) { cfg = c; s = st; }, get state() { return s; } };
+  window.TF_RHYTHM_TEST = { tempoFor, levelTempo, playTile, tilesForAudio, travelFor, mergeClose, tilesForSynth, practiceSpan, quasarLanes, tilesForPiano, songChoices, playlist, makeWarp, markMelody, shareNotes, syncState, set(c, st) { cfg = c; s = st; }, get state() { return s; } };
 
   // Zweite Spur für einen Doppel-Stein: nie derselbe Finger, je nach Einstellung andere Hand
   function chordPartner(lane) {
@@ -516,7 +543,8 @@
     const V = s.voice, t = Sound.now();
     if (!V || !tile.notes) return;
     s.counts.self++;
-    tile.stops = tile.notes.map(e => V.play(e, Math.abs(e.b - tile.b) <= V.eps ? t : Math.max(t, V.when(e.b)))).filter(Boolean);
+    // v3.3: etwas zu früh gedrückt (bis „Gut“) → der Ton kommt trotzdem genau an seiner Stelle im Lied. Die Wertung bleibt gleich.
+    tile.stops = tile.notes.map(e => { const at = V.when(e.b); return V.play(e, Math.abs(e.b - tile.b) <= V.eps && at - t > WINDOW.good ? t : Math.max(t, at)); }).filter(Boolean);
   }
   // Danebengedrückt: ein falscher Ton in der Nähe der Melodie; je weiter weg die Taste, desto schiefer
   const OFF = [1, 1, 2, 6, 8, 10, 11, 13];
@@ -573,9 +601,10 @@
     const e = s.entry, a = s.lvSnap;
     if (!e || !a || s.practice || !(e.piano || (e.custom && SongLib.recordBest))) return;
     const c = s.counts, hits = c.perfect + c.good + c.ok - a.hits, miss = c.miss - a.miss;
+    const tempo = Math.round((s.warp ? s.warp.tempo(s.levelEnd - s.levelStart) : s.tempo || 1) * 1000) / 10;   // v3.3: das erreichte Tempo
     if (hits + miss < 8) return;
-    if (e.piano) { if (cfg.laenge !== 'kurz') { Klavier.record(e.id, Math.round(hits / (hits + miss) * 100), Math.round((s.tempo || 1) * 100)); s.pianoDone = (s.pianoDone || 0) + 1; } return; }
-    SongLib.recordBest(e.id, 'rhythm', { pct: Math.round(hits / (hits + miss) * 100), score: s.score - a.score, tempo: Math.round((s.tempo || 1) * 100) });
+    if (e.piano) { if (cfg.laenge !== 'kurz') { Klavier.record(e.id, Math.round(hits / (hits + miss) * 100), tempo); s.pianoDone = (s.pianoDone || 0) + 1; } return; }
+    SongLib.recordBest(e.id, 'rhythm', { pct: Math.round(hits / (hits + miss) * 100), score: s.score - a.score, tempo });
   }
 
   // Womit wird ein eingebautes Lied gespielt? Klavierstück, Klavierfassung, Orchester oder (null) einfacher Klang
@@ -594,6 +623,7 @@
     s.lvSnap = { hits: s.counts.perfect + s.counts.good + s.counts.ok, miss: s.counts.miss, score: s.score };
     s.level++;
     const entry = s.list[s.listPos % s.list.length];
+    if (s.warp && !s.practice) s.tempo = s.endT = s.warp.tempo(s.levelEnd - s.levelStart);
     s.listPos++;
     stopOrchestra();
     if (s.channel) { try { s.channel.disconnect(); } catch (e) {} }
@@ -620,9 +650,9 @@
       if (gone()) return;
       // Tempo wie bei den eingebauten Liedern (45 % … 100 %, danach bis 120 %).
       // v12: Die Aufnahme wird einfach langsamer abgespielt (wie eine langsamere Platte) – ohne Bearbeitung, also ohne Störgeräusche.
-      // v16: ohne Obergrenze; über 120 % steigt die Abspielgeschwindigkeit nur noch halb so stark (sonst klingt es zu hoch)
       const P = s.practice;
-      { const tp = P ? tempoFor(1) * (cfg.pfaster ? Math.pow(1.05, P.loop) : 1) : tempoFor(s.level); s.tempo = Math.round((tp <= 1.2 ? tp : 1.2 + (tp - 1.2) * 0.5) * 100) / 100; }
+      if (P) { const tp = tempoFor(1) * (cfg.pfaster ? Math.pow(1.05, P.loop) : 1); s.tempo = Math.round((tp <= 1.2 ? tp : 1.2 + (tp - 1.2) * 0.5) * 100) / 100; }
+      else s.tempo = s.startT = levelTempo(true);
       const t0 = Sound.now() + pause + 1.5;   // (Übungsabschnitt: eigener Start, siehe unten)
       const src = ac.createBufferSource();
       src.buffer = entry.buffer;
@@ -644,15 +674,21 @@
         const bl = P.bl / s.tempo, len = (P.b - P.a) / s.tempo;
         const t0 = Sound.now() + (P.loop === 1 ? 0.8 : 0.4) + 4 * bl;
         for (let i = 0; i < 4; i++) Sound.tone({ freq: i === 0 ? 1320 : 990, dur: 0.06, type: 'square', vol: 0.06, at: t0 - (4 - i) * bl, dest: s.channel });
-        src.start(t0, P.a);
-        src.stop(t0 + len + 0.08);
+        // v3.3: Beim Einzählen läuft die Musik schon und wird lauter; nach dem letzten Stein wird sie einen Takt lang leiser
+        const lead = Math.min(4 * P.bl, P.a), tail = Math.max(0.05, Math.min(4 * P.bl, dur - P.b) / s.tempo), a0 = t0 - lead / s.tempo, fade = ac.createGain();
+        fade.gain.setValueAtTime(0, 0);
+        fade.gain.setValueAtTime(0.0001, a0); fade.gain.linearRampToValueAtTime(1, Math.max(t0, a0 + 0.03));
+        fade.gain.setValueAtTime(1, t0 + len); fade.gain.linearRampToValueAtTime(0, t0 + len + tail);
+        src.disconnect(); src.connect(fade).connect(s.channel);
+        src.start(a0, P.a - lead);
+        src.stop(t0 + len + tail + 0.02);
         const newTiles = mergeClose(tilesForAudio(onsets, t0 - P.a / s.tempo, PRACTICE_LEVEL, dur, s.tempo, P.evTempo))
           .filter(t => t.time - lat >= t0 - 0.01 && t.time - lat < t0 + len - 0.06 && t.end - lat < t0 + len);
         newTiles.forEach(t => { if (t.hold && t.end - lat > t0 + len - 0.1) { t.end = t.time; t.hold = false; } });
         s.tiles.push(...newTiles);
         s.levelStart = t0;
-        s.levelEnd = t0 + len + 0.3;
-        s.beatLines = lines(t0, P.a, P.b);
+        s.levelEnd = t0 + len + tail + 0.1;
+        s.beatLines = lines(a0, P.a - lead, P.b);
         s.spb = bl;
       } else {
         src.start(t0);
@@ -678,7 +714,7 @@
         s.listPos = Math.max(0, s.listPos - 1); s.level--; setTimeout(() => { if (!gone()) nextLevel(); }, 1500); return;
       }
       s.beatLines = null;
-      s.tempo = tempoFor(s.level);
+      s.tempo = s.startT = levelTempo(false);
       s.spb = 60 / (song.bpm * s.tempo);
       // einzählen: 2 Takte im ersten Level, sonst einer (mindestens 3 Schläge, bei langsamen Stücken höchstens etwa 6 s)
       let countIn = song.beatsPerBar * (s.level === 1 ? 2 : 1);
@@ -709,8 +745,8 @@
     }
     s.levelNotes = s.tiles.filter(t => t.time >= s.levelStart).length;
     s.banner = s.practice && entry.custom
-      ? { text: `🧪 Übung · ${s.practice.loop}. Durchgang`, sub: `${entry.title} · Abschnitt ${fmtT(s.practice.a)}–${fmtT(s.practice.b)} · Tempo ${Math.round(s.tempo * 100)} %`, until: s.levelStart }
-      : { text: `Level ${s.level}`, sub: `${entry.title} (${entry.tier ? entry.tier.label : '?'}) · Tempo ${Math.round(s.tempo * 100)} %`, until: s.levelStart };
+      ? { text: `🧪 Übung · ${s.practice.loop}. Durchgang`, sub: `${entry.title} · Abschnitt ${fmtT(s.practice.a)}–${fmtT(s.practice.b)} · Tempo ${pct1(s.tempo)}`, until: s.levelStart }
+      : { text: `Level ${s.level}`, sub: `${entry.title} (${entry.tier ? entry.tier.label : '?'}) · Tempo ${pct1(s.tempo)}`, until: s.levelStart };
     updateHud();
   }
 
@@ -1041,6 +1077,9 @@
     // v3.1
     notenregen: { white: ['#fff6df', '#ead9b0'], whiteDown: ['#d9c08a', '#bfa066'], black: ['#33240f', '#150d04'], edge: '#6b4f22', text: '#2b1c08', felt: '#b8862b', frame: ['#2c2010', '#150e06'], gold: true },
     openair:   { white: ['#fffaf0', '#e6dcc8'], whiteDown: ['#ffd98a', '#e8b14c'], black: ['#2b2028', '#0d080c'], edge: '#5a2f63', text: '#24102a', felt: '#e0752f', frame: ['#33204a', '#150c22'], gold: true },
+    lagerfeuer: { white: ['#fff1dc', '#e2c49a'], whiteDown: ['#ffc46b', '#e08a34'], black: ['#33231a', '#120a06'], edge: '#5c3a22', text: '#2a1608', felt: '#e0752f', frame: ['#2b1c14', '#120b08'] },
+    winterdorf: { white: ['#f7fbff', '#d6e2f0'], whiteDown: ['#ffd9a0', '#e8b468'], black: ['#23365c', '#0b1530'], edge: '#7d93b8', text: '#12213f', felt: '#c8323c', frame: ['#1b2c50', '#0b1530'] },
+    ballsaal:  { white: ['#fffaf0', '#eadfca'], whiteDown: ['#f6d58a', '#dcae4c'], black: ['#2c1a22', '#10070b'], edge: '#8a6a34', text: '#2c1a12', felt: '#a8283c', frame: ['#4a2430', '#22101a'], gold: true },
     mondsee:   { white: ['#eef3ff', '#c9d5f0'], whiteDown: ['#a9bce6', '#879ed0'], black: ['#1c2748', '#080d20'], edge: '#5a6ea8', text: '#101a38', felt: '#cfdcff', frame: ['#121b38', '#060a1a'] },
     salon:     { white: ['#fff4dc', '#e3cfa4'], whiteDown: ['#d1b378', '#b0905a'], black: ['#3a1d12', '#160905'], edge: '#5b2f1a', text: '#2e170b', felt: '#7d1f2b', frame: ['#4a2415', '#241008'], gold: true }
   };
@@ -1260,6 +1299,38 @@
         ctx.beginPath(); ctx.arc(x, y - r, r * 0.8, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.ellipse(x, y + r * 0.9, r * 1.35, r * 1.2, 0, 0, Math.PI * 2); ctx.fill();
         if (mood > 0.3 && (i * 7 + row) % 4 === 0) { ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 5 * sc; ctx.beginPath(); ctx.moveTo(x - r, y); ctx.lineTo(x - r * 1.4, y - r * 2.4 - up * 6); ctx.moveTo(x + r, y); ctx.lineTo(x + r * 1.4, y - r * 2.4 - up * 6); ctx.stroke(); }
       }
+    } else if (skin === 'lagerfeuer') {
+      // Abend auf der Waldlichtung: Zelt, Feuer mit Funken und eine Gitarre am Baumstamm
+      g(['#0c1430', '#25305c', '#7a4a5a']); const fl = H * 0.8, sc = Math.max(0.6, Math.min(1.2, H / 680)), R = (k, m) => Math.abs(Math.sin(k * m) * 9301) % 1;
+      for (let k = 0; k < 80; k++) { ctx.fillStyle = `rgba(255,255,255,${0.22 + 0.35 * Math.abs(Math.sin(t * 0.7 + k))})`; ctx.fillRect(R(k, 91.7) * W, R(k, 47.3) * fl * 0.6, 1.8, 1.8); }
+      [['#1c2747', 0.36, 30, 1], ['#101a30', 0.27, 22, 5]].forEach(([col, hh, n, z]) => { ctx.fillStyle = col; for (let i = 0; i <= n; i++) { const x = i * W / n + (R(i + z, 3.3) - 0.5) * 20, h = H * hh * (0.6 + 0.5 * R(i + z, 7.7)), b = h * 0.24; for (let l = 0; l < 3; l++) { const y = fl - h * (0.12 + l * 0.27); ctx.beginPath(); ctx.moveTo(x - b * (1 - l * 0.24), y); ctx.lineTo(x, y - h * 0.42); ctx.lineTo(x + b * (1 - l * 0.24), y); ctx.fill(); } ctx.fillRect(x - 3, fl - h * 0.14, 6, h * 0.14); } });
+      ctx.fillStyle = '#152016'; ctx.fillRect(0, fl, W, H - fl);
+      const tx = W * 0.88, ty = fl + 26 * sc; ctx.fillStyle = '#b8542e'; ctx.beginPath(); ctx.moveTo(tx - 105 * sc, ty); ctx.lineTo(tx, ty - 120 * sc); ctx.lineTo(tx + 105 * sc, ty); ctx.fill(); ctx.fillStyle = '#3a1710'; ctx.beginPath(); ctx.moveTo(tx - 26 * sc, ty); ctx.lineTo(tx, ty - 92 * sc); ctx.lineTo(tx + 26 * sc, ty); ctx.fill(); ctx.strokeStyle = '#e08a5a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(tx - 105 * sc, ty); ctx.lineTo(tx, ty - 120 * sc); ctx.lineTo(tx + 105 * sc, ty); ctx.stroke();
+      const fx = W * 0.12, fy = fl + 44 * sc, fr = 1 + 0.06 * Math.sin(t * 6.1) + 0.05 * Math.sin(t * 9.7), hg = ctx.createRadialGradient(fx, fy - 30 * sc, 6, fx, fy - 30 * sc, 330 * sc * fr); hg.addColorStop(0, 'rgba(255,170,70,0.55)'); hg.addColorStop(0.4, 'rgba(255,120,40,0.2)'); hg.addColorStop(1, 'rgba(255,100,30,0)'); ctx.fillStyle = hg; ctx.fillRect(0, 0, W, H);
+      ctx.save(); ctx.translate(fx + 86 * sc, fy + 2); ctx.scale(sc, sc); ctx.rotate(0.24); ctx.fillStyle = '#8a4f22'; ctx.beginPath(); ctx.ellipse(0, -18, 22, 20, 0, 0, Math.PI * 2); ctx.ellipse(0, -46, 16, 14, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#2a1408'; ctx.beginPath(); ctx.arc(0, -34, 7, 0, Math.PI * 2); ctx.fill(); ctx.fillRect(-3, -112, 6, 62); ctx.fillRect(-6, -124, 12, 14); ctx.restore();
+      ctx.save(); ctx.translate(fx, fy); ctx.scale(sc, sc); ctx.fillStyle = '#4a2c18'; for (const a of [-0.35, 0.35]) { ctx.save(); ctx.rotate(a); ctx.fillRect(-42, -8, 84, 13); ctx.restore(); }
+      [['#ff7a1f', 34, 88], ['#ffae35', 23, 62], ['#ffe08a', 12, 36]].forEach(([c, w, h], i) => { const k = h * (1 + 0.14 * Math.sin(t * (5 + i) + i * 2)), dx = 6 * Math.sin(t * 3.4 + i); ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(-w, -6); ctx.quadraticCurveTo(-w * 0.9, -k * 0.6, dx, -k - 6); ctx.quadraticCurveTo(w * 0.9, -k * 0.6, w, -6); ctx.quadraticCurveTo(0, 8, -w, -6); ctx.fill(); });
+      for (let k = 0; k < 16; k++) { const q = (t * 0.28 + R(k, 5.1)) % 1; ctx.fillStyle = `rgba(255,${190 - q * 90 | 0},90,${(1 - q) * 0.8})`; ctx.beginPath(); ctx.arc((R(k, 2.7) - 0.5) * 50 + Math.sin(t * 2 + k) * 14 * q, -50 - q * 230, 2.2 * (1 - q * 0.5), 0, Math.PI * 2); ctx.fill(); } ctx.restore();
+    } else if (skin === 'winterdorf') {
+      // Winterabend im Dorf: Häuser mit warmem Licht, geschmückter Baum, leiser Schneefall
+      g(['#0b1636', '#1f3468', '#6a7fae']); const fl = H * 0.8, sc = Math.max(0.6, Math.min(1.15, H / 680)), R = (k, m) => Math.abs(Math.sin(k * m) * 9301) % 1;
+      for (let k = 0; k < 60; k++) { ctx.fillStyle = `rgba(255,255,255,${0.2 + 0.35 * Math.abs(Math.sin(t * 0.7 + k))})`; ctx.fillRect(R(k, 91.7) * W, R(k, 47.3) * fl * 0.5, 1.8, 1.8); }
+      [['#8fa3c8', 0.3, 0.005, 1], ['#c3d0e6', 0.16, 0.008, 3]].forEach(([col, a, f, p]) => { ctx.fillStyle = col; ctx.globalAlpha = 0.55; ctx.beginPath(); ctx.moveTo(0, fl); for (let x = 0; x <= W + 12; x += 12) ctx.lineTo(x, fl - H * a * (0.55 + 0.45 * Math.sin(x * f + p))); ctx.lineTo(W, fl); ctx.fill(); ctx.globalAlpha = 1; });
+      [[0.05, 1, '#6e3b32'], [0.17, 0.8, '#4e4a6a'], [0.29, 0.62, '#7a5a3a'], [0.71, 0.62, '#5a3c50'], [0.95, 1, '#54463a']].forEach(([fx, f, col], i) => { const w = 118 * sc * f, h = 84 * sc * f, x = W * fx - w / 2, y = fl + 14 - h; ctx.fillStyle = col; ctx.fillRect(x, y, w, h); ctx.fillStyle = '#eef4ff'; ctx.beginPath(); ctx.moveTo(x - 10, y + 5); ctx.lineTo(x + w / 2, y - 56 * sc * f); ctx.lineTo(x + w + 10, y + 5); ctx.fill();
+        for (const [a, b] of [[0.16, 0.24], [0.62, 0.24]]) { const gl = 0.75 + 0.2 * Math.sin(t * 1.3 + i * 2 + a * 9); ctx.fillStyle = `rgba(255,206,110,${0.18 * gl})`; ctx.fillRect(x + w * a - 7, y + h * b - 7, w * 0.22 + 14, h * 0.34 + 14); ctx.fillStyle = `rgba(255,214,128,${gl})`; ctx.fillRect(x + w * a, y + h * b, w * 0.22, h * 0.34); ctx.fillStyle = col; ctx.fillRect(x + w * (a + 0.1), y + h * b, 2, h * 0.34); } });
+      ctx.fillStyle = '#b9c8e6'; ctx.beginPath(); ctx.moveTo(0, H); ctx.lineTo(0, fl + 8); for (let x = 0; x <= W + 16; x += 16) ctx.lineTo(x, fl + 6 + 8 * Math.sin(x * 0.01)); ctx.lineTo(W, H); ctx.fill();
+      const bx = W * 0.84, by = fl + 34 * sc, bh = 210 * sc; ctx.fillStyle = '#4a2f1e'; ctx.fillRect(bx - 8 * sc, by - 22 * sc, 16 * sc, 24 * sc); for (let l = 0; l < 4; l++) { const y = by - 18 * sc - l * bh * 0.21, w = (82 - l * 17) * sc; ctx.fillStyle = l % 2 ? '#1f6b46' : '#185a3a'; ctx.beginPath(); ctx.moveTo(bx - w, y); ctx.lineTo(bx, y - bh * 0.36); ctx.lineTo(bx + w, y); ctx.quadraticCurveTo(bx, y + 12 * sc, bx - w, y); ctx.fill(); for (let i = 0; i < 5 - l; i++) { const c = ['#ffd257', '#ff6b5e', '#8fd0ff'][(i + l) % 3]; ctx.globalAlpha = 0.6 + 0.4 * Math.sin(t * 1.6 + i * 2 + l); ctx.fillStyle = c; ctx.beginPath(); ctx.arc(bx + (i - (4 - l) / 2) * w * 0.4, y - 6 * sc, 4.6 * sc, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; } }
+      ctx.fillStyle = '#ffd95e'; ctx.save(); ctx.translate(bx, by - 18 * sc - bh * 0.99); ctx.beginPath(); for (let k = 0; k < 10; k++) { const r = (k % 2 ? 6 : 14) * sc, a = -Math.PI / 2 + k * Math.PI / 5; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); } ctx.fill(); ctx.restore();
+      ctx.fillStyle = 'rgba(255,255,255,0.75)'; for (let k = 0; k < 70; k++) { const v = 0.025 + 0.03 * R(k, 3.7), y = ((R(k, 12.3) + t * v) % 1) * H, x = R(k, 8.9) * W + Math.sin(t * 0.6 + k) * 14; ctx.beginPath(); ctx.arc(x, y, 1.3 + 1.7 * R(k, 6.1), 0, Math.PI * 2); ctx.fill(); }
+    } else if (skin === 'ballsaal') {
+      // Wiener Ballsaal: hohe Fenster, Kronleuchter, spiegelndes Parkett, tanzende Paare
+      g(['#5a2434', '#7c3a40', '#3a1822']); const fl = H * 0.76, sc = Math.max(0.6, Math.min(1.15, H / 680));
+      for (let i = 0; i < 9; i++) { const x = (i + 0.5) * W / 9; if (i % 2) { const w = W / 9 * 0.52, y = H * 0.24; ctx.fillStyle = '#e8cf96'; ctx.beginPath(); ctx.moveTo(x - w / 2 - 5, fl - 26); ctx.lineTo(x - w / 2 - 5, y); ctx.arc(x, y, w / 2 + 5, Math.PI, 0); ctx.lineTo(x + w / 2 + 5, fl - 26); ctx.fill(); const wg = ctx.createLinearGradient(0, y - w / 2, 0, fl); wg.addColorStop(0, '#16224e'); wg.addColorStop(1, '#4a5f9c'); ctx.fillStyle = wg; ctx.beginPath(); ctx.moveTo(x - w / 2, fl - 30); ctx.lineTo(x - w / 2, y); ctx.arc(x, y, w / 2, Math.PI, 0); ctx.lineTo(x + w / 2, fl - 30); ctx.fill(); ctx.fillStyle = 'rgba(232,207,150,0.8)'; ctx.fillRect(x - 1.5, y - w / 2, 3, fl - 30 - y + w / 2); for (let k = 1; k < 4; k++) ctx.fillRect(x - w / 2, y + k * (fl - 30 - y) / 4, w, 2.5); }
+        else { const pg = ctx.createLinearGradient(x - 16, 0, x + 16, 0); pg.addColorStop(0, '#b99a62'); pg.addColorStop(0.45, '#f6e6bf'); pg.addColorStop(1, '#a3834c'); ctx.fillStyle = pg; ctx.fillRect(x - 14, H * 0.1, 28, fl - H * 0.1); ctx.fillStyle = '#d9b665'; ctx.fillRect(x - 22, H * 0.08, 44, 14); ctx.fillRect(x - 20, fl - 14, 40, 14); } }
+      const pf = ctx.createLinearGradient(0, fl, 0, H); pf.addColorStop(0, '#a8703c'); pf.addColorStop(1, '#5a3218'); ctx.fillStyle = pf; ctx.fillRect(0, fl, W, H - fl); ctx.strokeStyle = 'rgba(60,28,10,0.35)'; ctx.lineWidth = 1; for (let k = -10; k <= 30; k++) { ctx.beginPath(); ctx.moveTo(W / 2 + (k - 10) * W * 0.05, fl); ctx.lineTo(W / 2 + (k - 10) * W * 0.13, H); ctx.stroke(); }
+      for (const cx of [0.2, 0.5, 0.8]) { const x = W * cx, y = H * 0.15, r = 62 * sc, cg = ctx.createRadialGradient(x, y, 4, x, y, r * 3.6); cg.addColorStop(0, 'rgba(255,232,170,0.5)'); cg.addColorStop(1, 'rgba(255,214,130,0)'); ctx.fillStyle = cg; ctx.fillRect(x - r * 4, 0, r * 8, y + r * 4); ctx.strokeStyle = '#e2bd62'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, y); ctx.moveTo(x - r, y); ctx.quadraticCurveTo(x, y + r * 0.9, x + r, y); ctx.moveTo(x - r * 0.55, y - 4); ctx.quadraticCurveTo(x, y + r * 0.5, x + r * 0.55, y - 4); ctx.stroke(); for (let k = -3; k <= 3; k++) { const f = 0.8 + 0.2 * Math.sin(t * 3 + k * 2 + cx * 9); ctx.fillStyle = `rgba(255,240,196,${f})`; ctx.beginPath(); ctx.arc(x + k * r / 3, y - 8 + Math.abs(k) * 1.5, 5 * sc, 0, Math.PI * 2); ctx.fill(); } }
+      [[0.09, '#e8b7c0'], [0.2, '#a9c4e8'], [0.8, '#f0d69a'], [0.91, '#c9b2e4']].forEach(([px, col], i) => { const sw = Math.sin(t * 1.1 + i * 1.6), x = W * px + sw * 26 * sc, y = fl + (i % 2 ? 54 : 34) * sc, w = Math.cos(t * 1.1 + i * 1.6); ctx.fillStyle = 'rgba(40,16,8,0.3)'; ctx.beginPath(); ctx.ellipse(x, y, 40 * sc, 8 * sc, 0, 0, Math.PI * 2); ctx.fill(); ctx.save(); ctx.translate(x, y); ctx.scale(sc, sc);
+        const d = 9 + 5 * Math.abs(w), m = w < 0 ? -1 : 1; ctx.fillStyle = '#1c1420'; ctx.fillRect(m * d - 8, -84, 16, 50); ctx.fillRect(m * d - 7, -36, 6, 36); ctx.fillRect(m * d + 2, -36, 6, 36); ctx.beginPath(); ctx.arc(m * d, -94, 9, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(-m * d - 7, -78); ctx.lineTo(-m * d + 7, -78); ctx.quadraticCurveTo(-m * d + 14, -40, -m * d + 32 + sw * 5, -1); ctx.lineTo(-m * d - 32 + sw * 5, -1); ctx.quadraticCurveTo(-m * d - 14, -40, -m * d - 7, -78); ctx.fill(); ctx.beginPath(); ctx.arc(-m * d, -88, 8, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-m * d, -72); ctx.lineTo(m * d, -78); ctx.stroke(); ctx.restore(); });
     } else if (skin === 'mondsee') {
       // Nacht am See: der Flügel steht auf dem Steg, der Mond spiegelt sich
       g(['#060b20', '#101c44', '#24386c']); const hz = H * 0.62, mx = W * 0.8, my = H * 0.17, mr = Math.min(W, H) * 0.075;
@@ -1406,7 +1477,7 @@
 
   // Tempo mit einer Nachkommastelle, die beim fließenden Schnellerwerden mitläuft
   function showTempo(t) {
-    const T = s.warp && s.levelStart ? s.warp.tempo(t - s.levelStart) : s.tempo || START_TEMPO[cfg.speed], x = (T * 100).toFixed(s.warp && s.warp.k ? 1 : 0).replace('.', ',') + ' %';
+    const T = s.warp && s.levelStart ? s.warp.tempo(t - s.levelStart) : s.tempo || START_TEMPO[cfg.speed], x = driftK() && !s.practice ? (T * 100).toFixed(1).replace('.', ',') + ' %' : pct1(T);
     if (x !== s.tempoText) $('th-tempo').textContent = s.tempoText = x;
   }
 

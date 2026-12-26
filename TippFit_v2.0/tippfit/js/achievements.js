@@ -104,7 +104,7 @@ const Achievements = (() => {
           storyEnds: st.ends, storyFull: st.full, storyStarted: st.started, storyScenes: by('story').reduce((a, s) => a + ex(s, 'scenes'), 0),
           storyWays: st.ways || 0, secrets: typeof Secrets !== 'undefined' ? Secrets.count() : 0,
           // v3.1: ganz gespielte Klavierstücke
-          pianoDone: typeof Klavier !== 'undefined' ? Klavier.played() : 0, pianoPct: typeof Klavier !== 'undefined' ? max(Object.values(Klavier.best()).map(x => x.pct || 0)) : 0
+          pianoDone: typeof Klavier !== 'undefined' ? Klavier.played() : 0, pianoVolk: typeof Klavier !== 'undefined' ? Klavier.played('volk') : 0, pianoFest: typeof Klavier !== 'undefined' ? Klavier.played('fest') : 0, pianoPct: typeof Klavier !== 'undefined' ? max(Object.values(Klavier.best()).map(x => x.pct || 0)) : 0
         };
       })(),
       // allgemeine Ziele (auch gut erreichbar, wenn man noch langsam tippt)
@@ -252,11 +252,18 @@ const Achievements = (() => {
   tiers('Seitenzahl', '📃', [10, 50, 150, 400, 1000, 2500],
     v => `${n(v)} Szenen getippt`, v => `Tippe im Tipp-Abenteuer insgesamt ${n(v)} Szenen ab.`, st => st.storyScenes);
   // v3.1: Wege an den Kreuzungen und Klavierstücke
-  const allWays = ST.reduce((a, x) => a + Object.values(x.nodes).reduce((b, k) => b + k.c.length, 0), 0) || 1, nKl = typeof Klavier !== 'undefined' ? Klavier.LIST.length : 45;
+  const allWays = ST.reduce((a, x) => a + Object.values(x.nodes).reduce((b, k) => b + k.c.length, 0), 0) || 1, nKl = typeof Klavier !== 'undefined' ? Klavier.LIST.length : 90;
+  const inGroup = (g, d) => typeof Klavier !== 'undefined' ? Klavier.LIST.filter(x => x.g === g).length : d;
   tiers('Neue Wege', '🧭', [5, 20, 50, 100, 175, allWays],
     v => v === allWays ? 'Jeden Weg gegangen' : `${v} verschiedene Wege`, v => v === allWays ? `Wähle an jeder Kreuzung aller Geschichten jeden Weg einmal (${v} Wege).` : `Wähle im Tipp-Abenteuer ${v} verschiedene Wege. Auf der Karte sind neue Wege noch grau.`, st => st.storyWays);
-  tiers('Klavierstücke', '🎹', [1, 3, 6, 12, 20, 30, nKl],
+  tiers('Klavierstücke', '🎹', [1, 3, 6, 12, 20, 30, 45, 65, nKl],
     v => v === 1 ? 'Dein erstes Klavierstück' : v === nKl ? 'Alle Klavierstücke' : `${v} Klavierstücke`, v => `Spiele bei Takt-Tasten ${v === 1 ? 'ein Klavierstück' : v + ' verschiedene Klavierstücke'} in voller Länge.`, st => st.pianoDone);
+  // v3.3: Liederbuch – Volkslieder, Winter- und Festlieder
+  const nVolk = inGroup('volk', 22), nFest = inGroup('fest', 7);
+  tiers('Liederbuch', '🌳', [1, 5, 12, nVolk],
+    v => v === 1 ? 'Ein Lied, das jeder kennt' : v === nVolk ? 'Das ganze Liederbuch' : `${v} Volkslieder`, v => `Spiele bei Takt-Tasten ${v === 1 ? 'ein Volks- oder Kinderlied' : v + ' verschiedene Volks- und Kinderlieder'} als Klavierstück in voller Länge.`, st => st.pianoVolk);
+  tiers('Winterlieder', '🎄', [1, 3, nFest],
+    v => v === 1 ? 'Es wird festlich' : v === nFest ? 'Alle Winter- und Festlieder' : `${v} Winter- und Festlieder`, v => `Spiele bei Takt-Tasten ${v === 1 ? 'ein Winter- oder Festlied' : v + ' verschiedene Winter- und Festlieder'} als Klavierstück in voller Länge.`, st => st.pianoFest);
   tiers('Klavier-Treffer', '🎯', [80, 90, 95, 100],
     v => v === 100 ? 'Ein Klavierstück ohne Fehler' : `Klavierstück mit ${v} % getroffen`, v => `Triff in einem ganzen Klavierstück ${v === 100 ? 'jeden Stein' : `mindestens ${v} % der Steine`}.`, st => st.pianoPct);
   tiers('Eigene Melodie', '🎶', [50, 250, 1000, 3000, 8000, 20000],
@@ -267,7 +274,7 @@ const Achievements = (() => {
   // v16: Legenden-Erfolge – die neuen, sehr großen Ziele für Dauer-Spieler (eigene Diamant-Medaille)
   const OLD_COUNT = { 'Fleiß': 10, 'Übungszeit': 13, 'Anschläge': 10, 'Dranbleiben': 8, 'Übungstage': 7, 'Sorgfalt': 7, 'Fehlerfrei': 4, 'Münzen': 6,
     'Ballon-Punkte': 8, 'Ballon-Profi': 5, 'Ballon-Level': 7, 'Reaktion': 8, 'Reaktion-Level': 7, 'Reaktion-Treffer': 5, 'Takt-Level': 7, 'Takt-Perfekt': 7,
-    'Takt-Punkte': 6, 'Rennen-Level': 8, 'Rennen-Siege': 6, 'Tempo': 11, 'Tempo-Tests': 6, 'Wörter': 6, 'Wort-Sprints': 5, 'Flugweite': 6, 'Reisekilometer': 4, 'Goldene Wörter': 5, 'Flugkunst': 4, 'Höchsttempo': 3, 'Sturmflieger': 3, 'Enden-Sammlung': 7, 'Neue Wege': 4, 'Klavierstücke': 5, 'Eigene Melodie': 4, 'Seitenzahl': 4 };
+    'Takt-Punkte': 6, 'Rennen-Level': 8, 'Rennen-Siege': 6, 'Tempo': 11, 'Tempo-Tests': 6, 'Wörter': 6, 'Wort-Sprints': 5, 'Flugweite': 6, 'Reisekilometer': 4, 'Goldene Wörter': 5, 'Flugkunst': 4, 'Höchsttempo': 3, 'Sturmflieger': 3, 'Enden-Sammlung': 7, 'Neue Wege': 4, 'Klavierstücke': 6, 'Liederbuch': 3, 'Eigene Melodie': 4, 'Seitenzahl': 4 };
   { const seen = {}; LIST.forEach(a => { seen[a.cat] = (seen[a.cat] || 0) + 1; if (OLD_COUNT[a.cat] && seen[a.cat] > OLD_COUNT[a.cat]) a.epic = true; }); }
   // Wort-Sprint-WPM: Legenden sind alle Ziele über 80
   LIST.forEach(a => { if (a.cat === 'Wort-Sprint' && a.target > 80) a.epic = true; });
@@ -278,7 +285,7 @@ const Achievements = (() => {
     { id: 'lesson', icon: '📘', label: 'Lektionen', cats: ['Lektionen', 'Sternesammler'] },
     { id: 'balloon', icon: '🎈', label: 'Ballon', cats: ['Ballon-Punkte', 'Ballon-Profi', 'Ballon-Level'] },
     { id: 'reaction', icon: '⚡', label: 'Reaktion', cats: ['Reaktion', 'Reaktion-Level', 'Reaktion-Treffer'] },
-    { id: 'rhythm', icon: '🎵', label: 'Takt-Tasten', cats: ['Takt-Level', 'Takt-Perfekt', 'Takt-Punkte', 'Klavierstücke', 'Klavier-Treffer', 'Eigene Melodie'] },
+    { id: 'rhythm', icon: '🎵', label: 'Takt-Tasten', cats: ['Takt-Level', 'Takt-Perfekt', 'Takt-Punkte', 'Klavierstücke', 'Liederbuch', 'Winterlieder', 'Klavier-Treffer', 'Eigene Melodie'] },
     { id: 'race', icon: '🏎️', label: 'Tipp-Rennen', cats: ['Rennen-Level', 'Rennen-Siege'] },
     { id: 'speed', icon: '⏱️', label: 'Tempo-Test', cats: ['Tempo', 'Genauigkeit', 'Tempo-Tests'] },
     { id: 'words', icon: '🔤', label: 'Wort-Sprint', cats: ['Wort-Sprint', 'Wörter', 'Wort-Sprints'] },

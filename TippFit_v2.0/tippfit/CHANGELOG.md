@@ -1,5 +1,17 @@
 # TippFit – Änderungen
 
+## Neu in Version 3.3
+
+- **⏩ Das Tempo springt nicht mehr zurück.** Endet ein Lied in Takt-Tasten bei 112,3 %, beginnt das nächste genau bei 112,3 %. Es wird nicht mehr gerundet, auch der Bestwert merkt sich die Nachkommastelle.
+- **🎹 Kleine Ungenauigkeiten klingen richtig.** Wer beim Selbst-Spielen etwas zu früh drückt, hört den Ton trotzdem an seiner richtigen Stelle. Die Wertung der Steine bleibt gleich.
+- **✋ „Zwei Tasten gleichzeitig: aus“ heißt jetzt überall aus**, auch im Übungsabschnitt und mit Zwischentönen.
+- **🧪 Übungsabschnitt ohne harte Schnitte.** Beim Einzählen kommt die Musik langsam dazu, nach dem letzten Stein blendet sie aus.
+- **🎼 45 neue Klavierstücke, die man kennt:** „Ode an die Freude“, „An der schönen blauen Donau“, „Der Mond ist aufgegangen“, „Die Gedanken sind frei“, „Stille Nacht“ und viele mehr. Zusammen sind es jetzt 90.
+  - Die Auswahl ist sortiert: Bekannte Klassiker, Volks- und Kinderlieder, Winter und Feste, weitere Klavierstücke. Jede Gruppe lässt sich auch nacheinander spielen.
+- **🎨 3 neue Hintergründe für Takt-Tasten:** „Lagerfeuer“ und „Winterdorf“ schaltet man mit Liedern frei, den „Ballsaal“ gibt es im Münz-Shop.
+- **🏅 Erfolge:** neue Reihen „Liederbuch“ und „Winterlieder“, dazu weitere Stufen für Klavierstücke.
+- **🗺️ Tipp-Abenteuer: „neuer Weg“ stimmt wieder.** Wege, die vor Version 3.1 gegangen wurden, gelten jetzt auch an den Kreuzungen als bekannt, passend zur Karte.
+
 ## Neu in Version 3.2
 
 - **🎹 Takt-Tasten: selbst spielen.** Bei TippFit-Liedern und Klavierstücken machen die eigenen Tasten die Melodie, die Begleitung läuft von allein.

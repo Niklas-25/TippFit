@@ -37,10 +37,18 @@ const StoryMap = (() => {
 
   // ---------- Wege ----------
   const spots = id => Object.fromEntries(PLACE[id].split(', ').map(x => { const [k, a, b] = x.split(' '); return [k, [+a, +b]]; }));
-  // Schon gegangen? Spielstände vor 3.1 kennen nur gesehene Szenen: dort zählt ein Weg, wenn sein Ziel bekannt ist.
-  function taken(st, p, key, i) {
-    const c = st.nodes[key].c[i], old = !p.went.some(w => w.startsWith(key + ':'));
-    return old ? p.seen.includes(key) && c.to.some(t => p.seen.includes(t)) : p.went.includes(key + ':' + i);
+  const taken = (st, p, key, i) => p.went.includes(key + ':' + i);
+  // Spielstände vor 3.3 (ohne „w“) haben Wege nur zum Teil gemerkt. Ein Weg gilt dort auch als gegangen, wenn sein Ziel
+  // bekannt ist und man nur so dorthin kommt oder an dieser Kreuzung noch gar kein Weg gemerkt wurde. (einmalig, js/games/story.js)
+  function oldWays(st, p) {
+    const to = {}, went = new Set(p.went);
+    for (const k of Object.keys(st.nodes)) st.nodes[k].c.forEach((c, i) => c.to.forEach(t => (to[t] = to[t] || new Set()).add(k + ':' + i)));
+    for (const k of p.seen) {
+      if (!st.nodes[k]) continue;
+      const none = !p.went.some(w => w.startsWith(k + ':'));
+      st.nodes[k].c.forEach((c, i) => { if (c.to.some(t => p.seen.includes(t) && (none || to[t].size === 1))) went.add(k + ':' + i); });
+    }
+    return [...went];
   }
   // alle Verbindungen der Karte: von, nach, schon gegangen?
   function roads(st, p) {
@@ -232,5 +240,5 @@ names.push({ ls, a, b: b + rr + 20 });
       const o = box.querySelector('.sm-map'), a = spots(st.id)[here || st.start]; o.scrollLeft = a[0] / W * cv.clientWidth - o.clientWidth / 2;   // auf kleinen Bildschirmen: dort anfangen, wo man steht
     });
   }
-  return { taken, roads, spots, draw, describe, show, DRAW, LOOK, T };
+  return { taken, oldWays, roads, spots, draw, describe, show, DRAW, LOOK, T };
 })();

@@ -54,10 +54,12 @@ test('Getippter Text: gespeicherte Runden werden geprüft, HTML bleibt Text', ()
 });
 
 // ---------- Wege ----------
-test('Wege: schon gegangen oder neu, auch bei Spielständen vor 3.1', () => {
-  const c = story(), M = c.get('StoryMap'), st = c.get('Stories').get('schule'), first = st.nodes[st.start].c[0].to[0];
-  const old = { ends: {}, seen: [st.start, first], went: [] }, neu = { ends: {}, seen: [st.start, first], went: [st.start + ':1'] };
-  assert.strictEqual(M.taken(st, old, st.start, 0), true); assert.strictEqual(M.taken(st, neu, st.start, 0), false); assert.strictEqual(M.taken(st, neu, st.start, 1), true);
+test('Wege: schon gegangen oder neu; alte Spielstände werden ergänzt, Lücken gefüllt', () => {
+  const c = story(), M = c.get('StoryMap'), st = c.get('Stories').get('schule'), first = st.nodes[st.start].c[0].to[0], S = st.start;
+  assert.strictEqual(M.taken(st, { went: [S + ':1'] }, S, 0), false); assert.strictEqual(M.taken(st, { went: [S + ':1'] }, S, 1), true);
+  assert.deepStrictEqual(plain(M.oldWays(st, { seen: [S, first], went: [] })), [S + ':0']);
+  // alles gesehen, aber an einer Kreuzung nur ein Weg gemerkt: Wege, die als einzige zu ihrem Ziel führen, gelten trotzdem
+  const all = Object.keys(st.nodes), full = M.oldWays(st, { seen: all, went: [] }); assert.strictEqual(full.length, all.reduce((a, k) => a + st.nodes[k].c.length, 0));
 });
 test('Geschichten: jede Szene ist vom Anfang aus erreichbar, und jeder Weg lässt sich irgendwann wählen', () => {
   const open = (w, f) => !w.not.some(x => f.includes(x)) && w.need.every(x => f.includes(x));

@@ -49,13 +49,13 @@ test('Mehr Noten: Melodie fast vollständig, mit Zwischentönen überall mehr St
     const R = K.onsets(x.id).filter(o => o.r), have = new Set(K.pick(x.id, { level: 1, tempo: 0.6, tier: tierOf(x.nps).tier }).map(o => o.t));
     part.push(R.filter(o => have.has(o.t)).length / R.length);
   }
-  assert.ok(part.sort((a, b) => a - b)[22] > 0.85, 'Median ' + part[22]);
+  assert.ok(part.sort((a, b) => a - b)[part.length >> 1] > 0.85, 'Median ' + part[part.length >> 1]);
   const r = game({ rich: true });
   for (const id of ids(c)) { const a = build(c, id).tiles.length, b = build(r, id).tiles.length; assert.ok(b >= a, `${id}: ${b} statt mehr als ${a}`); if (!id.startsWith('piano:')) assert.ok(b > a, id + ': Zwischentöne ändern nichts'); }
 });
 test('Lieder getrennt: keine Liste mischt, alte Einstellungen werden übernommen', () => {
   const c = game({}), vals = q => c.T.songChoices(q).map(x => x[0]).filter(v => v !== 'group');
-  assert.ok(vals('tippfit').every(v => !v.includes('piano') && !v.startsWith('custom:'))); assert.strictEqual(vals('klavier').filter(v => v.startsWith('piano:')).length, 45);
+  assert.ok(vals('tippfit').every(v => !v.includes('piano') && !v.startsWith('custom:'))); assert.strictEqual(vals('klavier').filter(v => v.startsWith('piano:')).length, c.get('Klavier').LIST.length);
   const st = { song: 'piano:clair', quelle: 'tippfit', songT: 'all', songP: 'piano', songE: 'own' }; c.T.syncState(st);
   assert.strictEqual(st.quelle, 'klavier'); assert.strictEqual(st.song, 'piano:clair'); st.quelle = 'tippfit'; c.T.syncState(st); assert.strictEqual(st.song, 'all');
   assert.ok(c.def.validate({ quelle: 'eigene' })); assert.strictEqual(c.def.validate({ quelle: 'klavier' }), null);

@@ -48,7 +48,10 @@ const Cosmetics = (() => {
       { id: 'notenregen', label: '🎼 Notenregen',    need: { type: 'piano',  value: 3 } },
       { id: 'mondsee', label: '🌙 Flügel am See',    need: { type: 'piano',  value: 10 } },
       // v3.2: für selbst gespielte Melodietöne
-      { id: 'openair', label: '🎪 Open-Air',          need: { type: 'selbst', value: 800 } }
+      { id: 'openair', label: '🎪 Open-Air',          need: { type: 'selbst', value: 800 } },
+      // v3.3: für Volkslieder und Winterlieder
+      { id: 'lagerfeuer', label: '🔥 Am Lagerfeuer',  need: { type: 'volk',   value: 5 } },
+      { id: 'winterdorf', label: '🎄 Winterdorf',     need: { type: 'fest',   value: 3 } }
     ],
     // v22: Planeten-Tanz – freischalten mit Leveln, Sternen und Punkten
     orbit: [
@@ -103,7 +106,9 @@ const Cosmetics = (() => {
     ends: v => `${v} Enden finden`,
     ways: v => `${v} verschiedene Wege gehen`,
     piano: v => `${v} Klavierstücke ganz spielen`,
-    selbst: v => `${v} Töne selbst spielen`
+    selbst: v => `${v} Töne selbst spielen`,
+    volk: v => `${v} Volks- und Kinderlieder ganz spielen (Klavierstücke)`,
+    fest: v => `${v} Winter- und Festlieder ganz spielen (Klavierstücke)`
   };
 
   function value(game, type) {
@@ -117,6 +122,7 @@ const Cosmetics = (() => {
       case 'ends': return typeof Story !== 'undefined' ? Story.counts().ends : 0;
       case 'ways': return typeof Story !== 'undefined' ? Story.counts().ways : 0;
       case 'piano': return typeof Klavier !== 'undefined' ? Klavier.played() : 0;
+      case 'volk': case 'fest': return typeof Klavier !== 'undefined' ? Klavier.played(type) : 0;
       case 'selbst': return list.reduce((a, r) => a + ((r.extra && r.extra.self) || 0), 0);
       case 'hits': return list.reduce((a, r) => a + ((r.extra && r.extra.hits) || 0), 0);
       case 'avg': {

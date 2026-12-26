@@ -75,6 +75,7 @@ const Shop = (() => {
     { id: 'sk-rhythm-jazz', type: 'skin', game: 'rhythm', ref: 'jazz', label: '🎷 Jazzbar', price: 90 },
     { id: 'sk-rhythm-salon', type: 'skin', game: 'rhythm', ref: 'salon', label: '🕯️ Kerzensalon', price: 85 },
     { id: 'sk-rhythm-konzert', type: 'skin', game: 'rhythm', ref: 'konzert', label: '🎼 Klavierkonzert', price: 120 },
+    { id: 'sk-rhythm-ballsaal', type: 'skin', game: 'rhythm', ref: 'ballsaal', label: '💃 Ballsaal', price: 125 },
     { id: 'sk-rhythm-kristall', type: 'skin', game: 'rhythm', ref: 'kristall', label: '💎 Kristallflügel', price: 130 },
     { id: 'sk-race-gameboy', type: 'skin', game: 'race', ref: 'gameboy', label: '👾 8-Bit-Strecke', price: 55 },
     { id: 'sk-balloon-dino', type: 'skin', game: 'balloon', ref: 'dino', label: '🦖 Dino-Zeit', price: 50 },

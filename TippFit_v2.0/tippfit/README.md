@@ -1,6 +1,6 @@
 # TippFit – 10-Finger-Training für die Schule
 
-Version 3.2 · [Was ist neu?](CHANGELOG.md)
+Version 3.3 · [Was ist neu?](CHANGELOG.md)
 
 Ein Tippspiel im Browser. **Starten: Doppelklick auf `index.html`.** Es braucht kein Internet, keine Installation und keine Adminrechte (Chrome, Edge oder Firefox).
 
@@ -11,7 +11,7 @@ Ein Tippspiel im Browser. **Starten: Doppelklick auf `index.html`.** Es braucht 
 | 📘 **Lektionen** | 24 aufbauende Lektionen von der Grundstellung bis zu ganzen Texten, mit Großschreibung, Satzzeichen und Ziffern | Anschläge/Min, Genauigkeit, Sterne |
 | 🎯 **Schwächentraining** | Übung aus den eigenen Fehlern: falscher Finger, falsche Reihe, langsame Übergänge … | Tempo, Genauigkeit |
 | 🪐 **Planeten-Tanz** | Im Takt die Taste auf dem nächsten Feld drücken, mit 2 oder 4 Tasten. 35 Level, eigene Strecken und eigene Lieder | Treffer, Sterne |
-| 🎵 **Takt-Tasten** | Steine fallen im Takt der Musik, auch im Lied wird es langsam schneller. Die Melodie spielt man selbst: Danebengedrückt klingt falsch, verpasst bleibt still. TippFit-Lieder, 45 Klavierstücke in voller Länge und eigene Lieder | Punkte, Level, Trefferquote |
+| 🎵 **Takt-Tasten** | Steine fallen im Takt der Musik, auch im Lied wird es langsam schneller. Die Melodie spielt man selbst: Danebengedrückt klingt falsch, verpasst bleibt still. TippFit-Lieder, 90 Klavierstücke von „Ode an die Freude“ bis „Stille Nacht“ und eigene Lieder | Punkte, Level, Trefferquote |
 | 🎈 **Ballon-Spiel** | Buchstaben oder Wörter auf Ballons tippen, bevor sie entkommen | Punkte, Level, Genauigkeit |
 | ⚡ **Blitz-Reaktion** | Tasten oder Wörter tippen, die Zeit wird immer kürzer | Level, Reaktionszeit |
 | 🔤 **Wort-Sprint** | So viele Wörter wie möglich, die Leertaste schickt das Wort ab | Wörter pro Minute, Genauigkeit |
@@ -60,7 +60,7 @@ Der Fortschritt liegt nur im Browser dieses Rechners. Darum am Ende der Stunde u
 
 ## Motivation
 
-- **🏅 Erfolge:** 465 Ziele, viele leichte für den Anfang. Mit ihnen schaltet man Designs und Sounds frei.
+- **🏅 Erfolge:** 474 Ziele, viele leichte für den Anfang. Mit ihnen schaltet man Designs und Sounds frei.
 - **🪙 Münzen:** Für richtige Anschläge ab 80 % Genauigkeit, Rekorde und Erfolge. Im Shop gibt es Profilbilder, Designs, Sounds, Spiel-Hintergründe, Planeten und Teile für das eigene Rennauto und den Papierflieger. Es geht nie um echtes Geld.
 - **✈️ Flieger-Werkstatt:** Zehn Modelle (nur mit geflogenen Metern freischaltbar), Papier, Farben, Sticker und Spuren, dazu ein eigener Name und eine selbst gemalte Zeichnung.
 - **📈 Fortschritt:** Lernkurve, Bestwerte, Tagesziel und Übungskalender.
@@ -127,7 +127,7 @@ node --test
 - Schrift **Atkinson Hyperlegible** (Braille Institute, SIL Open Font License), siehe `fonts/OFL-LICENSE.txt`.
 - **jsPDF** (MIT-Lizenz), siehe `lib/jspdf-LICENSE.txt`.
 - Instrumenten-Töne in `js/klang/`: **VSCO 2 Community Edition** von Versilian Studios, Klavier von Simon Dalzell / Ivy Audio (CC0 1.0, frei verwendbar), Konzertflügel **Splendid Grand Piano** von AKAI (gemeinfrei), siehe `js/klang/LIZENZ.txt`.
-- Noten der 45 Klavierstücke: **Mutopia Project**, nur gemeinfrei freigegebene Ausgaben (CC0), siehe `js/noten/LIZENZ.txt`.
+- Noten von 45 Klavierstücken: **Mutopia Project**, nur gemeinfrei freigegebene Ausgaben (CC0). Die 45 anderen (bekannte Klassiker, Volks- und Weihnachtslieder) sind eigene Klaviersätze gemeinfreier Melodien (CC0). Siehe `js/noten/LIZENZ.txt`.
 - Eingebaute Lieder setzt TippFit beim Spielen aus einzelnen Instrumenten-Tönen zusammen, es sind keine fremden Aufnahmen. Die mehrstimmigen Sätze sind für TippFit eingerichtet. Gemeinfrei: *Alle meine Entchen*, *Bruder Jakob*, *Hänschen klein*, *Funkel, funkel, kleiner Stern* (Volkslieder); *Ode an die Freude*, *Für Elise* (Beethoven); *Eine kleine Nachtmusik*, *Türkischer Marsch* (Mozart); *In der Halle des Bergkönigs* (Grieg); *Kanon* (Pachelbel); die Melodien der Deutschlandhymne (Haydn) und der Bayernhymne (Kunz). *TippFit-Groove*, *Tasten-Rock*, *Tasten-Turbo* und die Musik im Planeten-Tanz sind eigene Kompositionen.
 - Alle Texte, Geschichten, Wortlisten und Bühnenbilder sind selbst gemacht.
 - TippFit: © Niklas Schweyer.

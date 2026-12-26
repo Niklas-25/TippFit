@@ -15,7 +15,7 @@ const Story = (() => {
   // ---------- Fortschritt: gefundene Enden, gesehene Szenen, Lesezeichen ----------
   function progress() {
     const p = Store.get('story_progress', {}) || {}, out = {};
-    for (const st of Stories.LIST) { const x = p[st.id] || {}, e = {}; for (const k in x.ends || {}) if (st.ends.includes(k)) e[k] = x.ends[k]; out[st.id] = { ends: e, seen: (Array.isArray(x.seen) ? x.seen : []).filter(k => st.nodes[k]), went: (Array.isArray(x.went) ? x.went : []).filter(w => { const [k, i] = String(w).split(':'); return st.nodes[k] && st.nodes[k].c[+i]; }) }; }
+    for (const st of Stories.LIST) { const x = p[st.id] || {}, e = {}; for (const k in x.ends || {}) if (st.ends.includes(k)) e[k] = x.ends[k]; const o = out[st.id] = { ends: e, seen: (Array.isArray(x.seen) ? x.seen : []).filter(k => st.nodes[k]), went: (Array.isArray(x.went) ? x.went : []).filter(w => { const [k, i] = String(w).split(':'); return st.nodes[k] && st.nodes[k].c[+i]; }), w: 1 }; if (!x.w && o.seen.length) o.went = StoryMap.oldWays(st, o); }
     return out;
   }
   function note(id, key, isEnd) {

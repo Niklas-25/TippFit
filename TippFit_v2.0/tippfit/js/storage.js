@@ -249,6 +249,8 @@ function importV30(data, mode) {
       h.ends = Object.assign(S.dates(x.ends, k => id.test(k)), S.obj(h.ends) || {});
       h.seen = [...new Set((Array.isArray(h.seen) ? h.seen : []).concat((Array.isArray(x.seen) ? x.seen : []).filter(k => typeof k === 'string' && id.test(k))))].slice(0, 200);
       h.went = [...new Set((Array.isArray(h.went) ? h.went : []).concat((Array.isArray(x.went) ? x.went : []).filter(k => typeof k === 'string' && /^[\w-]{1,30}:\d{1,2}$/.test(k))))].slice(0, 300);
+      // v3.3: „w“ = alle Wege sind gemerkt; fehlt es auf einer Seite, ergänzt js/games/story.js die Lücken beim nächsten Lesen
+      if (x.w === 1 && (h.w === 1 || !here[st])) h.w = 1; else delete h.w;
       here[st] = h;
     }
     Store.set('story_progress', here);
@@ -272,8 +274,8 @@ function importV30(data, mode) {
   // v3.1: ganz gespielte Klavierstücke
   const pb = S.obj(data.pianoBest);
   if (pb) {
-    const here = keep ? Store.get('piano_best', {}) : {}, num = (v, m) => typeof v === 'number' && v >= 0 && v <= m ? Math.round(v) : 0;
-    for (const k of Object.keys(pb).slice(0, 200)) { const x = S.obj(pb[k]); if (!x || !id.test(k) || k in Object.prototype) continue; const o = S.obj(here[k]) || {}; here[k] = { pct: Math.max(num(o.pct, 100), num(x.pct, 100)), tempo: Math.max(num(o.tempo, 300), num(x.tempo, 300)) }; }
+    const here = keep ? Store.get('piano_best', {}) : {}, num = (v, m) => typeof v === 'number' && v >= 0 && v <= m ? Math.round(v) : 0, num1 = v => num(v * 10, 6000) / 10;
+    for (const k of Object.keys(pb).slice(0, 200)) { const x = S.obj(pb[k]); if (!x || !id.test(k) || k in Object.prototype) continue; const o = S.obj(here[k]) || {}; here[k] = { pct: Math.max(num(o.pct, 100), num(x.pct, 100)), tempo: Math.max(num1(o.tempo), num1(x.tempo)) }; }
     Store.set('piano_best', here);
   }
   if (S.obj(data.secrets)) Store.set('secrets', Object.assign(S.dates(data.secrets, k => id.test(k)), keep ? Store.get('secrets', {}) : {}));
@@ -474,7 +476,7 @@ const History = {
         const v = S.obj(sb[k]), r = v && S.obj(v.rhythm);
         if (!/^c[a-z0-9]{3,16}$/.test(k) || !r || !Number.isFinite(r.pct) || r.pct < 0 || r.pct > 100) continue;
         const cur = here[k] && here[k].rhythm;
-        if (!cur || cur.pct < r.pct) here[k] = Object.assign({}, here[k], { rhythm: { pct: Math.round(r.pct), score: Math.max(0, Math.min(1e7, Math.round(+r.score || 0))), tempo: Math.max(10, Math.min(400, Math.round(+r.tempo || 100))), date: S.validDate(r.date) ? r.date : new Date().toISOString() } });
+        if (!cur || cur.pct < r.pct) here[k] = Object.assign({}, here[k], { rhythm: { pct: Math.round(r.pct), score: Math.max(0, Math.min(1e7, Math.round(+r.score || 0))), tempo: Math.max(10, Math.min(400, Math.round((+r.tempo || 100) * 10) / 10)), date: S.validDate(r.date) ? r.date : new Date().toISOString() } });
       }
       Store.set('song_best', here);
     }
