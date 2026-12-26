@@ -1,0 +1,14 @@
+schema_version = "1.0.0"
+
+id = "bokeh_lab"
+version = "1.0.0"
+name = "Bokeh Lab"
+tagline = "Characterful lenses, bokeh and lens flares for Cycles"
+maintainer = "Niklas"
+type = "add-on"
+tags = ["Camera", "Render"]
+blender_version_min = "4.5.0"
+license = ["SPDX:GPL-3.0-or-later"]
+
+[permissions]
+files = "Load aperture images and store own lens presets"

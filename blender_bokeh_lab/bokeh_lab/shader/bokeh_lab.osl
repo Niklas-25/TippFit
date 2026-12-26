@@ -1,0 +1,670 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Bokeh Lab - camera shader for Cycles (Lens Type "Custom").
+ *
+ * Model
+ * -----
+ * Thin lens with pupil aberrations. All directions are "slopes" (x/z, y/z) in
+ * camera space, all pupil points p are in units of the aperture radius A.
+ * With focus distance F the ideal ray through p is
+ *
+ *     s(p) = s0 - p * A / F
+ *
+ * so every ray meets in s0 * F. Aberrations are extra slope terms, scaled by
+ * B = A / F, which is the blur radius of a point at infinity. This keeps
+ * the look of a lens independent of scene scale, focal length and f-stop.
+ *
+ * Flares (ghosts, starburst, streak, halo, veil) are not found by chance. A
+ * fraction of the camera samples is aimed directly at the registered light sources
+ * and weighted with the analytic flare kernel. The ray still travels through the
+ * scene, so colour, brightness and occlusion of the light are the real ones.
+ */
+
+/* Blender 4.5 reports cam:aperture_size in meters, 5.0+ as 1 / (2 * fstop).
+ * The add-on sets this to 1 when compiling in 4.5. */
+#define APERTURE_IN_METERS 0
+
+#define MAX_LIGHTS 8
+#define RIS_CANDIDATES 6
+
+/* ---------------------------------------------------------------- helpers */
+
+float fract(float x) { return x - floor(x); }
+
+/* Extra random numbers beyond the two that Cycles provides. */
+float rnd(vector u, point r, float k)
+{
+  return (float)cellnoise(point(u[0] * 1048573.0 + k * 17.0, u[1] * 1048573.0, r[0] * 65537.0),
+                          r[1] * 65537.0 + k);
+}
+
+/* Spectral position t (0 = blue, 1 = red) to RGB. Each channel averages to 1
+ * over t. The sum is always 3, which keeps the noise low and alpha free of noise. */
+color spectrum(float t)
+{
+  float r = clamp(3.0 * t - 1.5, 0.0, 1.0);
+  float b = clamp(1.5 - 3.0 * t, 0.0, 1.0);
+  return 3.0 * color(r, 1.0 - r - b, b);
+}
+
+/* ----------------------------------------------------------- aperture shape */
+
+/* Outline of the aperture in polar form. Every shape is star-convex, so one
+ * function serves sampling (rho -> p) and the ghosts (p -> rho). */
+float outline(int shape, float phi, int blades, float roundness)
+{
+  if (shape == 1) {
+    /* Heart: (r^2 - 1)^3 = r^5 cos^2 sin^3. The solution depends on k only,
+     * the polynomial is accurate to 6e-5. */
+    float s = sin(phi), c = cos(phi);
+    float k = cbrt(c * c) * s;
+    return (1.00002 + k * (0.50002 + k * (0.29063 + k * (0.16606 + k * (0.0996 + k * 0.0494))))) /
+           1.4245;
+  }
+  if (shape == 3) { /* Cross */
+    float a = fabs(mod(phi + M_PI_4, M_PI_2) - M_PI_4);
+    return min(1.0 / cos(a), 0.34 / max(sin(a), 1e-4)) / 1.056;
+  }
+  if (shape == 4) { /* Snowflake */
+    float c = fabs(cos(3.0 * (phi - M_PI_2)));
+    float d = fabs(cos(9.0 * (phi - M_PI_2)));
+    return 0.24 + 0.56 * pow(c, 5.0) + 0.20 * c * d;
+  }
+  if (shape == 5) { /* Flower */
+    return 0.55 + 0.45 * fabs(cos(0.5 * max(blades, 3) * (phi - M_PI_2)));
+  }
+
+  float n = (shape == 2) ? (float)max(blades, 4) : (float)blades;
+  if (shape == 2 && blades < 4) {
+    n = 5.0;
+  }
+  if (n < 3.0) {
+    return 1.0;
+  }
+  float sector = M_2PI / n;
+  float half_sector = 0.5 * sector;
+  /* Angle to the closest corner, a corner points up. */
+  float a = fabs(mod(phi - M_PI_2 + half_sector, sector) - half_sector);
+
+  if (shape == 2) { /* Star */
+    float ri = 0.45;
+    float bx = ri * cos(half_sector), by = ri * sin(half_sector);
+    return by / (by * cos(a) + (1.0 - bx) * sin(a));
+  }
+  float poly = cos(half_sector) / cos(half_sector - a);
+  if (roundness >= 0.0) {
+    return mix(poly, 1.0, roundness);
+  }
+  return poly * (1.0 + 0.8 * roundness * a / half_sector);
+}
+
+/* Mean of outline^2, i.e. area relative to the unit disc. This runs for every
+ * camera sample, so everything common has a closed form. */
+float outline_area(int shape, int blades, float roundness)
+{
+  if (shape == 1) return 0.57444;
+  if (shape == 3) return 0.64442;
+  if (shape == 4) return 0.32179;
+  if (shape == 5) return 0.71888;
+  if (shape == 2) {
+    int n = (blades < 4) ? 5 : blades;
+    return n * 0.45 * sin(M_PI / n) / M_PI;
+  }
+  if (blades < 3 || roundness >= 1.0) {
+    return 1.0;
+  }
+  float h = M_PI / blades;
+  float s = sin(h), c = cos(h);
+  if (roundness >= 0.0) {
+    float mean_sq = s * c / h;
+    float mean = c * log((1.0 + s) / c) / h;
+    float q = 1.0 - roundness;
+    return q * q * mean_sq + 2.0 * q * roundness * mean + roundness * roundness;
+  }
+  float sum = 0.0;
+  for (int i = 0; i < 8; i++) {
+    float r = outline(0, M_PI_2 + h * (i + 0.5) / 8.0, blades, roundness);
+    sum += r * r;
+  }
+  return sum / 8.0;
+}
+
+/* Radial light distribution, sampled exactly (adds no noise).
+ * Returns the normalized radius 0..1. */
+float sample_radius(float u_in, float obstruction, float rim, float rim_width, float apodization)
+{
+  float u = u_in;
+  float o2 = obstruction * obstruction;
+  if (rim > 0.0) {
+    if (u < rim) {
+      /* Bright rim: density rises linearly towards the edge. */
+      float x = sqrt(u / rim);
+      return mix(max(obstruction, 1.0 - rim_width), 1.0, x);
+    }
+    u = (u - rim) / (1.0 - rim);
+  }
+  if (apodization > 0.0) {
+    /* pdf ~ (1 - q)^b with q = rho^2 */
+    float b = 4.0 * apodization;
+    u = 1.0 - pow(1.0 - u, 1.0 / (b + 1.0));
+  }
+  return sqrt(mix(o2, 1.0, u));
+}
+
+/* Fine structure that stays inside the pupil: onion rings and dust. */
+float pupil_texture(float rho,
+                    vector p,
+                    float onion,
+                    float onion_rings,
+                    float dust,
+                    float dust_scale)
+{
+  float w = 1.0;
+  if (onion > 0.0) {
+    w *= 1.0 + onion * cos(M_2PI * onion_rings * rho);
+  }
+  if (dust > 0.0) {
+    float n = (float)noise("perlin", point(p[0] * dust_scale, p[1] * dust_scale, 3.7));
+    float m = (float)noise("perlin", point(p[0] * dust_scale * 3.1, p[1] * dust_scale * 3.1, 9.2));
+    w *= max(0.0, 1.0 + dust * (1.2 * n + 0.8 * m) - dust * smoothstep(0.35, 0.5, m));
+  }
+  return w;
+}
+
+/* ------------------------------------------------------------------ flares */
+
+/* Anisotropic line kernel through the origin, normalized to 1.
+ * Integral of 1/(1+(a/len)^2) is pi*len, of the gaussian sqrt(pi)*width. */
+float line_kernel(float dx, float dy, float angle, float len, float width)
+{
+  float c = cos(angle), s = sin(angle);
+  float a = dx * c + dy * s;
+  float b = -dx * s + dy * c;
+  float x = a / len;
+  float y = b / width;
+  if (fabs(y) > 4.0) {
+    return 0.0;
+  }
+  return exp(-y * y) / ((1.0 + x * x) * M_PI * len * 1.7725 * width);
+}
+
+/* Flare kernel of one light: energy arriving at sensor slope X from a light at
+ * slope L. hd is the slope of the image corner and serves as unit of size. */
+color flare_kernel(vector X,
+                   vector L,
+                   float hd,
+                   int shape,
+                   int blades,
+                   float roundness,
+                   float rotation,
+                   float squeeze,
+                   float ghosts,
+                   int ghost_count,
+                   float ghost_size,
+                   float ghost_spread,
+                   float ghost_dispersion,
+                   color ghost_tint,
+                   float ghost_variation,
+                   int seed,
+                   float starburst,
+                   float starburst_size,
+                   float streak,
+                   float streak_length,
+                   float streak_angle,
+                   color streak_tint,
+                   float halo,
+                   float halo_size,
+                   float veil)
+{
+  color K = 0.0;
+  float dx = (X[0] - L[0]) / hd, dy = (X[1] - L[1]) / hd;
+  float d2 = dx * dx + dy * dy;
+  float d = sqrt(d2);
+
+  if (ghosts > 0.0) {
+    for (int j = 0; j < ghost_count; j++) {
+      vector r1 = (vector)cellnoise(point(j + 0.5, seed + 0.5, 1.5));
+      vector r2 = (vector)cellnoise(point(j + 0.5, seed + 0.5, 7.5));
+      /* Position along the line light - image center. 1 is the light itself. */
+      float k = mix(-1.35, 0.85, fract(r1[0] + j * 0.618)) * ghost_spread;
+      float size = ghost_size * mix(0.035, 0.30, r1[1] * r1[1]);
+      /* Reflections on coated surfaces are tinted randomly. */
+      color tint = mix(color(1.0), 0.15 + 1.7 * color(r2[0], r2[1], r2[2]), ghost_variation) *
+                   ghost_tint;
+      float energy = mix(0.3, 1.0, r1[2]) * 0.003 * ghosts;
+      float ring = r2[0];
+
+      for (int c = 0; c < 3; c++) {
+        float tau = 1.0 - c; /* red +1, green 0, blue -1 */
+        float disp = 1.0 + ghost_dispersion * 0.12 * tau;
+        float rs = size * disp;
+        float qx = (X[0] - L[0] * k * disp) / (hd * rs) * squeeze;
+        float qy = (X[1] - L[1] * k * disp) / (hd * rs);
+        float q = sqrt(qx * qx + qy * qy);
+        if (q < 1.1) {
+          float rho = q / outline(shape, atan2(qy, qx) - rotation, blades, roundness);
+          if (rho < 1.06) {
+            /* Slightly soft edge, more or less pronounced ring. */
+            float prof = (1.0 - smoothstep(0.94, 1.06, rho)) *
+                         mix(1.0, 0.45 + 1.1 * rho * rho * rho * rho, ring);
+            /* Lens barrel clips ghosts of off-axis lights. */
+            float bx = qx + 0.7 * L[0] / hd, by = qy + 0.7 * L[1] / hd;
+            prof *= 1.0 - smoothstep(1.25, 1.45, sqrt(bx * bx + by * by));
+            K[c] += tint[c] * energy * prof / (M_PI * pow(rs, 1.3) * pow(ghost_size, 0.7) * 0.3);
+          }
+        }
+      }
+    }
+  }
+
+  if (starburst > 0.0) {
+    /* Straight blade edges diffract into spikes perpendicular to them. An
+     * even number of blades yields n spikes, an odd number 2n. */
+    int n = (shape == 0 || shape == 2) ? blades : 6;
+    int lines = (n < 3) ? 9 : ((n % 2 == 0) ? n / 2 : n);
+    for (int i = 0; i < lines; i++) {
+      float jitter = (n < 3) ? 0.3 * (float)cellnoise(point(i + 0.5, seed + 0.5, 3.5)) : 0.0;
+      float amp = (n < 3) ? 0.3 + 1.4 * (float)cellnoise(point(i + 0.5, seed + 0.5, 4.5)) : 1.0;
+      float edge = (n % 2 == 0 || n < 3) ? 0.5 : 0.0;
+      float ang = rotation + M_PI_2 + M_PI * (i + edge) / lines + jitter;
+      for (int c = 0; c < 3; c++) {
+        /* Diffraction scales with the wavelength: red reaches further. */
+        float wl = 1.0 + 0.22 * (1.0 - c);
+        K[c] += amp * 0.004 * starburst / lines *
+                line_kernel(dx, dy, ang, 0.05 * starburst_size * wl, 0.0028 + 0.006 * d * wl);
+      }
+    }
+  }
+
+  if (streak > 0.0) {
+    float s = line_kernel(dx, dy, streak_angle, 0.35 * streak_length, 0.0035) +
+              0.35 * line_kernel(dx, dy, streak_angle, 0.12 * streak_length, 0.016);
+    K += streak_tint * 0.006 * streak * s;
+  }
+
+  if (halo > 0.0) {
+    for (int c = 0; c < 3; c++) {
+      float R = 0.45 * halo_size * (1.0 + 0.10 * (1.0 - c));
+      float w = 0.035 * halo_size;
+      float x = (d - R) / w;
+      K[c] += 0.003 * halo * exp(-x * x) / (M_2PI * R * 1.7725 * w);
+    }
+  }
+
+  if (veil > 0.0) {
+    float s = 0.3;
+    float x = 1.0 + d2 / (s * s);
+    K += 0.004 * veil / (M_2PI * s * s * pow(x, 1.5));
+  }
+  return K / (hd * hd);
+}
+
+/* ------------------------------------------------------------------ camera */
+
+shader bokeh_lab(
+    float focal_length = 50.0 [[ string help = "Focal length in millimeters. Drives the lens of the Blender camera so that viewport and render match", float min = 1.0, float slidermin = 8.0, float slidermax = 300.0, float sensitivity = 0.5, string units = "mm", string unit = "mm" ]],
+
+    float shift_x = 0.0 [[ float min = -10.0, float max = 10.0, float slidermin = -2.0, float slidermax = 2.0, float sensitivity = 0.01, int digits = 3, string help = "Horizontal lens shift, drives the shift of the Blender camera" ]],
+    float shift_y = 0.0 [[ float min = -10.0, float max = 10.0, float slidermin = -2.0, float slidermax = 2.0, float sensitivity = 0.01, int digits = 3, string help = "Vertical lens shift, drives the shift of the Blender camera" ]],
+
+    /* Aperture */
+    int shape = 0 [[ string widget = "mapper", string options = "Iris:0|Heart:1|Star:2|Cross:3|Snowflake:4|Flower:5|Image:6", string help = "Shape of the aperture and therefore of every bokeh ball and ghost" ]],
+    int blades = 0 [[ int min = 0, int max = 32, int slidermax = 16, string help = "Number of aperture blades, points of the star or petals. Below 3 the iris is circular" ]],
+    float roundness = 0.0 [[ float min = -1.0, float max = 1.0, int slider = 1, string help = "Curvature of the blades. 1 is a circle, negative values bend the blades inwards" ]],
+    float rotation = 0.0 [[ string units = "radians", string unit = "radians", string help = "Rotation of the aperture" ]],
+    string aperture_image = "" [[ string widget = "filename", string help = "Black and white image used as aperture (shape Image)" ]],
+    float image_gain = 1.0 [[ float min = 0.0, string help = "Exposure correction of the aperture image, set automatically" ]],
+
+    /* Bokeh profile */
+    float rim = 0.0 [[ float min = 0.0, float max = 0.95, int slider = 1, string help = "Share of light concentrated in the edge of the bokeh. Creates soap bubbles without softening the focus plane" ]],
+    float rim_width = 0.12 [[ float min = 0.01, float max = 1.0, int slider = 1, string help = "Width of the bright edge" ]],
+    float apodization = 0.0 [[ float min = 0.0, float max = 1.0, int slider = 1, string help = "Radial gradient filter that lets the bokeh fade out smoothly (STF / APD lenses)" ]],
+    float obstruction = 0.0 [[ float min = 0.0, float max = 0.95, int slider = 1, string help = "Blocked center of a mirror lens, creates donut bokeh" ]],
+    float onion = 0.0 [[ float min = 0.0, float max = 1.0, int slider = 1, string help = "Onion rings caused by molded aspherical elements" ]],
+    float onion_rings = 9.0 [[ float min = 1.0, float max = 40.0, string help = "Number of onion rings" ]],
+    float dust = 0.0 [[ float min = 0.0, float max = 1.0, int slider = 1, string help = "Dust, scratches and smears that become visible inside the bokeh balls" ]],
+    float dust_scale = 6.0 [[ float min = 0.5, float max = 40.0, string help = "Scale of the dust texture" ]],
+
+    /* Monochromatic aberrations */
+    float cats_eye = 0.0 [[ float min = 0.0, float max = 2.0, int slider = 1, string help = "Mechanical vignetting. The barrel clips the bokeh towards the corners into lemon shapes" ]],
+    float cats_eye_compensation = 0.0 [[ float min = 0.0, float max = 1.0, int slider = 1, string help = "Compensates the light loss caused by the cat's eye" ]],
+    float swirl = 0.0 [[ float min = -2.0, float max = 3.0, int slider = 1, string help = "Astigmatism that stretches the background tangentially. Together with cat's eye it creates the Helios swirl. Also softens the corners" ]],
+    float spherical = 0.0 [[ float min = -4.0, float max = 4.0, int slider = 1, string help = "Spherical aberration. Positive: hard-edged background, creamy foreground. Negative: the other way round. Adds glow to the focus plane" ]],
+    float coma = 0.0 [[ float min = -2.0, float max = 2.0, int slider = 1, string help = "Comet shaped highlights towards the corners" ]],
+    float field_curvature = 0.0 [[ float min = -2.0, float max = 2.0, int slider = 1, string help = "Bends the focus plane. Positive values move the focus towards the camera in the corners" ]],
+    float distortion = 0.0 [[ float min = -0.5, float max = 0.5, int slider = 1, string help = "Positive: barrel, negative: pincushion" ]],
+    float vignette = 0.0 [[ float min = 0.0, float max = 1.0, int slider = 1, string help = "Additional light falloff towards the corners" ]],
+
+    /* Chromatic aberrations */
+    float loca = 0.0 [[ float min = -1.0, float max = 1.0, int slider = 1, string help = "Longitudinal chromatic aberration. Colors focus at different distances, which gives bokeh coloured fringes that flip in front of and behind the focus plane" ]],
+    float loca_type = 1.0 [[ float min = 0.0, float max = 1.0, int slider = 1, string help = "0: red / blue (simple lens), 1: green / magenta (fast achromatic lens)" ]],
+    float lateral_ca = 0.0 [[ float min = -0.1, float max = 0.1, float sensitivity = 0.001, int digits = 4, string help = "Lateral chromatic aberration. Colour fringes that grow towards the corners, also in focus" ]],
+
+    /* Anamorphic */
+    float squeeze = 1.0 [[ float min = 0.5, float max = 4.0, string help = "Anamorphic squeeze, 2 yields the classic oval bokeh" ]],
+    float anamorphic_astigmatism = 0.0 [[ float min = -1.0, float max = 1.0, int slider = 1, string help = "Horizontal and vertical lines focus at different distances (waterfall background)" ]],
+
+    /* Focus plane */
+    float tilt_x = 0.0 [[ float min = -5.0, float max = 5.0, float sensitivity = 0.05, string help = "Tilts the focus plane sideways (Scheimpflug)" ]],
+    float tilt_y = 0.0 [[ float min = -5.0, float max = 5.0, float sensitivity = 0.05, string help = "Tilts the focus plane up or down (Scheimpflug)" ]],
+    float diopter = 0.0 [[ float min = -10.0, float max = 10.0, float sensitivity = 0.05, string help = "Split diopter in 1/m. A half lens that focuses one side of the image closer" ]],
+    float diopter_position = 0.0 [[ float min = -1.0, float max = 1.0, int slider = 1, string help = "Position of the edge of the split diopter" ]],
+    float diopter_angle = 0.0 [[ string units = "radians", string unit = "radians", string help = "Rotation of the split diopter" ]],
+    float diopter_softness = 0.1 [[ float min = 0.0, float max = 1.0, int slider = 1, string help = "Softness of the edge of the split diopter" ]],
+
+    /* Diffusion */
+    float mist = 0.0 [[ float min = 0.0, float max = 1.0, int slider = 1, string help = "Diffusion filter (Pro-Mist). Share of light that is scattered into a glow" ]],
+    float mist_size = 0.05 [[ float min = 0.001, float max = 1.0, int slider = 1, string help = "Radius of the glow relative to the image diagonal" ]],
+
+    /* Flares */
+    float flare_gain = 1.0 [[ float min = 0.0, float slidermax = 10.0, string help = "Overall strength of all flares. Physically plausible lights usually need values around 1" ]],
+    float ghosts = 0.0 [[ float min = 0.0, float slidermax = 5.0, string help = "Internal reflections in the shape of the aperture" ]],
+    int ghost_count = 10 [[ int min = 1, int max = 32, string help = "Number of ghosts" ]],
+    float ghost_size = 1.0 [[ float min = 0.05, float max = 5.0, string help = "Size of the ghosts" ]],
+    float ghost_spread = 1.0 [[ float min = 0.0, float max = 3.0, string help = "How far the ghosts are spread along the axis through the image center" ]],
+    float ghost_dispersion = 0.4 [[ float min = 0.0, float max = 2.0, int slider = 1, string help = "Rainbow edges of the ghosts" ]],
+    color ghost_tint = 1.0 [[ string help = "Color of the lens coating" ]],
+    float ghost_variation = 0.6 [[ float min = 0.0, float max = 1.0, int slider = 1, string help = "Random color variation between the ghosts" ]],
+    int flare_seed = 0 [[ int min = 0, string help = "Another seed is another lens design" ]],
+    float starburst = 0.0 [[ float min = 0.0, float slidermax = 5.0, string help = "Diffraction spikes. Their number follows the aperture blades" ]],
+    float starburst_size = 1.0 [[ float min = 0.05, float max = 10.0, string help = "Length of the spikes" ]],
+    float streak = 0.0 [[ float min = 0.0, float slidermax = 5.0, string help = "Anamorphic streak" ]],
+    float streak_length = 1.0 [[ float min = 0.05, float max = 10.0, string help = "Length of the streak" ]],
+    float streak_angle = 0.0 [[ string units = "radians", string unit = "radians", string help = "Rotation of the streak" ]],
+    color streak_tint = color(0.15, 0.4, 1.0) [[ string help = "Color of the streak" ]],
+    float halo = 0.0 [[ float min = 0.0, float slidermax = 5.0, string help = "Rainbow ring around the light" ]],
+    float halo_size = 1.0 [[ float min = 0.05, float max = 5.0, string help = "Radius of the halo" ]],
+    float veil = 0.0 [[ float min = 0.0, float slidermax = 5.0, string help = "Veiling glare, washes out the image around the light" ]],
+    float flare_samples = 0.15 [[ float min = 0.01, float max = 0.9, int slider = 1, string help = "Share of render samples spent on flares" ]],
+
+    int output_mode = 0 [[ string widget = "mapper", string options = "Image and Flares:0|Image only:1|Flares only:2", string help = "Render flares separately for compositing" ]],
+
+    /* Managed by the add-on. Rows: world position xyz, radius. */
+    int light_count = 0 [[ int min = 0, int max = 8 ]],
+    matrix lights_a = 0.0,
+    matrix lights_b = 0.0,
+    matrix light_gains = 0.0,
+
+    output point position = 0.0,
+    output vector direction = 0.0,
+    output color throughput = 1.0)
+{
+  vector sensor_size = 0.0;
+  float aperture = 0.0, focus = 0.0, native_ratio = 1.0;
+  getattribute("cam:sensor_size", sensor_size);
+  getattribute("cam:aperture_size", aperture);
+  getattribute("cam:focal_distance", focus);
+  getattribute("cam:aperture_aspect_ratio", native_ratio);
+
+  point raster = camera_shader_raster_position();
+  /* Cycles applies the shift of custom cameras relative to each image axis, the
+   * rest of Blender relative to the longer side. */
+  float longer = max(sensor_size[0], sensor_size[1]);
+  raster += vector(shift_x * (longer / sensor_size[0] - 1.0),
+                   shift_y * (longer / sensor_size[1] - 1.0),
+                   0.0);
+  vector xi = camera_shader_random_sample();
+  float ux = xi[0], uy = xi[1];
+
+  /* Sensor position as slope, and relative to the image corner. */
+  vector X = vector((raster[0] - 0.5) * sensor_size[0], (raster[1] - 0.5) * sensor_size[1], 0.0) /
+             focal_length;
+  float hd = 0.5 * hypot(sensor_size[0], sensor_size[1]) / focal_length;
+  vector h = X / hd;
+  float h2 = h[0] * h[0] + h[1] * h[1];
+
+#if APERTURE_IN_METERS
+  float A = aperture;
+#else
+  float A = aperture * focal_length * 1e-3;
+#endif
+  float V = 0.0;
+  if (A > 0.0 && focus > 0.0) {
+    V = 1.0 / focus;
+  }
+  float B = A * V;
+  float sq = max(squeeze * native_ratio, 1e-3);
+
+  color weight = 1.0;
+
+  /* ---- Choose between image and flare samples. ---- */
+  float flare_sum = ghosts + starburst + streak + halo + veil;
+  int has_flares = light_count > 0 && flare_sum > 0.0 && flare_gain > 0.0 && output_mode != 1;
+  if (output_mode == 2 && !has_flares) {
+    throughput = 0.0;
+    return;
+  }
+  int is_flare = 0;
+  if (has_flares) {
+    float pf = (output_mode == 2) ? 1.0 : flare_samples;
+    if (ux < pf) {
+      is_flare = 1;
+      ux /= pf;
+      weight /= pf;
+    }
+    else {
+      ux = (ux - pf) / (1.0 - pf);
+      weight /= 1.0 - pf;
+    }
+  }
+
+  if (is_flare) {
+    /* Resample one light proportional to its kernel at this pixel. */
+    color K_best = 0.0;
+    vector L_best = 0.0;
+    float r_best = 0.0, lum_best = 0.0, lum_sum = 0.0;
+    float pick = rnd(xi, raster, 1.0);
+
+    for (int i = 0; i < min(light_count, MAX_LIGHTS); i++) {
+      point Pw;
+      float radius, gain;
+      if (i < 4) {
+        Pw = point(lights_a[i][0], lights_a[i][1], lights_a[i][2]);
+        radius = lights_a[i][3];
+        gain = light_gains[0][i];
+      }
+      else {
+        Pw = point(lights_b[i - 4][0], lights_b[i - 4][1], lights_b[i - 4][2]);
+        radius = lights_b[i - 4][3];
+        gain = light_gains[1][i - 4];
+      }
+      point Pc = transform("world", "camera", Pw);
+      if (gain <= 0.0 || radius <= 0.0 || Pc[2] <= 1e-4) {
+        continue;
+      }
+      vector L = vector(Pc[0] / Pc[2], Pc[1] / Pc[2], 0.0);
+      float rs = radius / Pc[2];
+      /* Fade lights that shine in from far outside of the frame. */
+      float off = length(L) / hd;
+      float fade = 1.0 - smoothstep(1.5, 4.0, off);
+      if (fade <= 0.0) {
+        continue;
+      }
+      color K = flare_kernel(X, L, hd, shape, blades, roundness, rotation, sq,
+                             ghosts, ghost_count, ghost_size, ghost_spread, ghost_dispersion,
+                             ghost_tint, ghost_variation, flare_seed,
+                             starburst, starburst_size,
+                             streak, streak_length, streak_angle, streak_tint,
+                             halo, halo_size, veil);
+      K *= gain * fade * M_PI * rs * rs;
+      float lum = K[0] + K[1] + K[2];
+      if (lum > 0.0) {
+        lum_sum += lum;
+        float p = lum / lum_sum;
+        if (pick < p) {
+          pick /= p;
+          K_best = K;
+          L_best = Pc;
+          r_best = radius;
+          lum_best = lum;
+        }
+        else {
+          pick = (pick - p) / (1.0 - p);
+        }
+      }
+    }
+    if (lum_best <= 0.0) {
+      throughput = 0.0;
+      return;
+    }
+    /* Aim at a random point of the light, from a random point of the pupil. */
+    float phi = M_2PI * uy;
+    float rr = r_best * 0.98 * sqrt(ux);
+    float phi2 = M_2PI * rnd(xi, raster, 2.0);
+    float rp = A * sqrt(rnd(xi, raster, 3.0));
+    vector target = L_best + vector(rr * cos(phi), rr * sin(phi), 0.0);
+    position = point(rp * cos(phi2) / sq, rp * sin(phi2), 0.0);
+    direction = normalize(target - position);
+    throughput = weight * flare_gain * K_best * (lum_sum / lum_best);
+    return;
+  }
+
+  /* ---- Wavelength, only if the lens has chromatic aberrations. ---- */
+  float tau = 0.0;
+  if (loca != 0.0 || lateral_ca != 0.0) {
+    /* Stratify the first random number into three spectral bands. */
+    float x = min(ux * 3.0, 2.999999);
+    float band = floor(x);
+    ux = x - band;
+    float t = (band + rnd(xi, raster, 4.0)) / 3.0;
+    tau = 2.0 * t - 1.0;
+    weight *= spectrum(t);
+  }
+
+  /* ---- Undisturbed ray through the center of the lens. ---- */
+  vector s0 = X * (1.0 + distortion * h2) * (1.0 + lateral_ca * tau);
+
+  if (vignette > 0.0) {
+    weight *= mix(1.0, 1.0 / ((1.0 + 1.2 * h2) * (1.0 + 1.2 * h2)), vignette);
+  }
+
+  vector s = s0;
+  position = 0.0;
+
+  if (B > 0.0) {
+    /* ---- Point on the pupil. Resampled importance sampling: draw candidates
+     * and keep one proportional to its transmission, unbiased. ---- */
+    int is_image = shape == 6;
+    int is_round = shape == 0 && (blades < 3 || roundness >= 1.0);
+    float ce = cats_eye * sqrt(h2);
+    int simple = shape == 0 && ce <= 0.0 && onion <= 0.0 && dust <= 0.0;
+    int candidates = simple ? 1 : RIS_CANDIDATES;
+    float area = is_image ? 1.0 : outline_area(shape, blades, roundness);
+    vector hn = (h2 > 1e-12) ? h / sqrt(h2) : vector(1.0, 0.0, 0.0);
+    float pick = simple ? 0.0 : rnd(xi, raster, 5.0);
+
+    vector p = 0.0;
+    float rho = 0.0, w_sum = 0.0;
+    for (int i = 0; i < candidates; i++) {
+      float vx = fract(ux + i * 0.7548776662);
+      float vy = fract(uy + i * 0.5698402910);
+      vector q;
+      float w = 1.0, rq;
+      if (is_image) {
+        q = vector(2.0 * vx - 1.0, 2.0 * vy - 1.0, 0.0);
+        rq = min(1.0, length(q));
+        color tex = texture(aperture_image, 0.5 + 0.5 * q[0], 0.5 + 0.5 * q[1],
+                            "wrap", "black");
+        w = image_gain * (tex[0] + tex[1] + tex[2]) / 3.0;
+        float c = cos(rotation), sn = sin(rotation);
+        q = vector(c * q[0] - sn * q[1], sn * q[0] + c * q[1], 0.0);
+      }
+      else {
+        rq = sample_radius(vx, obstruction, rim, rim_width, apodization);
+        float phi = M_2PI * vy;
+        float R = 1.0;
+        if (shape == 0 && !is_round) {
+          /* Sample the straight polygon exactly, round blades by weight. */
+          float half_sector = M_PI / blades;
+          float side = floor(vy * blades);
+          float e = 2.0 * (vy * blades - side) - 1.0;
+          float a = atan(e * tan(half_sector));
+          phi = M_PI_2 + half_sector * (2.0 * side + 1.0) + a;
+          R = outline(shape, phi, blades, roundness);
+          float poly = cos(half_sector) / cos(a);
+          float poly_area = sin(2.0 * half_sector) / (2.0 * half_sector);
+          w = (R * R) / (poly * poly) * poly_area / area;
+        }
+        else if (!is_round) {
+          R = outline(shape, phi, blades, roundness);
+          w = R * R / area;
+        }
+        q = vector(rq * R * cos(phi + rotation), rq * R * sin(phi + rotation), 0.0);
+      }
+      if (!simple) {
+        if (ce > 0.0 && hypot(q[0] + hn[0] * ce, q[1] + hn[1] * ce) > 1.0) {
+          w = 0.0;
+        }
+        if (w > 0.0) {
+          w *= pupil_texture(rq, q, onion, onion_rings, dust, dust_scale);
+        }
+      }
+      if (w > 0.0) {
+        w_sum += w;
+        float pr = w / w_sum;
+        if (pick < pr) {
+          pick /= pr;
+          p = q;
+          rho = rq;
+        }
+        else {
+          pick = (pick - pr) / (1.0 - pr);
+        }
+      }
+    }
+    if (w_sum <= 0.0) {
+      throughput = 0.0;
+      return;
+    }
+    weight *= w_sum / candidates;
+
+    if (ce > 0.0 && cats_eye_compensation > 0.0) {
+      /* Area shared by two unit discs at distance ce. */
+      float x = min(0.5 * ce, 0.97);
+      float shared = M_2_PI * (acos(x) - x * sqrt(1.0 - x * x));
+      weight *= mix(1.0, 1.0 / shared, cats_eye_compensation);
+    }
+
+    /* ---- Focus: everything that changes the vergence of the lens. ---- */
+    float g = mix(tau, 0.5 - 1.5 * tau * tau, loca_type);
+    float Vf = V * (1.0 + field_curvature * h2 + loca * g + tilt_x * s0[0] + tilt_y * s0[1]);
+    if (diopter != 0.0) {
+      float e = h[0] * cos(diopter_angle) + h[1] * sin(diopter_angle) - diopter_position;
+      float soft = max(diopter_softness, 1e-3);
+      Vf += diopter * smoothstep(-soft, soft, e);
+    }
+
+    /* Radial / tangential frame of the image field. */
+    vector ht = vector(-hn[1], hn[0], 0.0);
+    vector pa = vector(p[0] / sq, p[1], 0.0);
+    float pr = pa[0] * hn[0] + pa[1] * hn[1];
+    float pt = pa[0] * ht[0] + pa[1] * ht[1];
+
+    s -= pa * A * Vf;
+    s -= ht * pt * B * swirl * h2;
+    /* Balanced with defocus so that the focus plane stays as sharp as possible. */
+    s += pa * B * (spherical / 3.0) * (rho * rho - 0.6667);
+    if (coma != 0.0) {
+      float cf = coma * 0.5 * B * sqrt(h2);
+      s += cf * (hn * (3.0 * pr * pr + pt * pt) + ht * 2.0 * pr * pt);
+    }
+    if (anamorphic_astigmatism != 0.0) {
+      s -= vector(pa[0], -pa[1], 0.0) * B * anamorphic_astigmatism;
+    }
+    position = point(pa[0] * A, pa[1] * A, 0.0);
+  }
+
+  if (mist > 0.0) {
+    float x = rnd(xi, raster, 6.0);
+    if (x < mist) {
+      x = min(x / mist, 0.9999);
+      /* Heavy tailed scattering lobe. */
+      float r = hd * mist_size * sqrt(x / (1.0 - x));
+      float phi = M_2PI * rnd(xi, raster, 7.0);
+      s += vector(r * cos(phi), r * sin(phi), 0.0);
+    }
+  }
+
+  direction = normalize(vector(s[0], s[1], 1.0));
+  throughput = weight;
+}
