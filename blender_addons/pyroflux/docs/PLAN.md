@@ -224,7 +224,7 @@ Bildsequenz und Flipbook als PNG oder EXR, mit den Pässen Combined, Smoke und E
 
 ### 10. Qualitätssicherung und Ausbau 🔶
 
-84 automatische Tests decken Physik, Kraftfelder, Hindernisse, Nodes, alle drei Renderer, Export und Animation ab. Sie laufen unter Blender 5.2.0 und
+85 automatische Tests decken Physik, Kraftfelder, Hindernisse, Nodes, alle drei Renderer, Export und Animation ab. Sie laufen unter Blender 5.2.0 und
 5.3.1. Die Oberfläche wurde unter 5.3.1 mit OpenGL und Vulkan geprüft, allerdings nur mit einem Software-Treiber. Offen, nach Nutzen geordnet:
 
 1. Messung auf der RTX 5060 Ti unter Windows, danach AMD, Intel und Apple
@@ -266,6 +266,11 @@ Lampen brannten helle Flecken in Fassaden, Flammen endeten vor Scheiten in Voxel
 durch Wände, weil die Rückverfolgung der Advektion bis zu 8 Voxel weit reicht. Sie endet jetzt an der ersten Wand.
 Außerdem beult *Noise* einen Emitter weit über seine Form hinaus aus, am Ofen bis vor die Außenwand. Teile hinter einer
 Wand geben jetzt nichts mehr ab.
+
+Für Version 0.5 läuft die Explosion ohne Druck, nur über Brennstoff. Dabei gefunden und behoben: Neben bewegten Hindernissen
+stieg die Temperatur bis über $5000\,\mathrm{K}$, obwohl die Verbrennung bei $2600\,\mathrm{K}$ endet. Zellen, die ein Hindernis
+gerade erst bedeckt hatte, enthielten noch heißes Gas, und die Korrektur an Wänden rechnete es bis zum Vierfachen hoch.
+Der Fehler steckte auch in 0.4. Jetzt zählen dort nur freie Zellen, die Höchsttemperatur der Szene ist $2594\,\mathrm{K}$.
 
 ## Funktionsvergleich
 

@@ -356,6 +356,22 @@ class SolverTests(unittest.TestCase):
         self.assertAlmostEqual(float(v[16, 16, 16, 0]), 2.4, delta=0.05)  # 0.1 m at 24 fps
         self.assertGreater(float(v[16, 16, 22, 0]), 0.1)
 
+    def test_moving_obstacles_do_not_heat(self):
+        """Hot gas in cells that an obstacle has just covered must not make the gas next to it hotter."""
+        g = grid(48)
+        s = Solver(g)
+        sim = SimParams(burn_rate=0.0, mixing=0.0, **STILL)
+        s.step(Frame(g, sim, emitters=[ball(1.0, 0.6, temperature=2000.0, smoke=1.0)]))
+        for f in range(12):
+            z = 0.3 + 0.1 * f
+            car = Shape('BOX', Matrix.Translation((0, 0, z)), Vector((0.3, 0.3, 0.15)),
+                        motion=Matrix.Translation((0, 0, -0.1)))
+            s.step(Frame(g, sim, colliders=[car]))
+        data = s.read_scalars()
+        self.assertGreater(data[..., 1].max(), 500.0)
+        self.assertLessEqual(data[..., 1].max(), 2010.0)
+        self.assertLessEqual(data[..., 0].max(), 1.01)
+
     def test_forces(self):
         g = grid()
         expected = {'LINE': dict(push=20.0), 'POINT': dict(repel=20.0, radius=0.7), 'TOROIDAL': dict(push=20.0, radius=0.3),
