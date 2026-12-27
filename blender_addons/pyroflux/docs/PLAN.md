@@ -1,6 +1,6 @@
 # 10-Punkte-Plan: EmberGen-Funktionalität in Blender
 
-Stand: 24.12.2026, Version 0.4.0
+Stand: 27.12.2026, Version 0.5.0
 
 ## Ausgangslage
 
@@ -70,6 +70,15 @@ $$b = \sigma\!\left(\frac{T}{T_\text{Zünd}}\right)\frac{F}{1 + (2aF)^2}$$
 - Mischung von $T$, $F$ und $\Phi$ durch Diffusion in physikalischen Einheiten, dazu ein kleiner Anteil, der mit der
   Geschwindigkeit wächst und die Wirbel unterhalb der Voxelgröße ersetzt
 
+**Explosionen** treibt der Brennstoff selbst an. Verbrennt in einem Schritt die Menge $\Delta F$, dehnt sich das Gas mit *Blast*
+$B$ um den Anteil $B\,\Delta F$ aus. Das geht als Divergenz $\nabla\cdot\mathbf{u} = \frac{B\,\Delta F}{\Delta t}$ in den Drucklöser. Der noch unverbrannte
+Brennstoff wird dabei verdünnt, $F' = \frac{F - \Delta F}{1 + B\,\Delta F}$, sonst entstünde er aus dem Nichts. Daraus folgt für eine Wolke mit Anfangswert $F_0$
+
+$$\frac{V}{V_0} = 1 + B\,F_0$$
+
+Gemessen mit $B = 5$: $F_0 = 1, 2, 4$ ergibt das $5{,}3$-, $10{,}7$- und $22{,}8$-fache Volumen statt $6$, $11$ und $21$. Je Schritt ist
+$\Delta F \le \frac{1}{B}$, das Volumen verdoppelt sich also höchstens.
+
 Unter $T_\text{Ext}$ wird $\Phi$ zu $S$. Beide Dissipationsarten von EmberGen (× und −) sind vorhanden.
 
 ### 4. Kräfte ✅
@@ -137,7 +146,26 @@ Vergleich, linear gemessen mit Version 0.3:
 | Lagerfeuer ohne Funken | 0,0197 | 0,0194 | 0,0197 |
 | Rauch mit Sonne | 0,0037 | 0,0037 | 0,0045 |
 
-**Feuer als Lichtquelle (Cycles):** Cycles sampelt leuchtende Volumen nicht gezielt, ein Strahl muss die Flamme zufällig
+**Feuer als Lichtquelle (Cycles):** Ab 0.5 leuchtet das Volumen selbst, ohne Lampen. Das Licht stimmt damit auch auf Flächen
+mitten in den Flammen. Bis 0.4 ersetzten Lampen das Licht, und ein Light-Path-Node blendete das Volumen für diffuse Strahlen
+aus. Dieser Node war die Bremse: Ist er im Material, verwirft Cycles für alle Strahlen außer denen der Kamera die
+vorberechneten Grenzen des Volumens und schätzt sie je Oktalbaum-Zelle mit vier vollen Shader-Auswertungen neu
+(`intern/cycles/kernel/integrator/shade_volume.h`). Dazu kamen 192 Lampen mit Schattenstrahlen durch den Rauch, 4096 Samples
+und ein zweiter Volumen-Bounce.
+
+Rechenzeit für gleiches Rauschen, Version 0.5 gegen 0.4, nur auf dem Prozessor gemessen:
+
+| Szene | ganzes Bild | nur Flächen |
+|---|---|---|
+| Feuer im Ofen, Kamera A und B | $37\,\%$ und $26\,\%$ | $49\,\%$ und $24\,\%$ |
+| Brennendes Haus, Kamera A und B | $51\,\%$ und $41\,\%$ | $45\,\%$ und $41\,\%$ |
+| Explosion, Kamera B | $40\,\%$ | $27\,\%$ |
+
+Dazu kommen ein statt zwei Volumen-Bounces (Rauchszene: $56\,\%$ der Zeit, $6\,\%$ dunkler), *Persistent Data* (3,4 statt 4,2 s
+je Bild am Haus, gleiches Bild) und 256 statt 4096 Samples mit Denoising. Auf einer Grafikkarte ist das noch nicht gemessen.
+
+**Lampen** bleiben für Domains unter 50 cm, für EEVEE und für eigene Lichtstärken. Ein Strahl trifft eine Kerzenflamme sonst
+zu selten, denn Cycles sampelt leuchtende Volumen nicht gezielt, ein Strahl muss die Flamme zufällig
 treffen. Deshalb teilt `lights.py` die Flamme in Gruppen, und jede wird zu einer Kugellampe. Strahlt das Volumen $j$ pro
 Meter ab, gilt für die Leistung einer Lampe am Ort $\mathbf{x}_L$
 
@@ -164,12 +192,14 @@ $90\,\%$ des Lichts:
 | Brennendes Haus, Bild 40 | $110\,\%$ | $91\,\%$ | $70$ bis $119\,\%$ | $266\,\%$ |
 | Explosion, Bild 30 | $92\,\%$ | $99\,\%$ | $84$ bis $111\,\%$ | $86\,\%$ |
 
+- Flächen innerhalb des Volumens fehlen in dieser Tabelle. Mit ihnen geben die Lampen nur $74$ bis $81\,\%$ (Ofen) und $69\,\%$
+  (Explosion) des Lichts ab. Auch deshalb sind sie nicht mehr die Vorgabe.
 - Die Lampen folgen denen des Bildes davor, deshalb schwanken die Werte je nach Verlauf um etwa $10\,\%$.
 - Das sind Mittelwerte. Direkt an einer Wand neben den Flammen können einzelne Stellen deutlich zu hell oder dunkel sein.
 - Im dichten Feuerball schwankt das Licht an einem Punkt von Bild zu Bild um etwa $10\,\%$ mehr als in Wirklichkeit, am
   Haus um $4\,\%$ (gemessen mit Version 0.3). Mehr Lampen machen es ruhiger.
 - Der Gewinn ist bei kleinen Feuern am größten: Am Lagerfeuer rauschten beleuchtete Flächen bei 64 Samples ohne Lampen
-  etwa siebenmal so stark. Einen großen Feuerball trifft Cycles auch von selbst gut, dort kann *Light the Scene* aus bleiben.
+  etwa siebenmal so stark. Das galt je Sample. Bei gleicher Rechenzeit ist die Flamme selbst in den großen Szenen besser.
 
 ### 8. Integration in Blender ✅
 
@@ -188,12 +218,13 @@ Regeln, damit das Add-on stabil läuft:
 
 ### 9. Export ✅
 
-OpenVDB (Dichte, Temperatur, Flamme, Brennstoff, Geschwindigkeit) mit fertigem Material und dem Licht des Feuers als Keyframes.
+OpenVDB (Dichte, Temperatur, Flamme, Brennstoff, Geschwindigkeit) mit fertigem Material. Lampen, falls verwendet, werden zu Keyframes.
+Vor *Start Frame* entstehen keine Volumen.
 Bildsequenz und Flipbook als PNG oder EXR, mit den Pässen Combined, Smoke und Emissive.
 
 ### 10. Qualitätssicherung und Ausbau 🔶
 
-78 automatische Tests decken Physik, Kraftfelder, Hindernisse, Nodes, alle drei Renderer, Export und Animation ab. Sie laufen unter Blender 5.2.0 und
+84 automatische Tests decken Physik, Kraftfelder, Hindernisse, Nodes, alle drei Renderer, Export und Animation ab. Sie laufen unter Blender 5.2.0 und
 5.3.1. Die Oberfläche wurde unter 5.3.1 mit OpenGL und Vulkan geprüft, allerdings nur mit einem Software-Treiber. Offen, nach Nutzen geordnet:
 
 1. Messung auf der RTX 5060 Ti unter Windows, danach AMD, Intel und Apple

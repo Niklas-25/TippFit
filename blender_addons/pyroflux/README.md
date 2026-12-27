@@ -14,7 +14,7 @@ PyroFlux steht in keiner Verbindung zu JangaFX.
 blender --command extension build --source-dir blender_addons/pyroflux
 ```
 
-Das erzeugt `pyroflux-0.4.0.zip`. In Blender: *Edit > Preferences > Get Extensions > Pfeil oben rechts > Install from Disk*.
+Das erzeugt `pyroflux-0.5.0.zip`. In Blender: *Edit > Preferences > Get Extensions > Pfeil oben rechts > Install from Disk*.
 
 ## Erste Schritte
 
@@ -66,6 +66,31 @@ Ruß, der gelb bis rot glüht, beim Abkühlen dunkler wird und verdeckt, was hin
 - **Szenen aus 0.3** sehen mit 0.4 anders aus, weil anders verbrannt wird. Preset neu anwenden oder die Werte oben
   einstellen. Fertige Bakes behalten ihre Form, bekommen aber das neue Material.
 
+## Feuer später starten
+
+- **Ganze Simulation:** *Simulation > Start Frame* auf das gewünschte Bild setzen. Davor ist die Domain leer, es wird
+  nichts gerechnet, gespeichert oder beleuchtet. 0 heißt: von Anfang an.
+- **Einzelner Emitter:** *Emit* im Emitter-Node (oder im Seitenpanel) mit Keyframes ein- und ausschalten. Maus über das
+  Häkchen, `I` drücken. *Delay* und Stöße einer Explosion zählen ab dem Einschalten. So zündet ein Feuer nach dem anderen.
+- Keyframes wirken in *Playback > Timeline*, in Bakes und in Bildfolgen. In *Live* läuft die Zeit unabhängig von der
+  Zeitleiste.
+
+## Explosionen
+
+Eine Explosion ist eine Wolke aus Brennstoff, die zündet. Verbrannter Brennstoff wird zu heißem Gas und braucht Platz,
+das treibt die Wolke auseinander. Druck am Emitter ist nicht mehr nötig.
+
+| Einstellung | Node | Wirkung |
+|---|---|---|
+| *Fuel* | Emitter | bestimmt die Größe der Explosion, zusammen mit der Größe des Emitters |
+| *Blast* | Combustion | Gas je verbranntem Brennstoff. Eine Wolke wächst auf etwa das $(1 + \text{Blast} \cdot \text{Fuel})$-Fache ihres Volumens |
+| *Hot Core* | Emitter | heißer Anteil des Emitters. Klein: Die Zündung läuft von innen nach außen. 1: Alles zündet zugleich |
+| *Burn Rate* | Combustion | hoch: harter Knall. Niedrig: langsam aufwallender Feuerball |
+| *Noise* | Emitter | ungleich verteilter Brennstoff, macht den Feuerball zerklüftet |
+
+Beispiel: *Fuel* 5 und *Blast* 4 ergeben das 21-fache Volumen, also etwa den $\sqrt[3]{21} \approx 2{,}8$-fachen Radius. Bei
+*Blast* 0 brennt derselbe Brennstoff ohne Druckwelle ab.
+
 ## Rendern
 
 Die laufende Simulation liegt als echtes Volume-Objekt in der Szene. Dichte, Farben und Flammenstärke aus den Nodes
@@ -82,24 +107,40 @@ Das Add-on ist auf **Cycles** ausgelegt. *Add Effect* und *Set Up Cycles* stelle
 
 ### Feuer als Lichtquelle
 
-Das Feuer beleuchtet seine Umgebung von selbst, Hilfslampen sind nicht nötig. Das Add-on legt dafür unsichtbare Lampen
-in die Collection *… Light*. Sie folgen in jedem Bild der Lage, Größe, Farbe und Leistung der Flammen und berücksichtigen,
-wie viel Licht der Rauch verschluckt. Beim Bake werden sie zu Keyframes und brauchen dann kein Add-on mehr.
+Das Feuer beleuchtet seine Umgebung von selbst, Hilfslampen sind nicht nötig. *Light From* im Shading-Node bestimmt wie:
 
-| Einstellung im Shading-Node | Wirkung |
+| *Light From* | Wirkung |
 |---|---|
-| *Light the Scene* | Feuerlicht ein oder aus. Aus heißt: Cycles muss das Licht der Flamme selbst suchen, das rauscht stark |
-| *Light Detail* | Anzahl der Lampen, Vorgabe 192. Bei dichtem Rauch machen mehr Lampen das Licht ruhiger, für Kerzen reichen 16 |
-| *Light Strength* | 1 ist so hell wie die sichtbare Flamme, andere Werte sind Geschmackssache |
-| *Flame Intensity* | macht Flamme und Licht gemeinsam heller, auch nach dem Bake |
+| *Automatic* | Vorgabe. In Cycles leuchtet die Flamme selbst. Lampen nur bei Domains unter 50 cm (Kerzen), in EEVEE oder wenn *Light Strength* nicht 1 ist |
+| *Flame* | immer die Flamme selbst: genau und schnell, auch für Flächen mitten im Feuer |
+| *Lamps* | unsichtbare Lampen in der Collection *… Light* folgen den Flammen. Weniger Rauschen bei winzigen Flammen, sonst deutlich langsamer und nur eine Näherung |
 
+- *Flame Intensity* macht Flamme und Licht gemeinsam heller, auch nach dem Bake.
+- *Light Detail* und *Light Strength* wirken nur auf Lampen. Für Kerzen reichen 16 Lampen.
+- Beim Bake werden Lampen zu Keyframes und brauchen dann kein Add-on mehr.
 - **Belichtung:** Eine Flamme ist viel heller als alles, was sie beleuchtet. Bei Nacht deshalb wie ein Fotograf belichten:
   *Render Properties > Color Management > Exposure* anheben. Bei 0 ist die Flamme selbst richtig belichtet, für den
   Raum um sie herum sind 2 bis 6 nötig, dann brennt ihr Kern aus.
-- Nach dem Bake Farben oder *Smoke Density* geändert, oder ein Bake aus einer älteren Version? **Update Fire Light** liest
-  die Volumen neu ein.
+- Nur mit Lampen: Nach dem Bake Farben oder *Smoke Density* geändert, oder ein Bake aus einer älteren Version?
+  **Update Fire Light** liest die Volumen neu ein.
 - Farbe wie bei echtem Feuer: im Fire-Color-Node *Blackbody* einschalten.
 - Freier Nebel in der Szene (Volume Scatter in der World) wird vom Feuer nur verrauscht beleuchtet.
+
+### Cycles schnell halten
+
+1. **Render with the Graphics Card** in *Render and Export* drücken. Das wählt das schnellste Backend und nur die
+   Grafikkarte. Ein zusätzlich angehakter Prozessor bremst sie.
+2. **Set Up Cycles** drücken, auch in Szenen aus älteren Versionen. Das stellt 256 Samples, *Noise Threshold* 0,03,
+   Denoising auf der Grafikkarte, einen Volumen-Bounce und *Persistent Data* ein. Selbst gewählte Werte für Samples und
+   Threshold bleiben.
+3. Das Panel meldet, was unnötig bremst.
+
+Bis 0.4 war Cycles mit Feuer sehr langsam, obwohl die Karte voll ausgelastet schien: Das Material enthielt einen
+Light-Path-Node, und Cycles berechnet dann die Grenzen des Volumens für jeden Schattenstrahl neu, statt sie einmal
+vorzubereiten. Vermutlich wartet die Karte dabei vor allem auf Speicherzugriffe und bleibt deshalb kühl. Wer das Material
+selbst umbaut, sollte diesen Node meiden.
+
+### Hinweise
 
 - **Render Image** rendert genau den aktuellen Zustand. F12 zeigt den zuletzt übergebenen, meist weniger als eine
   Sekunde alt.
@@ -139,7 +180,8 @@ Holzscheit mitten im Emitter bleibt massiv.
 1. Aktuellen NVIDIA-Studio-Treiber installieren.
 2. *Preferences > System > Backend* auf **Vulkan** lassen, das ist in Blender 5.3 unter Windows der Standard. Bei
    Problemen auf OpenGL wechseln.
-3. *Preferences > System > Cycles Render Devices* auf **OptiX** stellen, in der Szene *Device* auf *GPU Compute*.
+3. *Render and Export > Render with the Graphics Card* drücken. Von Hand: *Preferences > System > Cycles Render Devices* auf
+   **OptiX**, nur die Karte anhaken, nicht den Prozessor, und in der Szene *Device* auf *GPU Compute*.
 4. **Auto-Tune** ausführen, nach jedem Wechsel von Preset oder Domaingröße erneut. *Target Rate* 30 ist ein guter Start.
    Die Simulation belegt höchstens $45\,\%$ des Speichers, der Rest bleibt für Cycles und Windows.
 
@@ -149,7 +191,8 @@ Zu langsam? *Target Rate* erhöhen und neu abstimmen, dann *Viewport Resolution*
 *Linear*. Beim Kompilieren der Shader meldet Blender `Push constants have a minimum supported size of 128 bytes`. Der
 Hinweis ist harmlos, Blender weicht auf einen Uniform-Buffer aus.
 
-Füllt sich die ganze Domain mit Feuer, im Combustion-Node *Expansion* senken. Bei kleinen Flammen reichen Werte bis 5.
+Füllt sich die ganze Domain mit Feuer, im Combustion-Node *Expansion* senken, bei Explosionen *Blast* oder *Fuel*. Bei
+kleinen Flammen reichen Werte bis 5.
 
 Steigt der Speicher unter Vulkan ohne Ende, auf OpenGL wechseln. Mit dem Software-Treiber *llvmpipe* wächst er in
 Blender 5.3.1 auch ohne dieses Add-on, sobald der Viewport neu gezeichnet wird. Auf echten Karten ist das nicht geprüft.
@@ -161,3 +204,7 @@ blender --background --factory-startup --python blender_addons/pyroflux/tests/ru
 ```
 
 Weitere Klassen: `NodeTests`, `SceneTests`, `FieldTests`, `LightTests`, `AddonTests`, `RenderTests`. Ohne Namen laufen alle.
+
+Mit dem Software-Treiber *llvmpipe* unter Vulkan die Tests von `SolverTests` in kleinen Gruppen starten, zum Beispiel
+`-- SolverTests.test_forces`. Der Treiber gibt die Descriptor-Sets eines laufenden Prozesses nicht frei und bricht nach etwa
+60 000 Rechenschritten ab. Grafikkarten melden einen vollen Pool, dann räumt Blender auf.
