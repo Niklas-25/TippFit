@@ -51,6 +51,9 @@ class PYROFLUX_PG_domain(bpy.types.PropertyGroup):
     playback: EnumProperty(name="Playback", default='LIVE', items=(
         ('LIVE', "Live", "Simulate continuously, independent of the timeline"),
         ('TIMELINE', "Timeline", "Simulate along with the timeline, restart at the first frame")))
+    start_frame: IntProperty(name="Start Frame", default=0, min=0, options=set(),
+                             description="The simulation starts at this frame, there is nothing before. For Timeline and "
+                                         "bakes. 0 starts with the scene. Keyframe Emit of an emitter to light it later")
     collide: EnumProperty(name="Collisions", default='ALL', items=(
         ('ALL', "All Objects", "Every visible surface in the domain is an obstacle. "
          "Set the role of single objects to Ignore to leave them out"),
@@ -96,6 +99,7 @@ class PYROFLUX_PG_domain(bpy.types.PropertyGroup):
     burn_smoke: _f("Generated Smoke", _S.burn_smoke, soft=2.0, desc="Smoke per unit of burnt fuel")
     extinction: _f("Extinction Temperature", _S.extinction, soft=3000.0, desc="Flame below turns to smoke [K]")
     soot: _f("Extinction Smoke", _S.soot, soft=3.0, desc="Smoke per unit of extinguished flame")
+    blast: _f("Blast", _S.blast, soft=30.0, desc="Gas from burnt fuel, which drives explosions. The fire ball grows to 1 + Blast × Fuel times the space the fuel took")
     expansion: _f("Expansion", _S.expansion, lo=-50.0, soft=6.0, desc="Pressure released by the combustion. High values fill the domain with fire")
     # Dissipation
     smoke_fade: _fade("Smoke", _S.smoke_fade)
@@ -134,13 +138,16 @@ class PYROFLUX_PG_domain(bpy.types.PropertyGroup):
                                     update=sync_materials)
     flame_intensity: _look("Flame Intensity", _R.flame_intensity, soft=1000.0)
     fire_light: _f("Smoke Glow", _R.fire_light, soft=10.0, desc="How strongly fire lights the smoke in the preview")
-    light_scene: BoolProperty(name="Light the Scene", default=True, update=sync_materials,
-                              description="The fire lights its surroundings in Cycles, with the power, colour and "
-                                          "place of the simulated flames")
+    light_from: EnumProperty(name="Light From", default='AUTO', update=sync_materials, items=(
+        ('AUTO', "Automatic", "The flame itself. Lamps for flames below half a metre, which rays would rarely find, "
+                              "for EEVEE and for another Light Strength than 1"),
+        ('FLAME', "Flame", "Cycles traces the light of the glowing volume. Exact and fast"),
+        ('LAMPS', "Lamps", "Lamps with the power, colour and place of the simulated flames. Less noise from tiny "
+                           "flames, but slow to render")))
     fire_lamps: IntProperty(name="Light Detail", default=192, min=1, max=512, soft_max=256,
-                            description="Lamps the flame is split into. More follow its shape more closely")
+                            description="Lamps the flame is split into, for Light From Lamps. More follow its shape more closely")
     light_strength: _look("Light Strength", 1.0, soft=4.0,
-                          desc="1 is as bright as the visible flame, other values are artistic")
+                          desc="1 is as bright as the visible flame, other values are artistic and need lamps")
     exposure: _f("Exposure", _R.exposure, soft=8.0, desc="Brightness of the preview in Solid view and of image exports")
     step_size: _f("Step Size", _R.step_size, lo=0.25, hi=8.0, desc="Raymarching step [voxels]")
     spark_size: _f("Preview Size", _R.spark_size, lo=1.0, hi=64.0, soft=12.0, desc="Size of the sparks in Solid view [px]")
@@ -198,7 +205,8 @@ class PYROFLUX_PG_emitter(bpy.types.PropertyGroup):
         ('ADD', "Add", "Add these values every second"),
         ('CLAMPED', "Add Clamped", "Add every second, up to the limit")))
     limit: _f("Limit", 1.0, hi=16.0)
-    pressure: _f("Pressure", 0.0, lo=-200.0, hi=200.0, soft=30.0, desc="Positive explodes, negative implodes [1/s]")
+    pressure: _f("Pressure", 0.0, lo=-200.0, hi=200.0, soft=30.0, desc="Extra push, positive blows and negative sucks [1/s]. Explosions do not need it, see Blast")
+    core: _f("Hot Core", 1.0, lo=0.05, hi=1.0, subtype='FACTOR', desc="Part of the shape that gets the temperature. Below 1 the core ignites the cold fuel around it")
     use_velocity: BoolProperty(name="Set Velocity", default=False)
     velocity: FloatVectorProperty(name="Velocity", default=(0.0, 0.0, 1.0), subtype='VELOCITY',
                                   description="Initial velocity along the axes of the emitter")
@@ -210,7 +218,10 @@ class PYROFLUX_PG_emitter(bpy.types.PropertyGroup):
                 desc="Thickness of the burning layer on the surface. 0 fills the whole shape")
     solid: BoolProperty(name="Also Obstacle", default=False,
                         description="The object burns on its surface and blocks the flow")
-    start: FloatProperty(name="Start", default=0.0, min=0.0, subtype='TIME_ABSOLUTE')
+    emit: BoolProperty(name="Emit", default=True, description="Keyframe this to light the fire and to put it out. "
+                                                              "Delay and bursts count from the moment it is switched on")
+    start: FloatProperty(name="Delay", default=0.0, min=0.0, subtype='TIME_ABSOLUTE',
+                         description="Time between switching on and the first emission")
     burst_duration: _f("Burst Duration", 1.0, lo=0.01, hi=1e5, soft=10.0, subtype='TIME_ABSOLUTE')
     burst_pause: _f("Time Between Bursts", 0.0, hi=1e5, soft=10.0, subtype='TIME_ABSOLUTE',
                     desc="0 emits continuously")

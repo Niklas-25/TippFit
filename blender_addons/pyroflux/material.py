@@ -127,7 +127,7 @@ def _add_contrast(tree):
 
 
 def _add_switch(tree):
-    """Hide the light of the volume from the rays of surfaces that the lamps light, see lights.py."""
+    """Place for the switch that hides the light of the volume from the surfaces that the lamps light, see _hide."""
     volume = tree.nodes.get(PREFIX + "Volume")
     links = volume.inputs['Emission Strength'].links if volume is not None else ()
     if not links:
@@ -143,14 +143,29 @@ def _add_switch(tree):
             setattr(n, key, value)
         return n
 
-    rays = node('ShaderNodeLightPath', "Rays", -200, 0)
     seen = node('ShaderNodeMath', "Lamps", 0, 0, operation='MULTIPLY_ADD')  # 1 - use * diffuse
-    tree.links.new(rays.outputs['Is Diffuse Ray'], seen.inputs[0])
-    seen.inputs[1].default_value, seen.inputs[2].default_value = 0.0, 1.0
+    seen.inputs[0].default_value, seen.inputs[1].default_value, seen.inputs[2].default_value = 0.0, 0.0, 1.0
     out = node('ShaderNodeMath', "Visible Light", 0, 200, operation='MULTIPLY')
     tree.links.new(source, out.inputs[0])
     tree.links.new(seen.outputs[0], out.inputs[1])
     tree.links.new(out.outputs[0], volume.inputs['Emission Strength'])
+
+
+def _hide(tree, use):
+    """Add the Light Path node while lamps replace the light of the volume, and take it away otherwise.
+
+    Its mere presence makes Cycles search for the densest spot again on every ray instead of using its octree. That
+    doubles to quadruples the render time, even when the result is not used."""
+    rays, seen = tree.nodes.get(PREFIX + "Rays"), tree.nodes.get(PREFIX + "Lamps")
+    if seen is None or use == (rays is not None):
+        return
+    if not use:
+        tree.nodes.remove(rays)
+        return
+    rays = tree.nodes.new('ShaderNodeLightPath')
+    rays.name = rays.label = PREFIX + "Rays"
+    rays.location = seen.location.x - 200, seen.location.y
+    tree.links.new(rays.outputs['Is Diffuse Ray'], seen.inputs[0])
 
 
 def ensure_material(volume):
@@ -188,11 +203,12 @@ def sync(domain, values=None):
     _upgrade(mat)
     lights.sync(domain, v)
     lamps = domain.pyroflux.domain.lamps
-    use = float(v.light_scene and lamps is not None and len(lamps.objects) > 0)
+    use = v.use_lamps and lamps is not None and len(lamps.objects) > 0
+    _hide(mat.node_tree, use)
     get = mat.node_tree.nodes.get
     black = float(v.use_blackbody)
     for name, socket, value in (("Density", 1, v.density), ("Intensity", 1, v.flame_intensity),
-                                ("Blackbody Scale", 1, v.blackbody_scale), ("Use Blackbody", 'Factor', black), ("Lamps", 1, -use),
+                                ("Blackbody Scale", 1, v.blackbody_scale), ("Use Blackbody", 'Factor', black), ("Lamps", 1, -float(use)),
                                 ("Range", 'From Min', v.flame_temp[0]),
                                 ("Range", 'From Max', max(v.flame_temp[1], v.flame_temp[0] + 1.0)),
                                 ("Contrast", 1, v.glow_contrast),

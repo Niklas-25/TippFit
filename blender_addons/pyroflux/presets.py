@@ -38,19 +38,19 @@ PRESETS = {
         'emitter_size': (0.08, 0.08, 0.08), 'emitter_height': 0.12,
     },
     'EXPLOSION': {
-        'label': "Explosion", 'description': "Single burst with a rolling fireball", 'icon': 'LIGHT_POINT',
+        'label': "Explosion", 'description': "A cloud of fuel blows up. Its size follows the Fuel of the emitter", 'icon': 'LIGHT_POINT',
         'size': (6.0, 6.0, 6.0),
         'domain': {'vorticity': 18.0, 'turbulence': 50.0, 'turbulence_scale': 0.22, 'turbulence_speed': 2.0,
-                   'buoyancy': 0.5, 'burn_rate': 9.0, 'needs_air': 0.6, 'mixing': 40.0, 'blue_base': 0.0,
-                   'flame_gain': 1.4, 'heat': 3400.0, 'radiation': 4.5, 'absorption': 8.0, 'flame_fade': 0.25,
-                   'temperature_fade': 0.15, 'extinction': 900.0, 'soot': 1.4, 'burn_smoke': 0.25,
-                   'expansion': 0.8, 'substeps': 2, 'vel_advection': 'SHARP',
-                   'damping': 0.6, 'reuse_pressure': False, 'cycles': 3, 'sparks': 4096, 'spark_speed': 4.0,
+                   'buoyancy': 0.5, 'burn_rate': 14.0, 'needs_air': 0.5, 'mixing': 40.0, 'blue_base': 0.0,
+                   'flame_gain': 1.1, 'heat': 3400.0, 'radiation': 3.2, 'absorption': 8.0, 'flame_fade': 0.25,
+                   'temperature_fade': 0.15, 'extinction': 900.0, 'soot': 1.4, 'burn_smoke': 0.45,
+                   'blast': 4.0, 'expansion': 0.0, 'substeps': 2, 'vel_advection': 'SHARP',
+                   'damping': 0.6, 'reuse_pressure': False, 'cycles': 3, 'sparks': 2048, 'spark_speed': 4.0,
                    'spark_life': 1.2, 'spark_width': 0.008, 'flame_intensity': 130.0,
                    'flame_temp': (950.0, 2500.0), 'flame_opacity': 8.0, 'glow_contrast': 2.6, 'fuel_glow': 0.0015,
                    'density': 10.0, 'smoke_color': (0.14, 0.13, 0.12), 'smoke_fade': 0.05, 'fire_light': 1.0},
-        'emitter': {'shape': 'SPHERE', 'smoke': 0.7, 'temperature': 2200.0, 'fuel': 5.0, 'pressure': 8.0,
-                    'noise': 1.3, 'noise_scale': 0.2, 'burst_duration': 0.12, 'burst_pause': 1000.0},
+        'emitter': {'shape': 'SPHERE', 'smoke': 0.7, 'temperature': 2200.0, 'fuel': 5.0, 'core': 0.8,
+                    'noise': 1.8, 'noise_scale': 0.35, 'burst_duration': 0.12, 'burst_pause': 1000.0},
         'emitter_size': (0.7, 0.7, 0.5), 'emitter_height': 0.7,
     },
     'SMOKE': {
@@ -76,5 +76,5 @@ def apply(group, values):
         setattr(group, key, value)
 
 
-KEEP = {'resolution', 'playback', 'collide', 'render_sync', 'render_scale', 'target_fps', 'viewport_scale', 'frame_start', 'frame_end', 'frame_step',
-        'flipbook_columns', 'flipbook_rows', 'image_format', 'render_pass', 'output', 'enabled'}
+KEEP = {'resolution', 'playback', 'collide', 'render_sync', 'render_scale', 'target_fps', 'viewport_scale', 'start_frame', 'frame_start', 'frame_end', 'frame_step',
+        'flipbook_columns', 'flipbook_rows', 'image_format', 'render_pass', 'output', 'enabled', 'emit'}

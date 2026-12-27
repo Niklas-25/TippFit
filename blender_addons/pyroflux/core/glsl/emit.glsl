@@ -39,7 +39,8 @@ void main()
   if (mode == 0) { s.xz = max(s.xz, a); }
   else if (mode == 1) { s.xz += a * dt; }
   else { s.xz = max(s.xz, min(s.xz + a * dt, vec2(limit * m))); }
-  s.y = max(s.y, amount.y * m);
+  /* Only the core is hot. The fuel around it burns when the flames reach it. */
+  s.y = max(s.y, amount.y * (core < 1.0 ? 1.0 - smoothstep(0.6 * core, core, 1.0 + d / max(depth, 1.0)) : m));
   imageStore(scalar_img, c, s);
   vec4 v = imageLoad(vel_img, c);
   vec3 target = velocity + inherit * (x - (motion * vec4(x, 1.0)).xyz) * motion_scale;

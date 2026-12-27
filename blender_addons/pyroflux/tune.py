@@ -95,21 +95,77 @@ def auto(scene, depsgraph, domain, fps, share=0.7):
                                                         bool(frame.colliders))
 
 
+def cycles_devices():
+    """Devices of Cycles, best first: (names of the ticked GPUs, True when the CPU is ticked, too)."""
+    addon = bpy.context.preferences.addons.get('cycles')
+    if addon is None or addon.preferences.compute_device_type == 'NONE':
+        return [], False
+    kind = addon.preferences.compute_device_type
+    used = [d for d in addon.preferences.devices if d.use and d.type in {kind, 'CPU'}]
+    gpus = [d.name for d in used if d.type != 'CPU']
+    return gpus, bool(gpus) and len(gpus) < len(used)
+
+
+def use_gpu():
+    """Tick only the graphics cards in the preferences of Cycles. Returns the backend, None without a usable card."""
+    prefs = bpy.context.preferences.addons['cycles'].preferences
+    for kind in ('OPTIX', 'HIP', 'METAL', 'ONEAPI', 'CUDA'):  # OptiX is faster than CUDA on the same card
+        try:
+            prefs.compute_device_type = kind
+        except TypeError:  # not on this system
+            continue
+        prefs.get_devices()
+        if any(d.type == kind for d in prefs.devices):
+            for d in prefs.devices:
+                d.use = d.type == kind
+            bpy.context.preferences.is_dirty = True  # saved on exit
+            return kind
+    prefs.compute_device_type = 'NONE'
+    return None
+
+
+def slow_settings(scene):
+    """What makes a render of this scene slower than necessary, as texts for the panel."""
+    if not hasattr(scene, 'cycles') or scene.render.engine != 'CYCLES':
+        return []
+    gpus, hybrid = cycles_devices()
+    found = []
+    if not gpus:
+        found.append("Cycles has no graphics card enabled")
+    elif scene.cycles.device != 'GPU':
+        found.append("Cycles renders on the CPU")
+    if hybrid:
+        found.append("The CPU is ticked, too, and slows the GPU down")
+    if scene.cycles.samples >= 2048:
+        found.append(f"{scene.cycles.samples} samples, 256 are enough with denoising")
+    if scene.cycles.volume_bounces > 1:
+        found.append(f"{scene.cycles.volume_bounces} volume bounces, 1 is enough")
+    return found
+
+
 def renderer_settings(scene):
-    """Cycles settings for fire as a light source. Returns the names of the changed ones."""
+    """Fast Cycles settings for fire as a light source. Returns the names of the changed ones."""
     if not hasattr(scene, 'cycles'):  # the add-on that brings Cycles is off
         return []
     changed = []
-    addon = bpy.context.preferences.addons.get('cycles')
-    devices = [d for d in addon.preferences.devices if d.use and d.type != 'CPU'] if addon is not None else []
-    gpu_ready = bool(devices) and addon.preferences.compute_device_type != 'NONE'
-    wanted = [(scene.render, 'engine', 'CYCLES'), (scene.cycles, 'use_light_tree', True),
-              (scene.cycles, 'use_denoising', True), (scene.cycles, 'volume_bounces', max(2, scene.cycles.volume_bounces))]
+    c, r = scene.cycles, scene.render
+    gpu_ready = bool(cycles_devices()[0])
+
+    def untouched(name):
+        return getattr(c, name) == c.bl_rna.properties[name].default
+
+    wanted = [(r, 'engine', 'CYCLES'), (c, 'use_light_tree', True), (c, 'use_denoising', True),
+              (c, 'volume_bounces', 1),  # the fire lights the smoke around it. Every further bounce costs as much again
+              (r, 'use_persistent_data', True)]  # objects that do not move stay in memory during an animation
+    # Blender's defaults are far more than a denoised picture needs. What the user has chosen stays.
+    wanted += [(c, name, value) for name, value in (('samples', 256), ('adaptive_threshold', 0.03),
+                                                    ('preview_samples', 128), ('use_preview_denoising', True))
+               if untouched(name)]
     view = scene.view_settings
     if view.view_transform == 'AgX' and view.look == 'None':  # the default, it turns bright flames pale pink
         wanted += [(view, 'view_transform', 'Filmic'), (view, 'look', 'High Contrast')]
     if gpu_ready:
-        wanted.append((scene.cycles, 'device', 'GPU'))
+        wanted += [(c, 'device', 'GPU'), (c, 'denoising_use_gpu', True), (c, 'preview_denoising_use_gpu', True)]
     for holder, name, value in wanted:
         if getattr(holder, name) != value:
             setattr(holder, name, value)

@@ -43,6 +43,7 @@ class Emitter:
     mode: str = 'REPLACE'
     limit: float = 1.0
     pressure: float = 0.0
+    core: float = 1.0  # hot part of the shape, 1 is all of it
     velocity: Vector = field(default_factory=Vector)  # world space [m/s]
     use_velocity: bool = False
     inherit: float = 0.0
@@ -113,6 +114,7 @@ class SimParams:
     burn_smoke: float = 0.05
     extinction: float = 900.0
     soot: float = 0.4
+    blast: float = 0.0  # gas per unit of burnt fuel, as a multiple of the space it took
     expansion: float = 1.0
     absorption: float = 5.0  # [1/m] of dense soot and smoke, keeps the radiation inside of thick flames
     radiation: float = 0.5  # cooling by the glow, a flame of 1000 K loses this many 1000 K per second, 2000 K 16 times more

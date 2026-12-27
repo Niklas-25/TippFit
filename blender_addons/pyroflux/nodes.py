@@ -159,7 +159,7 @@ Simulation = _node(
     output=('Simulation', "Simulation"))
 Combustion = _node(
     'Combustion', "Combustion", 'LIGHT_HEMI', _D,
-    values=('ignition', 'burn_rate', 'needs_air', 'mixing', 'blue_base', 'heat', 'radiation', 'absorption', 'flame_gain', 'burn_smoke', 'expansion', 'extinction', 'soot'),
+    values=('ignition', 'burn_rate', 'needs_air', 'mixing', 'blue_base', 'heat', 'radiation', 'absorption', 'flame_gain', 'burn_smoke', 'blast', 'expansion', 'extinction', 'soot'),
     output=('Settings', "Combustion"))
 Dissipation = _node(
     'Dissipation', "Dissipation", 'MOD_OPACITY', _D,
@@ -176,7 +176,7 @@ Sparks = _node(
 Shading = _node(
     'Shading', "Shading", 'SHADING_RENDERED', _D,
     values=('density', 'flame_intensity', 'flame_opacity', 'glow_contrast', 'fuel_glow', 'fire_light', 'shadow', 'exposure'),
-    buttons=('smoke_color', 'ambient', 'flame_temp', 'light_scene', 'fire_lamps', 'light_strength', 'shadow_steps',
+    buttons=('smoke_color', 'ambient', 'flame_temp', 'light_from', 'fire_lamps', 'light_strength', 'shadow_steps',
              'step_size', 'unlit'),
     links=(('Color', "Fire Color", False),), output=('Shading', "Shading"))
 FireColor = _node(
@@ -193,9 +193,9 @@ def _emitter_used(self, name):
 
 EmitterNode = _node(
     'Emitter', "Emitter", 'OUTLINER_OB_FORCE_FIELD', _E,
-    values=('temperature', 'fuel', 'smoke', 'limit', 'pressure', 'inherit', 'softness', 'noise', 'noise_scale',
+    values=('temperature', 'core', 'fuel', 'smoke', 'limit', 'pressure', 'inherit', 'softness', 'noise', 'noise_scale',
             'surface', 'start', 'burst_pause', 'burst_duration'),
-    buttons=('mode', 'use_velocity', 'velocity', 'solid'), refresh=('mode', 'burst_pause'),
+    buttons=('emit', 'mode', 'use_velocity', 'velocity', 'solid'), refresh=('mode', 'burst_pause'),
     links=(('Shape', "Shapes", True),), output=('Emitter', "Emitter"), used=_emitter_used, hint="Connect a shape")
 
 FORCE_VALUES = {
@@ -433,7 +433,7 @@ def scene_items(tree, time):
         elif n.bl_idname == ForceNode.bl_idname and n.object is not None:
             result.objects.add(n.object.session_uid)
     for n in upstream(sim.inputs["Emitters"]):
-        shapes, values = _shapes(n), SimpleNamespace(**n.read(time))
+        shapes, values = _shapes(n), SimpleNamespace(**n.read(time), name=n.name)
         result.emitters.append((values, shapes))
         if values.solid:
             result.colliders.append(('SOLID', shapes))
@@ -477,7 +477,7 @@ def build(domain, objects):
     tree.links.new(shading.outputs[0], out.inputs["Shading"])
     tree.links.new(fire.outputs[0], shading.inputs["Fire Color"])
     y = 60
-    for cls, height in ((Combustion, 350), (Dissipation, 240), (Motion, 310), (Sparks, 240)):
+    for cls, height in ((Combustion, 370), (Dissipation, 240), (Motion, 310), (Sparks, 240)):
         tree.links.new(add(cls, -270, y, group).outputs[0], sim.inputs[cls.bl_label])
         y -= height
     y = 60
@@ -490,7 +490,7 @@ def build(domain, objects):
             node = add(cls, -560, y, ob.pyroflux.emitter if role == 'EMITTER' else ob.pyroflux, ob.name)
             tree.links.new(shape.outputs[0], node.inputs["Shapes"])
             tree.links.new(node.outputs[0], sim.inputs["Emitters" if role == 'EMITTER' else "Colliders"])
-            y -= 520 if role == 'EMITTER' else 140
+            y -= 560 if role == 'EMITTER' else 140
         elif role == 'FORCE':
             node = add(ForceNode, -560, y, ob.pyroflux.force, ob.name)
             node.object = ob

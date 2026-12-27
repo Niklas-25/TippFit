@@ -1,6 +1,6 @@
 import bpy
 
-from . import lights, nodes, runtime
+from . import lights, nodes, runtime, tune
 from .core.solver import estimate_bytes
 from .ops import find_domain
 from .snapshot import FIELD_TYPES, domain_grid
@@ -33,6 +33,7 @@ class PYROFLUX_PT_main(_Panel, bpy.types.Panel):
             row.operator("pyroflux.reset", icon='FILE_REFRESH')
             row.operator("pyroflux.stop", icon='SNAP_FACE')
         layout.row().prop(props, "playback", expand=True)
+        layout.prop(props, "start_frame")
         layout.operator("pyroflux.nodes", text="Open Node Editor" if props.node_tree else "Create Nodes", icon='NODETREE')
         grid = domain_grid(domain)
         col = layout.column(align=True)
@@ -119,7 +120,7 @@ class PYROFLUX_PT_combustion(_DomainPanel, bpy.types.Panel):
     bl_label = "Combustion"
 
     def content(self, layout, p):
-        _column(layout, p, "ignition", "burn_rate", "needs_air", "mixing", "blue_base", "heat", "radiation", "absorption", "flame_gain", "burn_smoke", "expansion")
+        _column(layout, p, "ignition", "burn_rate", "needs_air", "mixing", "blue_base", "heat", "radiation", "absorption", "flame_gain", "burn_smoke", "blast", "expansion")
         _column(layout, p, "extinction", "soot")
         _column(layout, p, "smoke_fade", "temperature_fade", "fuel_fade", "flame_fade", heading="Dissipation ×")
         _column(layout, p, "smoke_loss", "fuel_loss", "flame_loss", heading="Dissipation −")
@@ -135,7 +136,7 @@ class PYROFLUX_PT_shading(_DomainPanel, bpy.types.Panel):
             _prop(layout, p, "blackbody_scale")
         else:
             _column(layout, p, "flame_low", "flame_mid", "flame_high")
-        _column(layout, p, "light_scene", "fire_lamps", "light_strength", heading="Fire as Light")
+        _column(layout, p, "light_from", "fire_lamps", "light_strength")
         _column(layout, p, "exposure", "step_size", "viewport_scale")
 
 
@@ -158,6 +159,14 @@ class PYROFLUX_PT_export(_DomainPanel, bpy.types.Panel):
         op = layout.operator("pyroflux.bake", text="Bake and Render Animation", icon='RENDER_ANIMATION')
         op.kind, op.render = 'VDB', True
         layout.operator("pyroflux.cycles_setup", icon='SHADING_RENDERED')
+        slow = tune.slow_settings(bpy.context.scene)
+        for text in slow:
+            layout.label(text=text, icon='ERROR')
+        gpus, hybrid = tune.cycles_devices()
+        if not gpus or hybrid:
+            layout.operator("pyroflux.use_gpu", icon='MEMORY')
+        else:
+            layout.label(text=f"Cycles: {gpus[0]}", icon='CHECKMARK')
         if p.baked_file and lights.outdated(domain):
             layout.label(text="The baked light does not match the settings", icon='ERROR')
             layout.operator("pyroflux.bake_light", icon='LIGHT_POINT')
@@ -207,7 +216,8 @@ class PYROFLUX_PT_object(_Panel, bpy.types.Panel):
             layout.prop(pf, "shape")
         if pf.role == 'EMITTER':
             p = pf.emitter
-            _column(layout, p, "mode", "smoke", "temperature", "fuel")
+            layout.prop(p, "emit")
+            _column(layout, p, "mode", "smoke", "temperature", "core", "fuel")
             if p.mode == 'CLAMPED':
                 layout.prop(p, "limit")
             layout.prop(p, "pressure")

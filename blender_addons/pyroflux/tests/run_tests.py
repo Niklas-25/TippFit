@@ -203,6 +203,38 @@ class SolverTests(unittest.TestCase):
                     self.assertGreater(fire[em['fuel']][0], 0.01, name)
                 self.assertGreater(fire[em['fuel']][1], 0.0, name)
 
+    def test_fuel_drives_explosions(self):
+        """Burnt fuel becomes gas: a ball of fuel grows to 1 + blast * fuel times its size, without any pressure."""
+        g = grid(48, (4, 4, 4))
+        sizes = []
+        for fuel in (0.0, 1.0, 2.0, 4.0):
+            sim = SimParams(blast=5.0, needs_air=0.0, burn_rate=20.0, mixing=0.0, radiation=0.0, extinction=0.0,
+                            fuel_fade=0.0, substeps=2, cycles=3, burn_smoke=0.0, **STILL)
+            s = Solver(g)
+            s.step(Frame(g, SimParams(burn_rate=0.0, mixing=0.0, **STILL),
+                         emitters=[ball(2.0, 0.4, temperature=2000.0, fuel=fuel)]))
+            for _ in range(10 if fuel else 0):
+                s.step(Frame(g, sim))
+            data = s.read_scalars()
+            sizes.append(float((data[..., 0] > 0.5).sum()))
+            self.assertLess(data[..., 2].max(), 0.1, "all of the fuel is burnt")
+        for fuel, size in zip((1.0, 2.0, 4.0), sizes[1:]):
+            self.assertAlmostEqual(size / sizes[0] / (1.0 + 5.0 * fuel), 1.0, delta=0.3)
+
+    def test_hot_core_ignites_the_fuel(self):
+        g = grid(48)
+        s = Solver(g)
+        sim = SimParams(blast=4.0, needs_air=0.2, burn_rate=14.0, mixing=20.0, substeps=2, **STILL)
+        s.step(Frame(g, SimParams(burn_rate=0.0, mixing=0.0, **STILL),
+                     emitters=[ball(1.0, 0.4, temperature=2000.0, fuel=3.0, core=0.5)]))
+        data = s.read_scalars()
+        fuel, hot = data[..., 2] > 1.0, data[..., 1] > 900.0
+        self.assertGreater(fuel.sum(), 4 * hot.sum(), "most of the fuel is cold")
+        self.assertGreater(hot.sum(), 0)
+        for _ in range(14):
+            s.step(Frame(g, sim))
+        self.assertLess(s.read_scalars()[..., 2].max(), 1.0, "the flames reach it")
+
     def test_candle_is_blue_at_the_wick(self):
         """Fresh fuel burns blue, soot glows above it and hides the blue light."""
         preset = presets.PRESETS['CANDLE']
@@ -889,6 +921,7 @@ class LightTests(BlenderTest):
         domain, _p = self.setup_effect('CAMPFIRE')
         self.node(domain, 'Simulation').resolution = 48
         self.node(domain, 'Sparks').sparks = 0
+        self.node(domain, 'Shading').light_from = 'LAMPS'
         bpy.ops.pyroflux.start()
         self.run_live(frames)
         return domain
@@ -978,7 +1011,7 @@ class LightTests(BlenderTest):
             camera = self.add_camera((0, 1.0, 3.5))
             shading = self.node(domain, 'Shading')
             sums = []
-            for shading.light_scene, samples in ((True, 60), (False, 300)):
+            for shading.light_from, samples in (('LAMPS', 60), ('FLAME', 300)):
                 sums.append(0.0)
                 for angle in range(0, 360, 90):
                     camera.matrix_world = Matrix.Rotation(math.radians(angle), 4, 'Z') @ Matrix.Translation((0, 1.0, 3.5)) \
@@ -1001,10 +1034,10 @@ class LightTests(BlenderTest):
         before = found[0].data.exposure
         shading.flame_intensity *= 4.0
         self.assertAlmostEqual(found[0].data.exposure, before + 2.0, places=4)
-        shading.light_scene = False
+        shading.light_from = 'FLAME'
         self.assertTrue(all(ob.hide_render for ob in found))
         self.assertEqual(gate.default_value, 0.0)
-        shading.light_scene, shading.fire_lamps = True, 5
+        shading.light_from, shading.fire_lamps = 'LAMPS', 5
         runtime.session.paused = True
         self.run_live(2)
         self.assertEqual(sum(ob.data.energy > 0.0 for ob in lights.objects(domain)), 5, "also while paused")
@@ -1024,6 +1057,7 @@ class LightTests(BlenderTest):
         """Baked lamps are plain keyframes. Older bakes and new colours get theirs from the volumes."""
         domain, _p = self.setup_effect('CAMPFIRE')
         self.node(domain, 'Simulation').resolution = 32
+        self.node(domain, 'Shading').light_from = 'LAMPS'
         # Lamps make up for the smoke around them, so without it the power does not depend on their place.
         self.node(domain, 'Shading').density = self.node(domain, 'Shading').flame_opacity = 0.0
         props, scene = domain.pyroflux.domain, bpy.context.scene
@@ -1097,11 +1131,56 @@ class LightTests(BlenderTest):
         self.assertAlmostEqual(nodes_["PyroFlux Flame Opacity"].inputs[1].default_value, v.flame_opacity, places=3)
         self.assertAlmostEqual(nodes_["PyroFlux Fuel Glow"].inputs[1].default_value, v.fuel_glow, places=5)
 
+    def test_flame_or_lamps(self):
+        """Cycles traces the flame itself. A Light Path node in the material would slow every ray down."""
+        domain, _p = self.setup_effect('CAMPFIRE')
+        shading, scene = self.node(domain, 'Shading'), bpy.context.scene
+        bpy.ops.pyroflux.start()
+        self.run_live(6)
+        tree = domain.pyroflux.domain.volume.data.materials[0].node_tree
+
+        def paths():
+            return sum(n.type == 'LIGHT_PATH' for n in tree.nodes)
+
+        self.assertFalse(snapshot.settings(domain).use_lamps)
+        self.assertEqual((paths(), len(lights.objects(domain))), (0, 0))
+        shading.light_from = 'LAMPS'
+        self.run_live(2)
+        self.assertEqual(paths(), 1)
+        self.assertGreater(sum(not ob.hide_render for ob in lights.objects(domain)), 0)
+        shading.light_from = 'AUTO'
+        self.run_live(2)
+        self.assertEqual(paths(), 0)
+        self.assertTrue(all(ob.hide_render for ob in lights.objects(domain)))
+        shading.light_strength = 2.0
+        self.assertTrue(snapshot.settings(domain).use_lamps)
+        shading.light_strength = 1.0
+        scene.render.engine = 'BLENDER_EEVEE'
+        self.assertTrue(snapshot.settings(domain).use_lamps)
+        scene.render.engine = 'CYCLES'
+        domain.scale *= 0.1
+        bpy.context.view_layer.update()
+        self.assertTrue(snapshot.settings(domain).use_lamps, "too small for rays")
+
+    def test_cycles_devices(self):
+        """No graphics card here, so nothing may break and the panel has to say it."""
+        scene = bpy.context.scene
+        tune.renderer_settings(scene)
+        self.assertEqual((scene.cycles.samples, scene.cycles.volume_bounces), (256, 1))
+        scene.cycles.samples = 777
+        tune.renderer_settings(scene)
+        self.assertEqual(scene.cycles.samples, 777, "chosen by the user")
+        scene.cycles.samples = 4096
+        texts = tune.slow_settings(scene)
+        self.assertTrue(any("4096" in t for t in texts))
+        if not tune.cycles_devices()[0]:
+            self.assertTrue(any("graphics card" in t for t in texts))
+
     def test_cycles_setup(self):
         scene = bpy.context.scene
         scene.render.engine, scene.cycles.volume_bounces = 'BLENDER_EEVEE', 0
         self.setup_effect('CAMPFIRE')
-        self.assertEqual((scene.render.engine, scene.cycles.volume_bounces), ('CYCLES', 2))
+        self.assertEqual((scene.render.engine, scene.cycles.volume_bounces), ('CYCLES', 1))
 
 
 class RenderTests(BlenderTest):
@@ -1327,11 +1406,79 @@ class AddonTests(BlenderTest):
     def test_bursts(self):
         _domain, _p = self.setup_effect('EXPLOSION')
         em = next(o for o in bpy.context.scene.objects if o.pyroflux.role == 'EMITTER').pyroflux.emitter
-        self.assertTrue(snapshot.emitter_active(em, 0.0))
-        self.assertFalse(snapshot.emitter_active(em, 0.5))
+        self.assertEqual(em.pressure, 0.0, "the fuel does all of the work")
+
+        def active(*times):
+            history, result = {}, []
+            for t in times:
+                result.append(snapshot.emitter_active(em, t, 1, history, history))
+            return result
+
+        self.assertEqual(active(0.0, 0.5), [True, False])
         em.burst_pause, em.start = 0.35, 1.0
-        self.assertFalse(snapshot.emitter_active(em, 0.9))
-        self.assertTrue(snapshot.emitter_active(em, 1.5))
+        self.assertEqual(active(0.0, 0.9, 1.5), [False, False, True])
+
+    def test_keyframed_emission(self):
+        """`Emit` starts and ends the fire, also of emitters that belong to a node. Bursts wait for it."""
+        for preset, uses_nodes, expected in (('CAMPFIRE', True, (5, 6, 7, 8)), ('CAMPFIRE', False, (5, 6, 7, 8)),
+                                             ('EXPLOSION', True, (5, 6, 7))):  # a burst of 0.12 s
+            self.setUp()
+            domain, _p = self.setup_effect(preset)
+            holder = self.node(domain, 'Emitter')
+            if not uses_nodes:
+                domain.pyroflux.domain.node_tree = None
+                holder = next(o for o in bpy.context.scene.objects if o.pyroflux.role == 'EMITTER')
+            for frame, value in ((1, False), (5, True), (9, False)):
+                if uses_nodes:
+                    holder.emit = value
+                    holder.keyframe_insert('emit', frame=frame)
+                else:
+                    holder.pyroflux.emitter.emit = value
+                    holder.keyframe_insert('pyroflux.emitter.emit', frame=frame)
+            burning, history = [], {}
+            for frame in range(1, 13):
+                bpy.context.scene.frame_set(frame)
+                if self.take(domain, history, (frame - 1) / 24).emitters:
+                    burning.append(frame)
+            self.assertEqual(tuple(burning), expected, f"{preset} {uses_nodes}")
+
+    def test_start_frame(self):
+        """Nothing before the start frame, in bakes, images, lamps and on the timeline."""
+        domain, p = self.setup_effect()
+        self.node(domain, 'Shading').light_from = 'LAMPS'
+        p.start_frame, p.frame_start, p.frame_end = 4, 1, 9
+        scene = bpy.context.scene
+        self.assertEqual(bpy.ops.pyroflux.bake(kind='VDB'), {'FINISHED'})
+        self.assertEqual((p.baked_start, p.baked_frames), (4, 6))
+        self.assertEqual(len(glob.glob(os.path.join(self.tmp.name, "*.vdb"))), 6)
+        total = {}
+        for frame in (1, 3, 9, 10):
+            scene.frame_set(frame)
+            total[frame] = sum(ob.data.energy for ob in lights.objects(domain))
+        self.assertEqual((total[1], total[3], total[10]), (0.0, 0.0, 0.0))
+        self.assertGreater(total[9], 0.0)
+        self.add_camera()
+        p.image_format = 'OPEN_EXR'
+        self.assertEqual(bpy.ops.pyroflux.bake(kind='SEQUENCE'), {'FINISHED'})
+        light = []
+        for frame in (3, 9):
+            img = bpy.data.images.load(glob.glob(os.path.join(self.tmp.name, f"*{frame:04d}.exr"))[0])
+            light.append(np.array(img.pixels[:]).reshape(-1, 4)[:, :3].sum())
+        self.assertEqual(light[0], 0.0)
+        self.assertGreater(light[1], 1.0)
+        p.playback = 'TIMELINE'
+        bpy.ops.pyroflux.start()
+        steps = []
+        for frame in (1, 2, 3, 4, 5, 6, 2, 3, 5):
+            scene.frame_set(frame)
+            runtime._tick()
+            runtime.session.simulate()
+            runtime._tick()
+            self.assertEqual(runtime.last_error, "")
+            solver = runtime.session.solver
+            steps.append(solver.frame if solver is not None else 0)
+            self.assertEqual(bool(p.volume.data.filepath), frame >= 4, frame)
+        self.assertEqual(steps, [0, 0, 0, 1, 2, 3, 0, 0, 2])
 
     def test_timeline_session(self):
         domain, p = self.setup_effect()

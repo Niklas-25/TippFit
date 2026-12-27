@@ -14,6 +14,7 @@ void main()
   if (s.z > 0.0) {
     float b = burning(s.y, s.z, ignition, needs_air);
     b = s.z * (1.0 - exp(-burn_rate * dt * b / s.z));
+    if (blast > 0.0) { b = min(b, 1.0 / blast); }  /* The flow cannot follow more than twice the volume per step. */
     s.z -= b;
     /* Hotter than about 2600 K nothing burns in air, no matter how much fuel there is. */
     float room = max(2.6 - s.y, 1e-3);
@@ -21,6 +22,15 @@ void main()
     /* Soot grows on soot: fresh fuel burns blue at first, further up the flame turns yellow. */
     s.w += b * flame_gain * mix(1.0, min(0.1 + s.w * 15.0, 1.0), blue_base);
     s.x += b * burn_smoke;
+    /* Burnt fuel becomes gas. It pushes everything away (see divergence.glsl) and thins out what has not burnt yet,
+     * so V / V0 = 1 + blast * fuel: the amount of fuel decides about the size of an explosion. */
+    if (blast > 0.0) {
+      float growth = blast * b;
+      s.z /= 1.0 + growth;
+      vec4 v = imageLoad(vel_img, c);
+      v.w += growth / dt;
+      imageStore(vel_img, c, v);
+    }
   }
   if (s.y < extinction) {
     float lost = s.w * (1.0 - exp(-8.0 * dt));

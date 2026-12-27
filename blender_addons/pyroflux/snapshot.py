@@ -11,6 +11,7 @@ from .core.params import Emitter, Force, Frame, Grid, Light, RenderParams, Shape
 
 SOLID_TYPES = {'MESH', 'CURVE', 'SURFACE', 'META', 'FONT'}
 MAX_COLLIDERS = 8192
+SMALL = 0.5  # [m] diffuse rays rarely hit the flame in a smaller domain
 FIELD_TYPES = {'WIND', 'FORCE', 'VORTEX', 'TURBULENCE', 'DRAG', 'HARMONIC', 'CHARGE'}
 
 
@@ -37,7 +38,23 @@ def settings(domain, time=0.0):
     values = {p.identifier: getattr(group, p.identifier) for p in group.bl_rna.properties
               if p.identifier not in {'rna_type', 'name'}}
     values.update(nodes.domain_values(group.node_tree, time))
-    return SimpleNamespace(**values)
+    values = SimpleNamespace(**values)
+    values.use_lamps = use_lamps(domain.original, values)
+    return values
+
+
+def use_lamps(domain, v):
+    """True when lamps carry the light of the fire instead of the glowing volume."""
+    if v.light_from != 'AUTO':
+        return v.light_from == 'LAMPS'
+    scene = next(iter(domain.users_scene), None)
+    size = 2.0 * domain.empty_display_size * max(abs(s) for s in domain.matrix_world.to_scale())
+    return size < SMALL or v.light_strength != 1.0 or (scene is not None and scene.render.engine != 'CYCLES')
+
+
+def first_frame(scene, domain):
+    """The frame at which the simulation starts."""
+    return max(scene.frame_start, domain.pyroflux.domain.start_frame)
 
 
 def domain_grid(ob, resolution=None):
@@ -93,8 +110,14 @@ def shape_points(shape):
     return [shape.rigid @ p for p in (centre, *ends)]
 
 
-def emitter_active(em, time):
-    t = time - em.start
+def emitter_active(em, time, key, history, seen):
+    """`history` keeps the time at which the emitter was switched on, `key` tells emitters apart."""
+    if not em.emit:
+        seen['on', key] = None
+        return False
+    on = history.get(('on', key))
+    seen['on', key] = on = time if on is None else on
+    t = time - on - em.start
     if t < -1e-6:
         return False
     if em.burst_pause <= 0.0:
@@ -241,8 +264,9 @@ def take(scene, depsgraph, domain, time, history, colliders=None):
                         yield ob, shape
 
     for em, items in graph.emitters:
+        active = emitter_active(em, time, em.name, history, seen)
         for _ob, shape in shapes(items):  # also when inactive: keeps the motion history
-            if emitter_active(em, time):
+            if active:
                 frame.emitters.append(make_emitter(shape, em, grid.voxel))
     for values_, ob in graph.forces:
         if ob is not None and ob.session_uid not in in_scene:
@@ -268,6 +292,7 @@ def take(scene, depsgraph, domain, time, history, colliders=None):
         ob = orig.evaluated_get(depsgraph)
         pf = orig.pyroflux
         if not pf.enabled or not orig.visible_get() and pf.role == 'NONE':
+            history.pop(('on', orig.session_uid), None)
             continue
         if pf.role != 'IGNORE':
             frame.forces += blender_field(ob, values.field_strength)
@@ -278,7 +303,7 @@ def take(scene, depsgraph, domain, time, history, colliders=None):
             frame.forces.append(force)
         elif pf.role == 'EMITTER':
             shape = object_shape(ob, orig.session_uid, history, seen, grid.voxel, fps, pf.shape)
-            if shape is not None and emitter_active(pf.emitter, time):
+            if emitter_active(pf.emitter, time, orig.session_uid, history, seen) and shape is not None:
                 frame.emitters.append(make_emitter(shape, pf.emitter, grid.voxel))
 
     # Burning obstacles are full, only free emitters show that something is hollow.

@@ -243,7 +243,7 @@ class Solver:
                 amount=(em.smoke, em.temperature / KILO, em.fuel), dt=dt, mode=EMISSION[em.mode], limit=em.limit,
                 velocity=rot @ em.velocity,
                 inherit=em.inherit, use_velocity=int(em.use_velocity or em.inherit > 0.0),
-                pressure=em.pressure, softness=em.softness, noise_amount=em.noise,
+                pressure=em.pressure, core=em.core, softness=em.softness, noise_amount=em.noise,
                 noise_freq=self.grid.voxel / max(em.noise_scale, 1e-3), time=self.time,
                 has_solid=self.has_solid, solid_tx=self.levels[0]['solid'] if self.has_solid else self.dummy)
 
@@ -365,11 +365,11 @@ class Solver:
             self._mix(sim, dt)  # needs the tiles, which do not know new emission yet
             self._emit(frame.emitters, dt, frame_dt)
             kernel('combust')(
-                self.dims, scalar_img=self.scalar, solid_tx=self._bc(sim)['solid_tx'],
+                self.dims, scalar_img=self.scalar, vel_img=self.vel, solid_tx=self._bc(sim)['solid_tx'],
                 has_solid=self.has_solid, dims=self.dims, dt=dt, ignition=sim.ignition / KILO,
                 burn_rate=sim.burn_rate, needs_air=sim.needs_air, blue_base=sim.blue_base,
                 heat=sim.heat / KILO, flame_gain=sim.flame_gain,
-                burn_smoke=sim.burn_smoke, extinction=sim.extinction / KILO, soot=sim.soot,
+                burn_smoke=sim.burn_smoke, blast=sim.blast, extinction=sim.extinction / KILO, soot=sim.soot,
                 keep=[max(0.0, 1.0 - f) ** dt for f in (sim.smoke_fade, sim.temperature_fade,
                                                         sim.fuel_fade, sim.flame_fade)],
                 loss=(sim.smoke_loss, 0.02, sim.fuel_loss, sim.flame_loss))

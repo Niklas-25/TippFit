@@ -1,7 +1,8 @@
-"""The fire as a real light source in Cycles.
+"""Lamps that carry the light of small fires in Cycles, and of all fires in EEVEE.
 
-Cycles finds the light of a glowing volume only by chance: a ray has to hit the flame. Lamps are sampled directly.
-So the flame is split into a few groups of voxels, and each group becomes a sphere lamp with the same power, colour,
+Cycles finds the light of a glowing volume only by chance: a ray has to hit the flame. That works well for a camp fire
+or an explosion, and is exact. The flame of a candle is too small. Lamps are sampled directly, but shadow rays through
+the volume cost much more time, so snapshot.use_lamps() decides. The flame is split into a few groups of voxels, and each group becomes a sphere lamp with the same power, colour,
 place and size. A volume V that emits j per metre has the intensity V * j in every direction, a point lamp P / (4 pi).
 
 Most of the light of a fireball comes from its surface, the smoke swallows the rest. So the voxels are grouped by the
@@ -302,7 +303,7 @@ def lamps(data, to_world, v, old=()):
     """The fire as [(location, radius [m], colour, power [W])]. `to_world`: from voxels of `data` to the world.
 
     `old`: result of the last frame."""
-    if not v.light_scene:
+    if not v.use_lamps:
         return []
     voxel = to_world.to_scale().x
     if old:
@@ -396,6 +397,7 @@ def bake(domain, states, start):
     if not count:  # only smoke
         return
     found = ensure(domain, count)
+    states, start = [(), *states, ()], start - 1  # dark before and after
     props.lamp_action = action = bpy.data.actions.new(f"{domain.name} Light")
     frames = np.arange(start, start + len(states), dtype=np.float32)
     for i, ob in enumerate(found):
@@ -438,7 +440,7 @@ def show_bake(domain):
 def sync(domain, values):
     """Brightness and on/off follow the settings at once, also for a bake."""
     strength = values.flame_intensity * values.light_strength
-    on = values.light_scene and strength > 0.0
+    on = values.use_lamps and strength > 0.0
     for ob in objects(domain):
         assign(ob, 'hide_render', not on)
         assign(ob, 'hide_viewport', not on)
@@ -483,7 +485,7 @@ def from_vdb(path, v, old=()):
 
 def outdated(domain):
     v = snapshot.settings(domain)
-    return v.light_scene and domain.pyroflux.domain.lamp_key != color_key(v)
+    return v.use_lamps and domain.pyroflux.domain.lamp_key != color_key(v)
 
 
 def rebake(domain):

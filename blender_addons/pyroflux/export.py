@@ -131,16 +131,18 @@ class Bake:
         self.kind = kind
         self.uid = domain.session_uid
         self.original_frame = scene.frame_current
-        self.sim_start = min(scene.frame_start, props.frame_start)
+        self.sim_start = max(min(scene.frame_start, props.frame_start), props.start_frame)
         self.start = props.frame_start
         self.end = props.frame_end
+        if kind == 'VDB':  # nothing is stored before the start, images are empty there
+            self.start = max(self.start, self.sim_start)
         self.stride = 1 if kind == 'VDB' else props.frame_step  # volume sequences need every frame
         if kind == 'FLIPBOOK':
             tiles = props.flipbook_columns * props.flipbook_rows
             self.end = min(self.end, self.start + (tiles - 1) * self.stride)
         if self.end < self.start:
             raise ValueError("The end frame is before the start frame")
-        self.frame = self.sim_start
+        self.first = self.frame = min(self.sim_start, self.start)
         self.directory = bpy.path.abspath(props.output)
         if props.output.startswith("//") and not bpy.data.filepath:
             raise ValueError("Save the .blend file first, or choose an absolute output folder")
@@ -158,7 +160,7 @@ class Bake:
 
     @property
     def progress(self):
-        return (self.frame - self.sim_start) / max(1, self.end - self.sim_start + 1)
+        return (self.frame - self.first) / max(1, self.end - self.first + 1)
 
     def _path(self, suffix):
         return os.path.join(self.directory, f"{self.base}_{suffix}")
@@ -189,13 +191,16 @@ class Bake:
             raise RuntimeError("The domain was removed while baking")
         props = domain.pyroflux.domain
         self.time = (self.frame - self.sim_start) * scene.render.fps_base / scene.render.fps
+        if self.frame <= self.sim_start:
+            self.matrices.clear()  # what moved or burned before does not count
         frame = snapshot.take(scene, depsgraph, domain, self.time, self.matrices)
         if self.solver is None:
             self.solver = Solver(frame.grid)
         elif self.solver.dims != frame.grid.dims:
             raise RuntimeError("The size of the domain must not change while baking")
         self.solver.grid = frame.grid
-        self.solver.step(frame)
+        if self.frame >= self.sim_start:
+            self.solver.step(frame)
         index = self.frame - self.start
         if index >= 0 and index % self.stride == 0:
             ext = '.png' if props.image_format == 'PNG' else '.exr'
@@ -247,7 +252,8 @@ class Bake:
             props.baked_file, props.baked_start, props.baked_frames = first, self.start, len(self.files)
             lights.bake(domain, self.lamps, self.start)
             sparks.bake(domain, self.sparks, self.start)
-            props.lamp_key = lights.color_key(snapshot.settings(domain))
+            v = snapshot.settings(domain)
+            props.lamp_key = lights.color_key(v) if v.use_lamps else ""
             material.show_bake(domain)
         self.solver = None
         scene.frame_set(self.original_frame)

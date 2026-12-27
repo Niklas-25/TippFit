@@ -23,6 +23,7 @@ session = None
 last_error = ""
 _draw_handle = None
 _counter = itertools.count()
+_engines = {}  # render engine of each scene, to notice changes
 RESCAN = 15  # frames after which resting obstacles are looked up again in any case
 
 
@@ -52,6 +53,7 @@ class Session:
         self.scene_frame = None
         self.paused = False
         self.restart = False
+        self.empty = False  # the timeline is before the start frame
         self.fps = 0.0
         self.last_step = 0.0
         self.vram = 0
@@ -62,7 +64,15 @@ class Session:
                 return ob if ob.pyroflux.role == 'DOMAIN' else None
         return None
 
+    def clear(self):
+        """Empty until the simulation starts."""
+        self.reset()
+        self.ready, self.export_due = None, 0.0
+        self.scene_frame = None
+        self.empty = True
+
     def reset(self):
+        self.empty = False
         self.pending.clear()
         self.matrices.clear()
         self.colliders = None
@@ -72,6 +82,7 @@ class Session:
 
     def request(self, scene, depsgraph, domain):
         """Queue one frame."""
+        self.empty = False
         fps = scene.render.fps / scene.render.fps_base
         reuse = self.colliders if self.playback == 'LIVE' and self.frame % RESCAN else None
         frame = snapshot.take(scene, depsgraph, domain, self.frame / fps, self.matrices, reuse)
@@ -85,7 +96,7 @@ class Session:
         self.values = snapshot.settings(domain, now)
         self.rp = snapshot.render_params(scene, depsgraph, domain, now)
         self.viewport_scale = self.values.viewport_scale
-        key = (self.values.light_scene, lights.color_key(self.values))
+        key = (self.values.use_lamps, lights.color_key(self.values))
         if key != self.lamp_key:  # also while paused
             self.lamp_key, self.exported = key, -1
         material.sync(domain, self.values)
@@ -138,6 +149,13 @@ class Session:
 
     def show(self, domain):
         """Hand the last file to the volume object. Not allowed while drawing."""
+        if self.empty:
+            volume = domain.pyroflux.domain.volume
+            if volume is not None and volume.data.filepath:
+                material.show_file(domain, "", (), None)
+            while self.files:
+                remove_file(self.files.pop())
+            return
         if not self.files:
             return
         self.ready = None
@@ -243,10 +261,13 @@ def _tick():
 
 
 @persistent
-def _on_depsgraph(_scene, depsgraph):
+def _on_depsgraph(scene, depsgraph):
     """Objects have to be read again after any change that is not our own."""
     if bpy.app.is_job_running('RENDER'):
         return
+    if _engines.get(scene.session_uid, scene.render.engine) != scene.render.engine and session is None:
+        material.sync_all()  # EEVEE needs lamps, Cycles does not
+    _engines[scene.session_uid] = scene.render.engine
     if session is None:
         if any(isinstance(u.id, bpy.types.NodeTree) and u.id.bl_idname == nodes.TREE for u in depsgraph.updates):
             material.sync_all()  # links changed
@@ -278,9 +299,16 @@ def _on_frame(scene, depsgraph):
         stop()
         return
     try:
-        now, last = scene.frame_current, session.scene_frame
+        now, last, first = scene.frame_current, session.scene_frame, snapshot.first_frame(scene, domain)
+        if now < first and domain.pyroflux.domain.start_frame:
+            session.clear()
+            session.sync(scene, depsgraph, domain)
+            tag_redraw()
+            return
         session.sync(scene, depsgraph, domain)
-        if last is None or now <= scene.frame_start or now < last:
+        if last is None and now > first and session.empty:
+            last = first - 1  # jumped over the start
+        if last is None or now <= first or now < last:
             session.reset()
             session.request(scene, depsgraph, domain)
         elif now > last:

@@ -269,6 +269,25 @@ class PYROFLUX_OT_cycles_setup(bpy.types.Operator):
         return {'FINISHED'}
 
 
+class PYROFLUX_OT_use_gpu(bpy.types.Operator):
+    """Tick the graphics card and nothing else in Preferences > System > Cycles Render Devices, and render this scene with it"""
+    bl_idname = "pyroflux.use_gpu"
+    bl_label = "Render with the Graphics Card"
+
+    @classmethod
+    def poll(cls, context):
+        return 'cycles' in context.preferences.addons
+
+    def execute(self, context):
+        kind = tune.use_gpu()
+        if kind is None:
+            self.report({'ERROR'}, "Cycles finds no graphics card. Update its driver")
+            return {'CANCELLED'}
+        tune.renderer_settings(context.scene)
+        self.report({'INFO'}, f"Cycles renders with {', '.join(tune.cycles_devices()[0])} ({kind.title()})")
+        return {'FINISHED'}
+
+
 class PYROFLUX_OT_bake(_NeedsDomain, bpy.types.Operator):
     """Simulate the frame range and write files. Esc cancels"""
     bl_idname = "pyroflux.bake"
@@ -395,7 +414,7 @@ class PYROFLUX_OT_tune(_NeedsDomain, bpy.types.Operator):
 
 _classes = (
     PYROFLUX_OT_quick_setup, PYROFLUX_OT_apply_preset, PYROFLUX_OT_set_role, PYROFLUX_OT_add_force,
-    PYROFLUX_OT_nodes, PYROFLUX_OT_render, PYROFLUX_OT_cycles_setup, PYROFLUX_OT_bake_light, PYROFLUX_OT_tune,
+    PYROFLUX_OT_nodes, PYROFLUX_OT_render, PYROFLUX_OT_cycles_setup, PYROFLUX_OT_use_gpu, PYROFLUX_OT_bake_light, PYROFLUX_OT_tune,
     PYROFLUX_OT_start, PYROFLUX_OT_stop, PYROFLUX_OT_reset, PYROFLUX_OT_pause, PYROFLUX_OT_bake,
     PYROFLUX_OT_benchmark)
 
