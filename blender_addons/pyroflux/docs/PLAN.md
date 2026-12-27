@@ -162,7 +162,17 @@ Rechenzeit für gleiches Rauschen, Version 0.5 gegen 0.4, nur auf dem Prozessor 
 | Explosion, Kamera B | $40\,\%$ | $27\,\%$ |
 
 Dazu kommen ein statt zwei Volumen-Bounces (Rauchszene: $56\,\%$ der Zeit, $6\,\%$ dunkler), *Persistent Data* (3,4 statt 4,2 s
-je Bild am Haus, gleiches Bild) und 256 statt 4096 Samples mit Denoising. Auf einer Grafikkarte ist das noch nicht gemessen.
+je Bild am Haus, gleiches Bild) und 256 statt 4096 Samples mit Denoising.
+
+Alles zusammen, ein ganzes Bild mit den Einstellungen von *Set Up Cycles* der jeweiligen Version ($192 \times 108$ Pixel, Prozessor,
+gebackene Volumen, Abweichung vom Referenzbild mit 1500 Samples als RMSE der Anzeigewerte):
+
+| Szene, Bild 40, Kamera A | 0.4 | 0.5 | Gewinn | Abweichung 0.4 und 0.5 |
+|---|---|---|---|---|
+| Feuer im Ofen | 28,7 s | 6,3 s | $4{,}6\times$ | 0,012 und 0,014 |
+| Brennendes Haus | 53,2 s | 6,4 s | $8{,}3\times$ | 0,027 und 0,025 |
+
+Auf einer Grafikkarte ist das noch nicht gemessen.
 
 **Lampen** bleiben für Domains unter 50 cm, für EEVEE und für eigene Lichtstärken. Ein Strahl trifft eine Kerzenflamme sonst
 zu selten, denn Cycles sampelt leuchtende Volumen nicht gezielt, ein Strahl muss die Flamme zufällig
