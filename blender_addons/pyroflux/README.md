@@ -68,7 +68,7 @@ Ruß, der gelb bis rot glüht, beim Abkühlen dunkler wird und verdeckt, was hin
 
 ## Feuer später starten
 
-- **Ganze Simulation:** *Simulation > Start Frame* auf das gewünschte Bild setzen. Davor ist die Domain leer, es wird
+- **Ganze Simulation:** *Start Frame* oben im Reiter **PyroFlux** auf das gewünschte Bild setzen. Davor ist die Domain leer, es wird
   nichts gerechnet, gespeichert oder beleuchtet. 0 heißt: von Anfang an.
 - **Einzelner Emitter:** *Emit* im Emitter-Node (oder im Seitenpanel) mit Keyframes ein- und ausschalten. Maus über das
   Häkchen, `I` drücken. *Delay* und Stöße einer Explosion zählen ab dem Einschalten. So zündet ein Feuer nach dem anderen.
