@@ -24,7 +24,7 @@ const App = (() => {
     (extraEnter[name] || []).forEach(f => { try { f(); } catch (e) { console.warn(e); } });   // v2.2: zusätzliche Beobachter
     if (document.activeElement && document.activeElement.blur && document.activeElement.tagName !== 'BODY') document.activeElement.blur();
     window.scrollTo(0, 0);
-    if (GAME_SCREENS.includes(name) && typeof Play !== 'undefined') Play.begin();
+    if (GAME_SCREENS.includes(name) && typeof Play !== 'undefined') { Play.begin(); if (typeof Ansage !== 'undefined') Ansage.start(); }
     announce(name);
     if (changed) guard();
   }

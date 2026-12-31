@@ -58,7 +58,10 @@ const Store = {
   },
   // Gibt true zurück, wenn gespeichert wurde. Ist der Speicher voll, werden zuerst alte Runden platzsparender
   // abgelegt und es wird noch einmal versucht. Hilft das nicht, meldet Store.onFail das Problem.
+  // Während einer Anleitung wird nichts gespeichert (siehe js/tour.js)
+  frozen: null,
   set(key, value) {
+    if (Store.frozen && Store.frozen(key)) return true;
     if (Store.write(key, value)) return true;
     if (typeof History !== 'undefined' && key !== 'history' && key !== 'historyArchive' && History.makeRoom() && Store.write(key, value)) return true;
     Store.full = true;
@@ -66,6 +69,7 @@ const Store = {
     return false;
   },
   remove(key) {
+    if (Store.frozen && Store.frozen(key)) return;
     if (key === 'history' || key === 'historyArchive') History.forget();
     if (Store.mem) { Store.mem.set(key, 'null'); return; }
     try { localStorage.removeItem('tippfit_' + key); } catch (e) {}
@@ -94,7 +98,7 @@ const Store = {
 
 // ---------- Einstellungen ----------
 const Settings = {
-  defaults: { theme: 'system', music: 50, sfx: 70, sfxPack: 'classic', latency: 0, dailyGoal: 20, bgm: 'off', motion: 'on', perf: 'off', perfDetail: 50, perfFps: 30, bgInGame: 'off', liveSky: 'off', beatEngine: 'quasar53', beatEngineOrbit: 'quasar53', syncSong: 0, kids: 'auto', clickGuard: 400, autoLevel: 'on', keyboardLayout: 'de', maxTempo: 'open' },
+  defaults: { theme: 'system', music: 50, sfx: 70, sfxPack: 'classic', latency: 0, dailyGoal: 20, bgm: 'off', motion: 'on', perf: 'off', perfDetail: 50, perfFps: 30, bgInGame: 'off', liveSky: 'off', beatEngine: 'quasar53', beatEngineOrbit: 'quasar53', syncSong: 0, kids: 'auto', clickGuard: 400, autoLevel: 'on', keyboardLayout: 'de', maxTempo: 'open', readAid: 'off', announce: 'sr' },
   // Animationen im Menü: 'on' (Standard), 'off' oder 'system' (wie „Bewegung reduzieren“ im Betriebssystem)
   motionOff() { const m = this.get().motion; return m === 'off' || (m === 'system' && matchMedia('(prefers-reduced-motion: reduce)').matches); },
   get() {
@@ -123,6 +127,7 @@ const Settings = {
     const same = root.dataset.theme === t && root.dataset.fxTheme === t && !!root.dataset.motion && root.dataset.motion !== mo;
     root.dataset.theme = t;
     root.dataset.motion = mo;
+    if (typeof Readable !== 'undefined') Readable.apply();   // Schriftfarben passend zum Design
     // v2.0: Nur „Animation an/aus“ geändert → Bild NICHT neu aufbauen (kein harter Schnitt):
     // die Hintergrund-Engine friert das aktuelle Bild ein, CSS-Animationen pausieren und Störendes blendet weich aus.
     if (same) return;
@@ -312,7 +317,7 @@ const Checksum = (() => {
 const HISTORY_DETAIL = 1000;
 const MAX_TRACKS = 1024;   // eigene Strecken im Planeten-Tanz
 // Einstellungen und Anzeigen, die nicht in „settings“ stehen, aber mit in die Sicherung gehören
-const PREF_KEYS = /^(navbar|layout|keycolors|lessonOptions|profile_(widgets|open|box)|chart_range|weak_int|perfHint|welcomeDone|introSeen|tourDone|raceSeen|flightSeen|finaleShown|tutorDone|autoLevel|scan_\w+|bgx_(?!dayOffset_tmp$|dayWx$)\w+)$/;
+const PREF_KEYS = /^(navbar|layout|keycolors|lessonOptions|profile_(widgets|open|box)|chart_range|weak_int|perfHint|welcomeDone|introSeen|tourDone|toursDone|gripSeen|raceSeen|flightSeen|finaleShown|tutorDone|autoLevel|scan_\w+|bgx_(?!dayOffset_tmp$|dayWx$)\w+)$/;
 const HISTORY_STEPS = [HISTORY_DETAIL, 500, 200, 50];
 
 // v3.0: Tipp-Abenteuer, Geheimnisse und Wörter am Himmel aus einer Sicherungsdatei (geprüft, beim Zusammenführen vereinigt)

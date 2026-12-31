@@ -37,6 +37,9 @@ function load(files) {
   ctx.window = ctx;
   ctx.addEventListener = noop;
   vm.createContext(ctx);
+  // Kleine Platzhalter für Teile, die nur mit Bildschirm Sinn haben (js/play.js, js/readable.js)
+  if (!files.includes('js/play.js')) ctx.Play = { peek: {}, spot: () => ({}), hit: () => false, handy: () => false };
+  if (!files.includes('js/readable.js')) ctx.Readable = { apply: noop, parse: () => [0, 0, 0], ratio: () => 5 };
   for (const f of files) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
   ctx.get = expr => vm.runInContext(expr, ctx);
   return ctx;

@@ -377,6 +377,7 @@ const Lessons = (() => {
 
   // ---------- Üben ----------
   function start(levelIndex, fresh) {
+    if (window.Tour && Tour.active()) { begin(levelIndex, null); return; }
     if (!Profile.require(() => start(levelIndex, fresh))) return;
     const id = LEVELS[levelIndex].id, d = draft();
     if (d && d.id === id && !fresh) {
@@ -425,6 +426,8 @@ const Lessons = (() => {
   let _ws = null;
   const wordSet = () => _ws || (_ws = new Set(WORDS.concat(TEXTS.slice(0, 35).flatMap(t => t.text.replace(/[.,!?;:"]/g, '').split(' ')))));
 
+  // Für die Schritt-für-Schritt-Anleitung (js/tour.js): Welche Taste ist dran, und wo steht sie?
+  Play.peek.lesson = () => (s && s.text && s.pos < s.text.length ? { key: s.text[s.pos], ready: true, hits: s.chars, el: s.spans[s.pos] } : null);
   function loadPart() {
     const p = s.parts[s.part];
     if (!s.partInit) { s.partInit = true; setupHands(); $('lesson-shift').classList.add('hidden'); }

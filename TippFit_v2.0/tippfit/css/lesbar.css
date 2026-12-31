@@ -1,0 +1,82 @@
+/* =====================================================================
+   GUT LESBAR: Regeln, die in jedem Design gelten (Farben kommen aus js/readable.js)
+   ===================================================================== */
+.topbar, .hero-main { background: linear-gradient(135deg, var(--fill-1), var(--fill-2)); color: var(--on-fill, #fff); }
+.btn.primary { text-shadow: none; }
+.profile-form label, .profile-form .field::placeholder { opacity: 1; }
+
+/* Einleitungen, Überschriften und Finger-Hinweis stehen auf dem Hintergrundbild: halbdurchsichtige Fläche in der Farbe der Kästen */
+:root:not([data-theme="light"], [data-theme="dark"]) .screen > :is(.lead, .lesson-part, h1, h2, h3, .hint, .picker-info, p):not(:empty):not(.panel) {
+  width: fit-content; max-width: min(100%, 780px); margin-inline: auto; padding: 5px 16px; border-radius: 14px; background: var(--panel-glass, var(--panel));
+}
+.screen > .finger-hint:not(:empty), .screen .finger-hint:not(:empty) { width: fit-content; margin-inline: auto; padding: 5px 16px; border-radius: 12px; background: var(--panel); color: var(--text); }
+
+/* Karten der Startseite */
+.menu-card .mc-train { flex: 0 0 auto; }
+.hb[data-block=modes][data-size=s] .menu-card .mc-train { flex: 1 1 100%; margin: 0; padding: 0 0 2px 54px; }
+.hb[data-block=modes][data-size=s] .menu-card .rec { margin: 0; }
+@container (max-width: 420px) {
+  .hb[data-block=modes]:not([data-size=s]) .menu-card.feature { display: flex; flex-direction: column; }
+  .hb[data-block=modes]:not([data-size=s]) .menu-card.feature .art { height: 110px; }
+}
+
+/* Menüleiste: je enger, desto weniger Beschriftung (Stufe setzt js/readable.js) */
+:root:is([data-tight="1"], [data-tight="2"], [data-tight="3"], [data-tight="4"], [data-tight="5"]) .nav-main button small:not(:has(.coin-chip)) { display: none; }
+:root:is([data-tight="2"], [data-tight="3"], [data-tight="4"], [data-tight="5"]) .nav-icon .lbl { display: none; }
+:root:is([data-tight="3"], [data-tight="4"], [data-tight="5"]) #player-name-display { display: none; }
+:root:is([data-tight="4"], [data-tight="5"]) :is(.logo-txt, .nav-main button small) { display: none; }
+:root:is([data-tight="4"], [data-tight="5"]) .nav-main button { padding: 6px 8px; }
+:root[data-tight="5"] .nav-main button .lbl { display: none; }
+:root[data-tight="5"] .topbar { flex-wrap: wrap; justify-content: center; }
+
+/* Niedrige Fenster und starker Zoom: Leisten nicht festhalten, sie würden sonst fast alles verdecken */
+html { scroll-padding: 84px 0 96px; }
+@media (max-height: 480px) { .setup-bar, .topbar { position: static; } html { scroll-padding: 8px; } }
+main { overflow-wrap: anywhere; }
+body:not(.bg-stage) main { padding-bottom: 84px; }
+
+/* Deko-Werkzeuge des Designs nur dort zeigen, wo neben dem Inhalt Platz ist */
+@media (max-width: 1700px) { body:not(.bg-stage):is([data-screen=setup], [data-screen=settings], [data-screen=shop], [data-screen=progress], [data-screen=profile], [data-screen=achievements]) .bg-tools:not(.solar-tools) { display: none; } }
+.bg-tools.paper-tools { grid-template-columns: repeat(3, auto); } .bg-tools.paper-tools button { width: auto; min-width: 38px; padding: 0 6px; color: #2c2838; }
+
+/* Lesehilfe: ruhige Schrift, mehr Abstand */
+:root[data-read="on"] { font-size: 112.5%; --font: "Atkinson Hyperlegible", Verdana, sans-serif; --mono: "Atkinson Hyperlegible Mono", Consolas, monospace; }
+:root[data-read="on"] body { font-family: var(--font); letter-spacing: .035em; word-spacing: .14em; line-height: 1.65; }
+:root[data-read="on"] :is(h1, h2, h3, h4, p, li, small, button, label, input, select, textarea, summary, td, th) { font-family: var(--font); letter-spacing: .035em; word-spacing: .14em; }
+:root[data-read="on"] :is(p, li, .lead, .hint, .info-txt) { line-height: 1.7; text-align: left; }
+:root[data-read="on"] .type-text { font-family: var(--mono); letter-spacing: .06em; line-height: 2.1; }
+
+/* Windows-Kontrastmodus: Windows entfernt alle Hintergrundfarben, deshalb Rahmen und Linien */
+@media (forced-colors: active) {
+  .type-text .current { outline: 3px solid Highlight; outline-offset: 1px; text-decoration: underline 3px; }
+  .type-text .wrong, .type-text .had-error, .rv-sub, .rv-ext { text-decoration: line-through 2px; }
+  .type-text .miss { text-decoration: underline wavy 2px; }
+  .seg label:has(input:checked), .chip.sel, .goal-chip.on, .pack.sel, .shop-cat.sel, .avatar-btn.sel, .chart-tabs button.active, .chart-range button.active, .nav button.active, .nav-main button.active, [aria-pressed=true], [aria-checked=true], [aria-selected=true] { outline: 3px solid Highlight; outline-offset: -3px; }
+  .kb-key { forced-color-adjust: none; border: 1px solid CanvasText; }
+  .kb-key.target { outline: 4px solid Highlight; outline-offset: 1px; } .kb-key.pressed-bad { text-decoration: line-through 3px; }
+  .btn, .panel, .menu-card, .modal-box, .overlay-box { border: 1px solid ButtonText; }
+  .progress-bar div, .level-bar .bar div, .st-bar > div, .road-fill { forced-color-adjust: none; background: Highlight; }
+  .words-text .w.cur, .words-text .w.current { outline: 3px solid Highlight; }
+}
+
+/* Einzelne Stellen */
+::placeholder { color: var(--muted); opacity: 1; }
+.keyboard.picker .kb-key.selectable:not(.on) { color: #2a3442; }
+.res-achievements .ach-chip, details .ach-chip, .ach-chip { color: var(--text); }
+:root:not([data-theme="light"], [data-theme="dark"]) #setup-title { padding: 5px 14px; border-radius: 14px; background: var(--panel-glass, var(--panel)); }
+#modal .kb-key { background-image: none !important; color: #1b2433; }
+
+/* Anleitungen (js/tour.js) */
+.touring, .touring * { cursor: default; } .touring .tour-bubble button { cursor: pointer; }
+.tour-bubble.tour-v2 { width: min(370px, calc(100vw - 20px)); max-width: none; box-sizing: border-box; border: 3px solid var(--fill-1); z-index: 10002; font-size: 1.02rem; }
+.tour-v2 .tour-say p { margin: 0 0 8px; } .tour-v2 .tour-do { font-weight: 800; font-size: 1.12rem; color: var(--primary-text); }
+.tour-v2 .tour-bad { color: var(--bad-text); font-weight: 700; } .tour-v2 .tour-left { color: var(--muted); font-size: .92rem; }
+.tour-v2 .tour-foot { flex-wrap: wrap; } .tour-bar { flex: 1 1 100%; height: 6px; border-radius: 6px; background: var(--border); overflow: hidden; } .tour-bar i { display: block; height: 100%; background: var(--fill-1); }
+.tour-shade { z-index: 10000; box-shadow: 0 0 0 4px #ffd166, 0 0 26px 6px rgba(255, 209, 102, .8), 0 0 0 9999px rgba(10, 16, 30, .66); }
+.tour-ring { position: fixed; z-index: 10001; pointer-events: none; border: 4px solid #ffd166; border-radius: 12px; box-shadow: 0 0 18px 4px rgba(255, 209, 102, .9); }
+.tour-bubble.nudge { animation: tour-nudge .35s; } @keyframes tour-nudge { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
+:root[data-motion="off"] .tour-bubble.nudge { animation: none; outline: 4px solid #ffd166; }
+.help-h { margin: 14px 0 8px; text-align: center; } .help-all { display: block; margin: 0 auto 10px; } .help-tours { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; } .how-list { text-align: left; line-height: 1.7; }
+/* Pause- und Startfenster im Spiel: Die Knöpfe bleiben auch in niedrigen Fenstern sichtbar, nur der Text darüber wird gerollt */
+.overlay-box { max-height: 100%; box-sizing: border-box; overflow: auto; } .overlay-box > .actions { position: sticky; bottom: 0; z-index: 2; margin: 8px -22px 0; padding: 10px 22px; background: var(--panel); border-top: 1px solid var(--border); }
+.overlay { padding: 6px; box-sizing: border-box; }

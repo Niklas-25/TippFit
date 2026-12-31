@@ -148,7 +148,7 @@ const Orbit = (() => {
       for (const v of [0, -0.45, 0.5, -0.68]) { col = v ? shade(base, v) : base; if (!taken.some(c => near(c, col))) break; second = true; }
       if (col !== base) second = true;
       taken.push(col);
-      out[k] = { col, text: lum(col) > 0.55 ? '#1b2433' : '#ffffff', second, ord: i + 1 };
+      out[k] = { col, text: Readable.ratio(Readable.parse(col), [20, 24, 34]) >= Readable.ratio(Readable.parse(col), [255, 255, 255]) ? '#141822' : '#ffffff', second, ord: i + 1 };
     });
     return out;
   }
@@ -1195,6 +1195,13 @@ const Orbit = (() => {
     if (s.lives <= 0) fail();
     hud();
   }
+  // Für die Schritt-für-Schritt-Anleitung (js/tour.js): Welche Taste ist dran, und wo steht sie?
+  Play.peek.orbit = () => {
+    if (!s || s.over || !s.running || s.finished || s.failWait) return null;
+    const n = s.tiles[s.cur + 1]; if (!n || !s.geo) return null;
+    const c = s.counts, z = s.geo.U * 1.1;
+    return { key: n.key, ready: n.T - gt() < 0.03, hits: c.perfect + c.early + c.late + c.vearly + c.vlate, rect: Play.spot(canvas, s.geo.x(n.x) - z / 2, s.geo.y(n.y) - z / 2, z, z) };
+  };
   function showTarget() {
     const n = s.tiles[s.cur + 1];
     const key = n ? n.key : '';
@@ -1333,6 +1340,7 @@ const Orbit = (() => {
       for (const k of s.level.shakes) { const dt = g - k.t; if (dt >= 0 && dt < 0.7) { const f = (1 - dt / 0.7) ** 2 * k.amp * U * 0.12; ox += Math.sin(dt * 71) * f; oy += Math.cos(dt * 53) * f; } }
     }
     const sx = x => W / 2 + (x - cam.x) * U + ox, sy = y => H / 2 + (y - cam.y) * U + oy;
+    s.geo = { x: sx, y: sy, U };
     const time = performance.now() / 1000;
     drawBg(ctx, W, H, s.skin, time, cam.x * U * 0.05, cam.y * U * 0.05);
     // Weg-Linie

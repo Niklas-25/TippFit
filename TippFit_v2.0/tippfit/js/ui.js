@@ -1,7 +1,7 @@
 // =====================================================================
 // VERSION 20: BEDIENUNG
 //  • Menüband: der aktive Bereich ist markiert
-//  • ❓ Hilfe: „Was finde ich wo?“ und eine kurze Tour durch das Menüband
+//  • ❓ Hilfe: „Was finde ich wo?“ und die Schritt-für-Schritt-Anleitungen (js/tour.js)
 //  • ⓘ-Knöpfe: Hinweistexte sind eingeklappt und erscheinen erst auf Klick
 // =====================================================================
 
@@ -65,58 +65,23 @@ const Nav = (() => {
     ['profile', '👤', 'Profil', 'Name, Klasse, Profilbild, Statistik, Kalender, die Garage für dein Rennauto und die Werkstatt für deinen Papierflieger.']
   ];
   function help() {
-    App.modal(`<h2>❓ Was finde ich wo?</h2>
+    App.modal(`<h2>❓ Hilfe</h2>
+      ${Tour.helpHTML()}
+      <h3 class="help-h">🗺️ Was finde ich wo?</h3>
       <p class="muted" style="text-align:center;margin:0">Oben im Menüband sind alle Bereiche. Der Bereich, in dem du gerade bist, ist weiß hinterlegt.</p>
       <div class="help-map">${AREAS.map(([id, ic, t, d]) => `<button class="help-card" data-help-go="${id}"><span class="hi">${ic}</span><span><b>${t}</b><small>${d}</small></span></button>`).join('')}</div>
-      <p class="muted" style="font-size:.9rem;margin:10px 0 0">💡 Kleine <span class="info-i" style="pointer-events:none">i</span>-Knöpfe neben Überschriften zeigen eine Erklärung, wenn du sie anklickst. Mit <kbd>Esc</kbd> hältst du jedes Spiel an.</p>`,
-      [{ label: '🧭 Kurze Tour', cls: 'secondary', fn: tour }, { label: '👋 Einführung', cls: 'secondary', fn: () => { Welcome.open(); } }, { label: 'Schließen', cls: 'primary', esc: true }],
-      box => box.querySelectorAll('[data-help-go]').forEach(b => b.onclick = () => { App.closeModal(); App.show(b.dataset.helpGo); }));
-  }
-
-  // ---------- Tour: Schritt für Schritt durch das Menüband ----------
-  const STEPS = [
-    ['.nav-main [data-tab=home]', '🏠 Start', 'Hier sind die Lektionen und alle Spiele. Klick auf ein Spiel, stell es ein und drück unten auf „Los geht\'s!“.'],
-    ['.nav-main [data-tab=progress]', '📈 Fortschritt', 'Hier siehst du, wie du besser wirst – jede Runde als Punkt im Diagramm.'],
-    ['.nav-main [data-tab=achievements]', '🏅 Erfolge', 'Abzeichen sammeln! Manche schalten neue Designs frei.'],
-    ['.nav-main [data-tab=shop]', '🛍️ Shop', 'Für gutes Üben bekommst du 🪙 Münzen. Hier gibst du sie aus – jedes Design kannst du vorher ansehen.'],
-    ['.nav-side [data-tab=settings]', '⚙️ Einstellungen', 'Ton, Design und sogar das Layout der Startseite kannst du hier selbst bestimmen.'],
-    ['.nav-side [data-tab=profile]', '👤 Dein Profil', 'Name, Klasse, Profilbild und deine Statistik.'],
-    ['#nav-help', '❓ Hilfe', 'Wenn du etwas nicht findest: einfach hier klicken.']
-  ];
-  let tourEls = null;
-  function tourEnd() { if (tourEls) { tourEls.forEach(e => e.remove()); tourEls = null; } document.removeEventListener('keydown', tourKey, true); }
-  function tourKey(e) { if (e.key === 'Escape') { e.stopPropagation(); tourEnd(); } }
-  function tour() {
-    tourEnd();
-    const shade = document.createElement('div'); shade.className = 'tour-shade';
-    const bub = document.createElement('div'); bub.className = 'tour-bubble'; bub.setAttribute('role', 'dialog'); bub.setAttribute('aria-label', 'Kurze Tour');
-    document.body.append(shade, bub); tourEls = [shade, bub];
-    document.addEventListener('keydown', tourKey, true);
-    let i = 0;
-    const step = () => {
-      const [sel, t, txt] = STEPS[i];
-      const el = document.querySelector(sel);
-      if (!el || !el.offsetParent) { if (++i < STEPS.length) return step(); return tourEnd(); }
-      const r = el.getBoundingClientRect();
-      Object.assign(shade.style, { left: r.left - 6 + 'px', top: r.top - 6 + 'px', width: r.width + 12 + 'px', height: r.height + 12 + 'px' });
-      bub.innerHTML = `<h4>${t}</h4><p>${txt}</p><div class="tour-foot"><span class="tour-dots">${i + 1} / ${STEPS.length}</span>
-        <span><button class="btn small secondary" data-t="x">Beenden</button> <button class="btn small primary" data-t="n">${i === STEPS.length - 1 ? 'Fertig ✓' : 'Weiter ▶'}</button></span></div>`;
-      const bw = 340, left = Math.max(10, Math.min(innerWidth - bw - 10, r.left + r.width / 2 - bw / 2));
-      Object.assign(bub.style, { left: left + 'px', top: r.bottom + 16 + 'px' });
-      bub.querySelector('[data-t=x]').onclick = tourEnd;
-      bub.querySelector('[data-t=n]').onclick = () => { if (++i < STEPS.length) step(); else { tourEnd(); Store.set('tourDone', true); } };
-      bub.querySelector('[data-t=n]').focus();
-    };
-    step();
+      <p class="muted" style="font-size:.9rem;margin:10px 0 0">💡 Kleine <span class="info-i" style="pointer-events:none">i</span>-Knöpfe neben Überschriften zeigen eine Erklärung, wenn du sie anklickst. Mit <kbd>Esc</kbd> hältst du jedes Spiel an. <button type="button" class="link-btn" data-teacher>Für Lehrkräfte</button></p>`,
+      [{ label: '👋 Einführung', cls: 'secondary', fn: () => { Welcome.open(); } }, { label: 'Schließen', cls: 'primary', esc: true }],
+      box => { Tour.bind(box); box.querySelectorAll('[data-help-go]').forEach(b => b.onclick = () => { App.closeModal(); App.show(b.dataset.helpGo); }); });
   }
 
   function init() {
     const orig = App.show;
-    App.show = function (name) { const r = orig.apply(this, arguments); mark(name); if (tourEls) tourEnd(); return r; };
+    App.show = function (name) { const r = orig.apply(this, arguments); mark(name); return r; };
     mark(App.current());
     const h = document.getElementById('nav-help');
     if (h) h.addEventListener('click', help);
-    window.addEventListener('resize', () => { if (tourEls) tourEnd(); });
+    window.addEventListener('resize', () => { });
   }
-  return { init, help, tour, mark };
+  return { init, help, mark };
 })();

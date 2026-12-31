@@ -213,6 +213,15 @@ const Story = (() => {
     showChoices();
   }
 
+  // Für die Schritt-für-Schritt-Anleitung (js/tour.js): Welche Taste ist dran, und wo steht sie?
+  Play.peek.story = () => {
+    if (!s || s.over) return null;
+    if (s.phase === 'choice') { const o = openOpts().find(x => low(x.c.w).startsWith(s.choice)); return o ? { key: low(o.c.w)[s.choice.length], ready: true, choice: true, hits: s.chars, el: $('story-choices') } : null; }
+    return s.phase === 'text' && !s.below ? { key: s.text[s.pos], ready: true, hits: s.chars, el: s.spans[s.pos] } : null;
+  };
+
+  Play.peek.story.skip = () => { if (s && s.phase === 'text' && !s.below) { s.pos = s.text.length; s.spans.forEach(e => { e.className = 'done'; }); endOfText(); } };
+
   // ---------- Kreuzung ----------
   const low = t => t.toLowerCase();
   const MAGIC = { abrakadabra: 'zauber', simsalabim: 'zauber', hokuspokus: 'zauber', pizza: 'pizza', nein: 'nein', hallo: 'autor', autor: 'autor' };

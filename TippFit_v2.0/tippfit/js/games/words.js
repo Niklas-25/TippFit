@@ -94,6 +94,13 @@
     ask('⏸ Runde beenden?', elapsed() < 30 ? 'Die Runde ist noch kürzer als 30 Sekunden und wird nicht gespeichert.' : 'Du bekommst dann die Auswertung bis hierher.', '✖ Beenden', () => finish(true));
   }
 
+  // Für die Schritt-für-Schritt-Anleitung (js/tour.js): Welche Taste ist dran, und wo steht sie?
+  Play.peek.words = () => {
+    if (!s || s.done) return null;
+    const w = s.words[s.idx] || '', v = $('words-input').value;
+    return { key: v === w ? ' ' : w.startsWith(v) ? w[v.length] : 'Backspace', ready: true, hits: s.keystrokes, el: $('words-input') };
+  };
+
   // ---------- Start ----------
   function start(config) {
     cfg = config || cfg;

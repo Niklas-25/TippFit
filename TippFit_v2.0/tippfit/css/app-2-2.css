@@ -154,7 +154,7 @@ html { -webkit-tap-highlight-color: transparent; }
 .pc-tog:focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
 .pc-tog:hover .pc-arrow { background: color-mix(in srgb, var(--primary) 18%, transparent); }
 .pc-t { min-width: 0; }
-.pc-arrow { flex: 0 0 auto; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; font-size: .9rem; color: var(--primary);
+.pc-arrow { flex: 0 0 auto; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; font-size: .9rem; color: var(--primary-text, var(--primary));
   background: color-mix(in srgb, var(--primary) 10%, transparent); transition: transform .2s ease, background .15s; }
 .pc.pc-closed .pc-arrow { transform: rotate(-90deg); }
 .pc .pc-body { margin-top: 10px; }
@@ -162,7 +162,7 @@ html { -webkit-tap-highlight-color: transparent; }
 .pc.pc-closed { padding-top: 14px; padding-bottom: 14px; }
 details.st-sec > summary.st-h { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; border-radius: 8px; }
 details.st-sec > summary.st-h::-webkit-details-marker { display: none; }
-details.st-sec > summary.st-h::after { content: '▾'; margin-left: auto; color: var(--primary); transition: transform .2s; }
+details.st-sec > summary.st-h::after { content: '▾'; margin-left: auto; color: var(--primary-text, var(--primary)); transition: transform .2s; }
 details.st-sec:not([open]) > summary.st-h::after { transform: rotate(-90deg); }
 details.st-sec > summary.st-h:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .pc-arrow, details.st-sec > summary.st-h::after { transition: none; } }
@@ -212,7 +212,7 @@ details.st-sec > summary.st-h { font-weight: 800; font-size: 1.05rem; padding: 4
 .pt-l { font-weight: 700; color: var(--muted); }
 .pt-btns { display: flex; flex-wrap: wrap; gap: 4px; }
 .prof-tools button { font: 600 .74rem/1.2 inherit; padding: 3px 9px; border-radius: 999px; cursor: pointer; color: var(--text); background: transparent; border: 1px solid var(--border); }
-.prof-tools button[aria-pressed=true] { background: var(--primary); color: #fff; border-color: var(--primary); }
+.prof-tools button[aria-pressed=true] { background: var(--fill-1, var(--primary)); color: var(--on-fill, #fff); border-color: var(--primary); }
 .prof-tools button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .pt-reset { margin-left: auto; }
 .pt-hint { flex-basis: 100%; color: var(--muted); font-size: .72rem; }

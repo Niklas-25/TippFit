@@ -96,6 +96,9 @@ const Flight = (() => {
     App.setKeyHandler(onKey); cancelAnimationFrame(rafId); rafId = requestAnimationFrame(loop);
   }
 
+  // Für die Schritt-für-Schritt-Anleitung (js/tour.js): Welche Taste ist dran, und wo steht sie?
+  Play.peek.flight = () => (s && !s.over && s.phase !== 'land' ? { key: s.text[s.pos], ready: true, hits: s.chars, el: s.spans[s.pos] } : null);
+
   // ---------- Tippen ----------
   // Tempo aus den letzten Anschlägen (Anschläge je Minute); eine Pause lässt es sofort sinken
   function pace(now) {

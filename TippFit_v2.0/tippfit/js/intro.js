@@ -36,11 +36,12 @@ const GameIntro = (() => {
     const body = lead.querySelector('.sl-body');
     if (body && !body.querySelector('.sl-train')) body.insertAdjacentHTML('beforeend', `<span class="sl-train">🎯 <b>Das trainierst du:</b> ${I.text}</span>`);
     document.querySelectorAll('.gi-card').forEach(e => e.remove());
-    if (seen(id)) return;
+    if (seen(id) || Tour.active()) return;
     const head = document.querySelector('#screen-setup .setup-head'); if (!head) return;
     const card = document.createElement('div'); card.className = 'gi-card'; card.setAttribute('role', 'note'); card.setAttribute('aria-label', 'Einführung');
-    card.innerHTML = `<div class="gi-ic" aria-hidden="true">${I.icon}</div><div class="gi-tx"><b>Neu hier? Kurz erklärt: ${I.skill}</b><p>${I.text}</p><p class="gi-tip">💡 ${I.tip}</p></div><button type="button" class="btn small primary gi-ok">Verstanden 👍</button>`;
+    card.innerHTML = `<div class="gi-ic" aria-hidden="true">${I.icon}</div><div class="gi-tx"><b>Neu hier? Kurz erklärt: ${I.skill}</b><p>${I.text}</p><p class="gi-tip">💡 ${I.tip}</p></div><button type="button" class="btn small primary gi-ok">Verstanden 👍</button><button type="button" class="btn small secondary gi-show">🧭 Zeig es mir</button>`;
     head.after(card);
+    card.querySelector('.gi-show').onclick = () => { mark(id); Tour.start(id); };
     card.querySelector('.gi-ok').onclick = () => { mark(id); card.classList.add('out'); setTimeout(() => card.remove(), 300); const st = document.getElementById('setup-start') || document.querySelector('#screen-setup .btn.primary'); if (st) st.focus(); };
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', cards); else setTimeout(cards);

@@ -70,5 +70,9 @@ const Play = (() => {
   }
   function send(ch) { tapped = true; note(); App.press(ch); return ch; }
 
-  return { begin, hit, practice, activeSeconds, running, handy, tapDown, tapped: () => tapped, stopped: () => dead, IDLE };
+  // ---------- Anleitung: Jedes Spiel meldet hier, welche Taste gerade dran ist ----------
+  const peek = {};
+  const spot = (canvas, x, y, w, h) => { const r = canvas.getBoundingClientRect(); return { left: r.left + x, top: r.top + y, width: w, height: h }; };
+
+  return { peek, spot, begin, hit, practice, activeSeconds, running, handy, tapDown, tapped: () => tapped, stopped: () => dead, IDLE };
 })();

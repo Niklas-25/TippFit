@@ -30,6 +30,7 @@
   <link rel="stylesheet" href="css/v30.css">
   <link rel="stylesheet" href="css/v31.css">
   <link rel="stylesheet" href="css/v101.css">
+  <link rel="stylesheet" href="css/lesbar.css">
 </head>
 <body data-screen="home">
   <div id="theme-fx" aria-hidden="true"></div>
@@ -640,7 +641,7 @@
         <p class="coin-example">📝 <b>Beispiel:</b> Eine Ballon-Runde mit 900 richtigen Anschlägen und 96 % Genauigkeit bringt 900 ÷ 300 × 1 = <b>3 Münzen</b>. Mit 98 % wären es 3,6.</p>
         <p class="muted">⚡ Bei der Blitz-Reaktion zählt jeder Treffer doppelt (dort tippt man weniger Buchstaben pro Minute), auch Planeten-Tanz, Takt-Tasten und Lektionen haben einen kleinen Ausgleich. So sind alle Spiele gleich viel wert – der einzige Trick ist gutes, regelmäßiges Üben. Designs, Sounds und Hintergründe aus den Erfolgen gibt es weiterhin durch Leistung.</p>
       </details>
-      <div id="shop-tabs" class="shop-cats" role="tablist" aria-label="Bereiche im Shop"></div>
+      <div id="shop-tabs" class="shop-cats" role="group" aria-label="Bereiche im Shop"></div>
       <div class="panel shop-panel">
         <div id="shop-items"></div>
       </div>
@@ -788,6 +789,12 @@
               <div class="opt-row"><b>🎵 Takt-Tasten: Tempo-Grenze <button type="button" class="info-i" data-info="i-orbitmax" aria-expanded="false" title="Mehr Infos">i</button></b>
                 <div class="seg"><label><input type="radio" name="ln-maxTempo" value="open"> ohne Grenze</label><label><input type="radio" name="ln-maxTempo" value="200"> höchstens 200 %</label></div>
                 <div class="info-txt" id="i-orbitmax">Die Musik wird mit jedem Lied schneller und klingt dabei höher. Mit der Grenze ist bei 200 % Schluss: Danach kommen nur noch mehr Steine dazu.</div></div>
+              <div class="opt-row"><b>📖 Lesehilfe <button type="button" class="info-i" data-info="i-read" aria-expanded="false" title="Mehr Infos">i</button></b>
+                <div class="seg"><label><input type="radio" name="ln-readAid" value="off"> aus</label><label><input type="radio" name="ln-readAid" value="on"> an</label></div>
+                <div class="info-txt" id="i-read">Größere, ruhige Schrift mit mehr Abstand zwischen Buchstaben, Wörtern und Zeilen. Hilft bei Leseschwäche. Die Aufgaben bleiben gleich schwer.</div></div>
+              <div class="opt-row"><b>🔈 Ansagen beim Tippen <button type="button" class="info-i" data-info="i-ann" aria-expanded="false" title="Mehr Infos">i</button></b>
+                <div class="seg"><label><input type="radio" name="ln-announce" value="sr"> für Vorleseprogramme</label><label><input type="radio" name="ln-announce" value="voice"> mit Stimme</label><label><input type="radio" name="ln-announce" value="off"> aus</label></div>
+                <div class="info-txt" id="i-ann">Für blinde und sehbehinderte Kinder: Das nächste Wort und jeder Fehler werden angesagt. „Für Vorleseprogramme“ ist unsichtbar und stört sonst niemanden. „Mit Stimme“ liest die App selbst vor.</div></div>
               <div class="opt-row"><b>🖱️ Schutz vor Doppelklicks <button type="button" class="info-i" data-info="i-guard" aria-expanded="false" title="Mehr Infos">i</button></b>
                 <div class="slider-row"><input type="range" id="ln-guard" aria-label="Klicks nach einem Seitenwechsel ignorieren, in Millisekunden" min="0" max="1500" step="50"><b id="ln-guard-v"></b></div>
                 <div class="info-txt" id="i-guard">So lange wirkt nach einem Seitenwechsel kein Mausklick. Das verhindert, dass ein Doppelklick auf der nächsten Seite aus Versehen etwas startet.</div></div>
@@ -874,6 +881,7 @@
   <script src="lib/pdf-fonts.js"></script>
   <!-- Grundlagen -->
   <script src="js/storage.js"></script>
+  <script src="js/readable.js"></script>
   <script src="js/tools.js"></script>
   <script src="js/sound.js"></script>
   <script src="js/soundpacks.js"></script>
@@ -887,6 +895,7 @@
   <script src="js/orchestra.js"></script>
   <script src="js/klavier.js"></script>
   <script src="js/play.js"></script>
+  <script src="js/tour.js"></script>
 <script src="js/keyboard.js"></script>
   <script src="js/hands.js"></script>
   <script src="js/speak.js"></script>

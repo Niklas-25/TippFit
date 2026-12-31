@@ -321,6 +321,7 @@ const BG = (() => {
     if (scr) [...scr.children].forEach((el, i) => { el.style.transitionDelay = on ? (i * 0.05) + 's' : ((scr.children.length - i) * 0.03) + 's'; });
     if (on) window.scrollTo({ top: 0 });
     document.body.classList.toggle('bg-stage', !!on);
+    document.querySelectorAll('main > .screen').forEach(x => { x.inert = !!on; });   // Unsichtbares ist auch mit der Tab-Taste nicht erreichbar
     const b = document.getElementById('bg-stage-btn');
     if (b) { stageLabel(b, on ? '⬇ Kacheln zurück' : b.dataset.label); b.classList.toggle('open', !!on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
     if (on && b) setTimeout(() => { try { b.focus({ preventScroll: true }); } catch (e) {} }, 60);
@@ -343,6 +344,9 @@ const BG = (() => {
     } else if (e.deltaY < 0) { if (gap > 600) wheelAcc = 0; wheelAcc += -e.deltaY; if (wheelAcc > 260) { wheelAcc = 0; setStage(false); } }
   }, { passive: true });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('bg-stage')) setStage(false); });
+  // Jeder Klick im Menüband und jeder Seitenwechsel holt die Kacheln zurück
+  document.addEventListener('click', e => { if (document.body.classList.contains('bg-stage') && e.target.closest && e.target.closest('.topbar')) setStage(false); }, true);
+  new MutationObserver(() => { if (document.body.classList.contains('bg-stage')) setStage(false); }).observe(document.body, { attributes: true, attributeFilter: ['data-screen'] });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => stageButton()); else setTimeout(() => stageButton());
 
   function stop() {

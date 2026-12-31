@@ -30,6 +30,7 @@ const Results = (() => {
     }
   */
   function show(opts) {
+    if (Tour.active()) { App.show('home'); return; }   // Anleitung: zählt nicht
     if (Play.stopped()) return;   // weggehämmerte Runde: zählt nicht
     opts = Object.assign({}, opts, { seconds: Play.practice(opts.seconds || 0), extra: Object.assign({}, opts.extra), metrics: Object.assign({}, opts.metrics), settings: (opts.settings || []).slice() });
     if (Play.tapped()) { opts.extra.touch = true; opts.settings.push(['Eingabe', 'auf dem Bildschirm angetippt (Handy oder Tablet), nicht mit einer Tastatur']); }

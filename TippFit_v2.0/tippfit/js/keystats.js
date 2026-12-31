@@ -42,6 +42,8 @@ const KeyStats = (() => {
   // Ein Anschlag: expected = gewünschtes Zeichen, typed = gedrücktes Zeichen
   // at = Zeitpunkt des Anschlags (der Tempo-Test meldet erst, wenn feststeht, was ein Folgefehler war)
   function key(mode, expected, typed, at) {
+    if (window.Tour && Tour.active()) return;   // Anleitungen zählen nicht
+    if (typeof Ansage !== 'undefined') Ansage.typed(expected, typed);
     if (typeof expected !== 'string' || expected.length !== 1 || typeof typed !== 'string' || typed.length !== 1) return;
     load();
     const now = at === undefined ? performance.now() : at;

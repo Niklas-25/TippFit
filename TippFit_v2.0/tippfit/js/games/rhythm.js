@@ -953,6 +953,14 @@
     updateHud();
   }
 
+  // Für die Schritt-für-Schritt-Anleitung (js/tour.js): Welche Taste ist dran, und wo steht sie?
+  Play.peek.rhythm = () => {
+    if (!s || s.over || !s.running || !s.levelStart) return null;
+    const t = s.tiles.find(x => x.state === 'open'); if (!t) return null;
+    const c = s.counts, n = s.lanes.length, lw = Math.min(84, (W - 40) / n), x0 = (W - lw * n) / 2;
+    return { key: t.upper ? s.lanes[t.lane].toUpperCase() : s.lanes[t.lane], ready: t.time - now() < 0.03, hits: c.perfect + c.good + c.ok, rect: Play.spot(canvas, x0 + t.lane * lw, H - 78 - 34, lw, 88) };
+  };
+
   // ---------- Schleife ----------
   function loop() {
     if (s.over) return;
@@ -1106,7 +1114,7 @@
       ctx.font = `bold 17px ${FONT}`;
       ctx.fillStyle = j.color;
       ctx.textAlign = 'center';
-      ctx.fillText(j.text, x0 + (j.lane + 0.5) * laneW, hitY - 40 - (0.7 - j.life) * 40);
+      edgeText(ctx, j.text, x0 + (j.lane + 0.5) * laneW, hitY - 40 - (0.7 - j.life) * 40);
     }
     ctx.globalAlpha = 1;
     s.judgements = s.judgements.filter(j => j.life > 0);
@@ -1115,24 +1123,24 @@
       ctx.textAlign = 'left';
       ctx.font = `bold 14px ${FONT}`;
       ctx.fillStyle = dark ? '#e8edf5' : '#1b2433';
-      ctx.fillText('♪ ' + s.entry.title, 12, 22);
+      edgeText(ctx, '♪ ' + s.entry.title, 12, 22, 3);
       if (s.entry.custom) {
         ctx.font = `12px ${FONT}`;
-        ctx.fillStyle = dark ? '#9aa7ba' : '#5d6b80';
-        ctx.fillText(s.entry.credit.slice(0, 110), 12, 40);
+        ctx.fillStyle = dark ? '#dfe6f0' : '#3d4a5e';
+        edgeText(ctx, s.entry.credit.slice(0, 110), 12, 40, 3);
       }
     }
     if (s.banner && t < s.banner.until && !s.countdown) {
       ctx.textAlign = 'center';
       ctx.font = `bold 56px ${FONT}`;
       ctx.fillStyle = '#7a5af8';
-      ctx.fillText(s.banner.text, W / 2, H / 2 - 60);
+      edgeText(ctx, s.banner.text, W / 2, H / 2 - 60, 7);
       ctx.font = `bold 20px ${FONT}`;
       ctx.fillStyle = dark ? '#e8edf5' : '#1b2433';
-      ctx.fillText(s.banner.sub, W / 2, H / 2 - 22);
+      edgeText(ctx, s.banner.sub, W / 2, H / 2 - 22, 5);
       if (s.levelStart && t < s.levelStart && s.spb) {
         const left = Math.ceil((s.levelStart - t) / s.spb);
-        if (left <= 4) { ctx.font = `bold 40px ${FONT}`; ctx.fillStyle = '#7a5af8'; ctx.fillText(String(left), W / 2, H / 2 + 26); }
+        if (left <= 4) { ctx.font = `bold 40px ${FONT}`; ctx.fillStyle = '#7a5af8'; edgeText(ctx, String(left), W / 2, H / 2 + 26, 6); }
       }
     }
   }
@@ -1613,6 +1621,13 @@
     const total = hits + c.miss;
     const hitRate = Genau.of(hits, total + c.stray);   // „Daneben“ zählt mit
     const played = Math.max(1, Sound.now() - s.playStart);
+    // Gar keine Taste gedrückt: erklären statt bewerten
+    if (!quit && !hits && !c.stray) {
+      Games.open('rhythm');
+      App.modal('<h2>🎵 Du musst mitspielen!</h2><p>Du hast keine Taste gedrückt, deshalb sind alle Herzen weg. So geht es:</p><ul class="how-list"><li>Die Steine fallen von oben nach unten.</li><li>Unten in jeder Spur steht eine Taste.</li><li>Drücke diese Taste, wenn der Stein auf der Linie ist.</li></ul><p class="muted">Diese Runde zählt nicht.</p>',
+        [{ label: '↻ Noch einmal', esc: true }, { label: '🧭 Zeig es mir Schritt für Schritt', cls: 'primary', fn: () => Tour.start('rhythm') }]);
+      return;
+    }
     const songs = [...new Set(s.list.slice(0, Math.max(1, s.listPos)).map(e => e.title))];
     Results.show({
       aborted: quit,

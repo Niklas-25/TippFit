@@ -241,6 +241,9 @@
     App.setKeyHandler(onKey);
   }
 
+  // Für die Schritt-für-Schritt-Anleitung (js/tour.js): Welche Taste ist dran, und wo steht sie?
+  Play.peek.speed = () => (s && !s.exam && !s.done && s.text ? { key: s.text[s.pos === undefined ? s.cur : s.pos], ready: true, hits: s.keystrokes - s.wrongStrokes, el: $('speed-text').querySelector('.current') } : null);
+
   // Abschrift vom Blatt: kein Text am Bildschirm, nur das Schreibfeld. Tastatur und Finger-Hinweis immer aus.
   // draft = angefangene Abschrift nach einem Neustart fortsetzen (siehe saveDraft)
   function startExam(t, duration, draft) {

@@ -16,6 +16,8 @@ const Layout = (() => {
     ach: { name: '🏅 Erfolge', desc: 'Nächste Ziele' },
     tip: { name: '💡 Tipp', desc: 'Ein Tipp zum Tippen' }
   };
+  // Schmaler wäre der Inhalt nicht mehr lesbar
+  const MIN_W = { modes: 6, path: 5, hello: 4, stats: 4 };
   const B = (id, w, size = 'm', h = 0, hidden = false) => ({ id, w, h, size, hidden });
   const PRESETS = {
     standard: { name: '⭐ Standard', desc: 'Aufgeräumt: oben Begrüßung und Zahlen, dann die Spiele.',
@@ -45,7 +47,7 @@ const Layout = (() => {
     for (const b of Array.isArray(list) ? list : []) {
       if (!b || !BLOCKS[b.id] || seen.has(b.id)) continue;
       seen.add(b.id);
-      out.push({ id: b.id, w: Math.max(2, Math.min(12, Math.round(+b.w) || 12)), h: Math.max(0, Math.min(10, Math.round(+b.h) || 0)),
+      out.push({ id: b.id, w: Math.max(MIN_W[b.id] || 3, Math.min(12, Math.round(+b.w) || 12)), h: Math.max(0, Math.min(10, Math.round(+b.h) || 0)),
         size: ['s', 'm', 'l'].includes(b.size) ? b.size : 'm', hidden: !!b.hidden && !BLOCKS[b.id].must });
     }
     for (const id in BLOCKS) if (!seen.has(id)) out.push(B(id, 12, 'm', 0, true));
@@ -108,12 +110,14 @@ const Layout = (() => {
       <div class="lay-bar-tray">${off.length ? '<small>Ausgeblendet – zum Einblenden klicken:</small>' + off.map(b => `<button class="chip" data-show="${b.id}">＋ ${BLOCKS[b.id].name}</button>`).join('') : '<small>Alle Blöcke sind sichtbar. Mit 👁 blendest du einen aus.</small>'}</div>
       <div class="lay-bar-btns">
         <select class="field" id="lay-from" title="Mit einer Vorlage neu anfangen"><option value="">Vorlage laden …</option>${Object.entries(PRESETS).map(([k, p]) => `<option value="${k}">${p.name}</option>`).join('')}</select>
+        <button class="btn small secondary" id="lay-reset">↺ Zurück auf Standard</button>
         <button class="btn small secondary" id="lay-cancel">Abbrechen</button>
         <button class="btn small primary" id="lay-done">✓ Fertig</button>
       </div>`;
     bar.classList.remove('hidden');
     bar.querySelectorAll('[data-show]').forEach(b => b.onclick = () => { const x = work.find(w => w.id === b.dataset.show); x.hidden = false; live(); });
     $('lay-from').onchange = e => { if (e.target.value) { work = clean(PRESETS[e.target.value].blocks); live(); } };
+    $('lay-reset').onclick = () => { work = clean(PRESETS.standard.blocks); live(); };
     $('lay-cancel').onclick = () => stop(false);
     $('lay-done').onclick = () => { stop(true); if (typeof Sound !== 'undefined') Sound.click && Sound.click(); };
   }
@@ -166,7 +170,7 @@ const Layout = (() => {
       const col = (gr.width + gap) / 12, row = 80 + gap;
       el.classList.add('hb-resizing');
       h.onpointermove = ev => {
-        const w = Math.max(2, Math.min(12, Math.round((ev.clientX - r.left + gap) / col)));
+        const w = Math.max(MIN_W[b.id] || 3, Math.min(12, Math.round((ev.clientX - r.left + gap) / col)));
         const hh = Math.max(0, Math.min(10, Math.round((ev.clientY - r.top + gap) / row)));
         if (w !== b.w || hh !== b.h) { b.w = w; b.h = hh <= 1 ? 0 : hh; el.style.setProperty('--w', b.w); el.style.gridRow = b.h ? `span ${b.h}` : ''; el.querySelector('.hb-dims').textContent = `${b.w}/12${b.h ? ' · ' + b.h + ' Zeilen' : ''}`; }
       };

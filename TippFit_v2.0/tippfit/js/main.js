@@ -500,7 +500,7 @@
     // v17: Einführung beim ersten Öffnen; Vorschau-Links ohne Code-Änderung:
     // index.html#willkommen (Einführung), #finale (Finale mit eigenen Werten), #finale-demo (Finale mit Beispielwerten)
     $('set-welcome').addEventListener('click', () => Welcome.open());
-    $('set-tour').addEventListener('click', () => { App.show('home'); setTimeout(Nav.tour, 250); });
+    $('set-tour').addEventListener('click', () => Tour.start('schueler'));
     const hash = location.hash;
     if (hash === '#finale' || hash === '#finale-demo') Finale.open({ preview: true, demo: hash === '#finale-demo' });
     else if (hash === '#willkommen') Welcome.open();
@@ -524,6 +524,7 @@
     document.querySelectorAll('#set-learn input[type=radio]').forEach(i => i.addEventListener('change', () => {
       const k = i.name.slice(3), was = Settings.get()[k];
       Settings.set({ [k]: i.value });
+      if (k === 'readAid') Readable.apply();
       if (k === 'keyboardLayout' && (was === 'ch') !== (i.value === 'ch')) App.modal('<h2>⌨️ Tastatur umstellen</h2><p>Dafür lädt die Seite einmal neu. Dein Fortschritt bleibt erhalten.</p>', [{ label: 'Später' }, { label: 'Jetzt neu laden', cls: 'primary', fn: () => location.reload() }]);
       renderLearn();
     }));

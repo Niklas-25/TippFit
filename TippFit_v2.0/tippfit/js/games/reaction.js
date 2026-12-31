@@ -120,6 +120,13 @@
     rafId = requestAnimationFrame(loop);
   }
 
+  // Für die Schritt-für-Schritt-Anleitung (js/tour.js): Welche Taste ist dran, und wo steht sie?
+  Play.peek.reaction = () => {
+    if (!s || s.over || s.phase !== 'show') return null;
+    const t = s.target, w = s.words ? t.ch.length * 24 + 80 : 170;
+    return { key: t.ch[t.typed], ready: performance.now() - t.shown > 350, hits: s.chars, rect: Play.spot(canvas, t.x - w / 2, t.y - 80, w, 160) };
+  };
+
   function newTarget() {
     let ch;
     let tries = 0;
@@ -265,7 +272,8 @@
     ctx.save();
     if (shake) ctx.translate((Math.random() - 0.5) * shake, 0);
     drawBackground(s.skin, dark, now / 1000);
-    if (['tafel', 'wald', 'sterne', 'sturm', 'vulkan', 'arcade', 'polar', 'galaxie'].includes(s.skin) || (typeof SkinArt !== 'undefined' && SkinArt.dark(s.skin))) dark = true;
+    // Jeder Hintergrund legt selbst fest, ob er dunkel ist; nur der normale richtet sich nach dem Design
+    if (s.skin && s.skin !== 'standard') dark = ['tafel', 'wald', 'sterne', 'sturm', 'vulkan', 'arcade', 'polar', 'galaxie'].includes(s.skin) || (typeof SkinArt !== 'undefined' && !!SkinArt.dark(s.skin));
 
     ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
     if (s.phase === 'ready') {

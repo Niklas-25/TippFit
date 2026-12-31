@@ -88,6 +88,13 @@
     rafId = requestAnimationFrame(loop);
   }
 
+  // Für die Schritt-für-Schritt-Anleitung (js/tour.js): Welche Taste ist dran, und wo steht sie?
+  Play.peek.balloon = () => {
+    if (!s || s.over) return null;
+    const b = s.locked || mostUrgent(s.balloons.filter(x => x.y - x.ry < H)); if (!b) return null;
+    return { key: b.text[b.typed], ready: b.y < H * 0.8, hits: s.correctKeys, rect: Play.spot(canvas, b.x - b.rx, b.y - b.ry, b.rx * 2, b.ry * 2 + 24) };
+  };
+
   // ---------- Neue Ballons ----------
   function pickText() {
     const onScreen = s.balloons.map(b => b.text);

@@ -1,5 +1,5 @@
 /* Version 1.0.1 */
-.link-btn { background: none; border: 0; padding: 4px 6px; font: inherit; color: var(--primary); text-decoration: underline; cursor: pointer; border-radius: 6px; }
+.link-btn { background: none; border: 0; padding: 4px 6px; font: inherit; color: var(--primary-text, var(--primary)); text-decoration: underline; cursor: pointer; border-radius: 6px; }
 .link-btn:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
 .small-note { margin: 10px 0 0; }
 .acc-text { width: 100%; font: 13px/1.4 ui-monospace, Consolas, monospace; resize: vertical; }
