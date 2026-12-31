@@ -184,7 +184,9 @@ const Games = (() => {
       if (PICKABLE.includes(k)) toggleKey(k);
     };
     pickKey.menu = true;
+    pickKey.enter = () => startCurrent();   // Enter startet das Spiel
     App.setKeyHandler(pickKey);
+    if (!App.isModalOpen()) $('setup-start').focus({ preventScroll: true });
   }
 
   // ---------- Zufällige Tasten ----------

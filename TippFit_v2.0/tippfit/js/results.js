@@ -30,6 +30,16 @@ const Results = (() => {
     }
   */
   function show(opts) {
+    if (Play.stopped()) return;   // weggehämmerte Runde: zählt nicht
+    opts = Object.assign({}, opts, { seconds: Play.practice(opts.seconds || 0), extra: Object.assign({}, opts.extra), metrics: Object.assign({}, opts.metrics), settings: (opts.settings || []).slice() });
+    if (Play.tapped()) { opts.extra.touch = true; opts.settings.push(['Eingabe', 'auf dem Bildschirm angetippt (Handy oder Tablet), nicht mit einer Tastatur']); }
+    const extraNotes = [];
+    // Mehr, als ein Mensch schaffen kann (z. B. mit einem Tipp-Programm): kein Bestwert, keine Münzen
+    for (const k of ['apm', 'wpm']) if (opts.metrics[k] > METRIC_LIMITS[k]) { opts.metrics[k] = METRIC_LIMITS[k]; opts.extra.noScore = true; if (!extraNotes.length) extraNotes.push('🤖 So schnell kann niemand tippen. Diese Runde zählt nicht für Bestwerte, Münzen und Erfolge.'); }
+    if (opts.metrics.score >= METRIC_LIMITS.score) {
+      opts.metrics.score = METRIC_LIMITS.score;
+      extraNotes.push('👑 <b>Unglaublich! Du hast das Ende der Punkte erreicht.</b> Mehr geht nicht. Dafür gibt es eine Schatzkiste voller Münzen!');
+    }
     const session = {
       mode: opts.mode,
       title: opts.title,
@@ -50,7 +60,12 @@ const Results = (() => {
     // Wer innerhalb der Zeit verliert (Herzen weg), wird aber immer gewertet.
     const MIN_ABORT = 30;
     const tooShort = opts.aborted && session.seconds < MIN_ABORT;
-    const saved = session.seconds >= 3 && !tooShort;
+    // Fast nichts getippt: Das ist keine Runde (z. B. Tempo-Test mit einer einzigen Taste)
+    const least = { speed: 30, words: 30, weak: 20, race: 5, flight: 5 }[opts.mode] || 1;
+    const empty = !tooShort && (opts.extra.keys !== undefined || opts.extra.hits !== undefined) && Math.max(opts.extra.keys || 0, opts.extra.hits || 0) < least;
+    // Tempo-Test mit fast nur falschen Tasten: willkürlich gehämmert (nicht in der Prüfung, dort entscheidet die Lehrkraft)
+    const mashed = opts.mode === 'speed' && !opts.extra.exam && session.metrics.acc < 35 && !empty;
+    const saved = session.seconds >= 3 && !tooShort && !empty && !mashed;
     Level.remember();
     const skinsBefore = Cosmetics.snapshot();
     const newRecords = saved ? History.add(session) : [];
@@ -68,12 +83,15 @@ const Results = (() => {
     lastSession = saved ? Object.assign({}, session, { typedLog: opts.typedLog || null }) : null;
     $('res-pdf').classList.toggle('hidden', !saved);
     const note = $('res-short');
-    note.classList.toggle('hidden', !tooShort);
+    note.classList.toggle('hidden', !tooShort && !empty && !mashed);
+    if (mashed) note.textContent = '🛑 Fast alle Tasten waren falsch. So eine Runde zählt nicht und wird nicht gespeichert. Tippe lieber langsam und richtig.';
+    if (empty) note.textContent = `⏹️ Es wurden weniger als ${least} Tasten richtig getippt. Darum zählt diese Runde nicht und erscheint nicht im Fortschritt.`;
     if (tooShort) note.textContent = `⏹️ Nach ${session.seconds} s abgebrochen – Runden, die vor ${MIN_ABORT} Sekunden abgebrochen werden, ` +
       'erscheinen nicht im Fortschritt und haben keinen PDF-Nachweis.';
 
     const box = $('res-notice'), notes = (Array.isArray(opts.notice) ? opts.notice : opts.notice ? [opts.notice] : []).slice();
     const lv = saved ? Level.changed() : ''; if (lv) notes.push(lv);
+    notes.unshift(...extraNotes);
     if (lost) notes.unshift('⚠️ <b>Diese Runde konnte nicht dauerhaft gespeichert werden</b>, weil der Speicher des Browsers voll ist. Sichere deinen Fortschritt jetzt als Datei, dort ist sie dabei.');
     box.innerHTML = notes.map(n => `<div>${n}</div>`).join('');
     box.classList.toggle('hidden', !notes.length);
@@ -105,8 +123,10 @@ const Results = (() => {
     }
     const achBox = $('res-achievements');
     if (newAch.length || newSkins.length) {
-      achBox.innerHTML = (newAch.length ? '<b>🏅 Neue Erfolge:</b> ' + newAch.map(a => `<span class="ach-chip">${a.icon} ${escapeHTML(a.title)}</span>`).join('') +
-        Achievements.unlockNote(newAch.length) : '') +
+      // Viele Erfolge auf einmal: aufklappbar, damit das Ergebnis sichtbar bleibt
+      const chips = newAch.map(a => `<span class="ach-chip">${a.icon} ${escapeHTML(a.title)}</span>`).join('');
+      achBox.innerHTML = (newAch.length > 3 ? `<details><summary>🏅 <b>${newAch.length} neue Erfolge</b> (anzeigen)</summary>${chips}</details>` + Achievements.unlockNote(newAch.length)
+        : newAch.length ? `<b>🏅 ${newAch.length === 1 ? 'Neuer Erfolg' : 'Neue Erfolge'}:</b> ` + chips + Achievements.unlockNote(newAch.length) : '') +
         (newSkins.length ? '<div><b>🎨 Neuer Hintergrund freigeschaltet:</b> ' + newSkins.map(t => `<span class="ach-chip">${escapeHTML(t)}</span>`).join('') + '</div>' : '');
       achBox.classList.remove('hidden');
       if (!newRecords.length) Sound.fanfare();
@@ -147,6 +167,7 @@ const Results = (() => {
     top.textContent = $(main).textContent; top.onclick = () => $(main).click();
     top.classList.toggle('hidden', !opts.focus);
     App.show('results');
+    App.pauseKeys(1500);
   }
 
   function formatDuration(sec) {

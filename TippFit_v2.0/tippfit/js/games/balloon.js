@@ -5,7 +5,7 @@
 
 (() => {
   const COLORS = ['#ff5a5f', '#ffb400', '#3ec46d', '#2d9cdb', '#9b51e0', '#ff7ab6', '#f2994a', '#1abc9c'];
-  const SPEEDS = { veryslow: 18, slow: 30, medium: 48, fast: 70 };   // Pixel pro Sekunde in Level 1
+  const SPEEDS = { snail: 10, veryslow: 18, slow: 30, medium: 48, fast: 70 };   // Pixel pro Sekunde in Level 1
   // v2.2: wie Erfahrungspunkte – jedes Level braucht etwas mehr Ballons als das vorige (ohne Sprünge)
   const popsFor = lv => Math.round(10 + 1.5 * (lv - 1) + 0.02 * (lv - 1) * (lv - 1));
   const FONT = '"Atkinson Hyperlegible", "Segoe UI", sans-serif';
@@ -15,7 +15,7 @@
   const $ = id => document.getElementById(id);
 
   Games.register('balloon', {
-    title: 'Ballon-Spiel', icon: '🎈', usesKeys: true,
+    title: 'Ballon-Spiel', icon: '🎈', usesKeys: true, minKeys: 4,
     lead: 'Auf jedem Ballon steht ein Buchstabe oder ein Wort. Tippe ihn, damit der Ballon platzt. ' +
           'Fliegt ein Ballon oben aus dem Bild, verlierst du ein Herz. Mit jedem Level wird es schneller, es kommen mehr Ballons, manche sind besonders flink (mit Tempo-Strichen) – und jedes Level dauert etwas länger als das vorige.',
     options: [
@@ -24,8 +24,9 @@
       { id: 'wordLevel', type: 'seg', label: 'Schwierigkeit der Wörter', short: 'Wörter', def: '2', showIf: st => st.content === 'words',
         choices: [['1', '🟢 leicht'], ['2', '🟡 bis mittel'], ['3', '🟠 bis schwer']] },
       { id: 'extreme', type: 'check', label: '🔴 Extrem schwere Wörter dazumischen', short: 'Extrem schwere Wörter', def: false, showIf: st => st.content === 'words' },
-      { id: 'speed', type: 'seg', label: 'Tempo', def: 'slow', choices: [['veryslow', '🐌 sehr langsam'], ['slow', '🐢 langsam'], ['medium', '🐇 mittel'], ['fast', '🚀 schnell']] },
-      { id: 'lives', type: 'seg', label: 'Herzen', def: '5', choices: [['3', '❤️ 3'], ['4', '❤️ 4'], ['5', '❤️ 5']] },
+      { id: 'speed', type: 'seg', label: 'Tempo', def: 'slow', choices: [['snail', '🐌 im Schneckentempo'], ['veryslow', '🚶 sehr langsam'], ['slow', '🐢 langsam'], ['medium', '🐇 mittel'], ['fast', '🚀 schnell']] },
+      { id: 'lives', type: 'seg', label: 'Herzen', def: '5', choices: [['3', '❤️ 3'], ['4', '❤️ 4'], ['5', '❤️ 5'], ['inf', '💚 unendlich']],
+        note: '„Unendlich“ ist zum Üben: Die Runde dauert drei Minuten und zählt nicht für Bestwerte.' },
       'capitals', 'kb', 'finger',
       { id: 'skin', type: 'select', label: 'Hintergrund', def: 'wiese', choices: () => Cosmetics.choices('balloon'),
         note: 'Weitere Hintergründe schaltest du mit guten Ergebnissen in diesem Spiel frei.' }
@@ -61,11 +62,12 @@
     const allWords = wordsFor(cfg.keys, cfg.capitals);
     let words = allWords.filter(w => { const t = wordTier(w); return t <= maxTier || (cfg.extreme && t === 4); });
     if (words.length < 4) words = allWords.filter(w => wordTier(w) < 4 || cfg.extreme);
+    const lives = cfg.lives === 'inf' ? Infinity : parseInt(cfg.lives, 10) || 5;
     s = {
       words,
       useWords: cfg.content === 'words' && words.length >= 4,
       balloons: [], particles: [], floaters: [],
-      lives: parseInt(cfg.lives, 10) || 5, maxLives: parseInt(cfg.lives, 10) || 5, score: 0, level: 1, popped: 0, combo: 0, bestCombo: 0,
+      lives, maxLives: lives, score: 0, level: 1, popped: 0, combo: 0, bestCombo: 0,
       correctKeys: 0, wrongKeys: 0, problems: {},
       skin: Cosmetics.get('balloon', cfg.skin), spawnTimer: 0.6, playTime: 0, paused: false, over: false, locked: null,
       banner: { text: 'Los geht\'s!', t: 1.6 }
@@ -79,6 +81,7 @@
     clouds = Array.from({ length: 5 }, () => ({ x: Math.random() * W, y: 30 + Math.random() * H * 0.5, size: 30 + Math.random() * 40, speed: 6 + Math.random() * 10 }));
     stars = Array.from({ length: 60 }, () => ({ x: Math.random(), y: Math.random() * 0.8, r: Math.random() * 1.5 + 0.3 }));
     updateHud();
+    onKey.enter = () => { if (s.locked) onKey(' '); };
     App.setKeyHandler(onKey);
     lastTime = performance.now();
     cancelAnimationFrame(rafId);
@@ -88,7 +91,7 @@
   // ---------- Neue Ballons ----------
   function pickText() {
     const onScreen = s.balloons.map(b => b.text);
-    const firstLetters = s.balloons.map(b => b.text[0]);
+    const firstLetters = s.balloons.map(b => b.text[b.typed]);
     for (let tries = 0; tries < 20; tries++) {
       const t = s.useWords ? randomItem(s.words) : randomChar(cfg.keys, cfg.capitals);
       if (s.useWords ? firstLetters.includes(t[0]) : onScreen.includes(t)) continue;
@@ -121,22 +124,24 @@
 
   // ---------- Tastatur ----------
   function onKey(key) {
+    // Aus Versehen den falschen Ballon angefangen: Rücktaste, Leertaste oder Enter lässt ihn los (weiter geht es später an derselben Stelle)
+    if ((key === 'Backspace' || key === ' ') && s.locked && !s.paused && !s.over) { s.locked = null; Sound.click(); updateHud(); return; }
     if (key === 'Escape') { pause(!s.paused); return; }
     if (s.paused || s.over || key.length !== 1) return;
-    // Leertaste zwischen Wörtern ist kein Fehler (nur mitten im Wort)
-    if (key === ' ' && !s.locked) return;
+    if (key === ' ') return;   // Leertaste zwischen Wörtern ist kein Fehler
     const visible = s.balloons.filter(b => b.y - b.ry < H);
-    if (visible.length === 0) return;      // noch nichts zu sehen -> kein Fehler
+    if (visible.length === 0) { Play.hit(false); return; }      // noch nichts zu sehen -> kein Fehler (zählt nur fürs Hämmern)
     const expected = expectedChar();
     let hit = null;
     if (s.locked) {
       if (s.locked.text[s.locked.typed] === key) hit = s.locked;
     } else if (s.useWords) {
-      hit = mostUrgent(visible.filter(b => b.text[0] === key));
+      hit = mostUrgent(visible.filter(b => b.text[b.typed] === key));
       if (hit) s.locked = hit;
     } else {
       hit = mostUrgent(visible.filter(b => b.text === key));
     }
+    if (Play.hit(!!hit)) return;
     if (hit) {
       KeyStats.key('balloon', key, key);
       hit.typed++;
@@ -160,7 +165,7 @@
   function expectedChar() {
     if (s.locked) return s.locked.text[s.locked.typed];
     const b = mostUrgent(s.balloons.filter(b => b.y - b.ry < H));
-    return b ? b.text[0] : null;
+    return b ? b.text[b.typed] : null;
   }
 
   function popBalloon(b) {
@@ -202,6 +207,7 @@
 
   function update(dt) {
     s.playTime += dt;
+    if (s.lives === Infinity && s.playTime >= 180) { gameOver(false); return; }
     const g = growth(s.level);
     const L = Math.min(s.level, 11), more = Math.floor((g - growth(11)) * 6);   // ab Level 11 langsam weiter mehr Ballons
     const maxBalloons = (s.useWords ? 4 + Math.floor(L / 3) : 5 + Math.floor(L / 2)) + Math.max(0, more);
@@ -766,13 +772,13 @@
     Results.show({
       aborted: quit,
       mode: 'balloon',
-      title: quit ? 'Spiel beendet' : 'Alle Herzen weg! 🎈',
+      title: quit ? 'Spiel beendet' : s.lives === Infinity ? 'Drei Minuten geschafft! 🎈' : 'Alle Herzen weg! 🎈',
       stats: [
         ['Punkte', s.score, 'score'], ['Level erreicht', s.level], ['Ballons geplatzt', s.popped],
         ['Genauigkeit', Genau.text(accuracy), 'acc'], ['Anschläge/Min', apm, 'apm'], ['Beste Serie', s.bestCombo]
       ],
       metrics: { score: s.score, apm, acc: accuracy },
-      extra: { level: s.level, keys: s.correctKeys },
+      extra: Object.assign({ level: s.level, keys: s.correctKeys }, s.lives === Infinity ? { easy: true } : {}),
       detail: `Level ${s.level}`,
       problems: Results.problemList(s.problems, n => n + '× verpasst/falsch'),
       settings: cfg.summary,

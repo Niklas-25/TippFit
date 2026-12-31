@@ -123,7 +123,8 @@
         note: 'Das Tempo steigt während des Lieds ganz gleichmäßig an, ohne Stufen. Wie stark, stellst du unter „Weitere Einstellungen“ ein. Aus: Das Tempo bleibt das ganze Lied gleich.' },
       { id: 'driftrate', type: 'range', label: '⏩ Wie viel schneller pro Minute?', short: 'Schneller pro Minute', def: 4, min: 1, max: 12, step: 0.5, unit: '%', advanced: true, showIf: st => noLoop(st) && !!st.drift,
         note: 'Normal sind 4 % pro Minute, also 1 % alle 15 Sekunden: Ein Lied, das mit 60 % beginnt, ist nach drei Minuten bei 72 %.' },
-      { id: 'lives', type: 'seg', label: 'Herzen', def: '5', choices: [['3', '❤️ 3'], ['4', '❤️ 4'], ['5', '❤️ 5']] },
+      { id: 'lives', type: 'seg', label: 'Herzen', def: '5', choices: [['3', '❤️ 3'], ['4', '❤️ 4'], ['5', '❤️ 5'], ['inf', '💚 unendlich']],
+        note: '„Unendlich“ ist zum Üben und zählt nicht für Bestwerte.' },
       { id: 'regain', type: 'check', label: '💖 Herz zurückgewinnen (alle 30 Treffer in Folge)', short: 'Herz zurückgewinnen', def: true, advanced: true },
       { id: 'holds', type: 'check', label: 'Lange Töne gedrückt halten', short: 'Halten', def: true },
       { id: 'rich', type: 'check', label: '🎶 Zwischentöne (viel mehr Steine)', short: 'Zwischentöne', def: false,
@@ -564,7 +565,7 @@
     setupCanvas();
     const ac = Sound.audio();
     if (!ac) { alert('Dein Browser unterstützt keine Musik (Web Audio).'); return; }
-    const maxLives = parseInt(cfg.lives, 10) || 5;
+    const maxLives = cfg.lives === 'inf' ? Infinity : parseInt(cfg.lives, 10) || 5;
     s = {
       lanes: [...cfg.keys], list: playlist(), listPos: 0, level: 0,
       practice: String(cfg.song).startsWith('custom:') && cfg.practice && cfg.practice !== 'off' ? { part: cfg.practice, loop: 0 } : null,
@@ -791,7 +792,7 @@
   function judge(text, color, lane) { s.judgements = s.judgements.filter(j => j.lane !== lane || j.life < 0.35); s.judgements.push({ text, color, lane, life: 0.7 }); }
 
   function onKey(key) {
-    if (key === 'Escape') { if (s.countdown) return; pause(!s.paused); return; }
+    if (key === 'Escape') { pause(!s.paused || !!s.countdown); return; }   // im Countdown: wieder Pause
     if (s.paused || s.over) return;
     if (cfg.kb && keyboard) keyboard.hold(key);   // v24: Taste auf der Bildschirmtastatur sichtbar eindrücken
     const lane = s.lanes.indexOf(key.toLowerCase());
@@ -812,6 +813,7 @@
     }
     if (!best) {
       s.counts.stray++; s.combo = 0;
+      if (Play.hit(false)) return;
       judge('Daneben', '#9aa7ba', lane);
       playWrong(lane);
       if (cfg.kb) keyboard.flash(s.lanes[lane], false);
@@ -827,6 +829,7 @@
       updateHud();
       return;
     }
+    Play.hit(true);
     playTile(best);
     const d = Math.abs(best.time - t);
     let pts;
@@ -1492,7 +1495,7 @@
   // Weiter: 3-Sekunden-Countdown, dann läuft alles genau dort weiter.
   function pause(on) {
     if (!s || s.over || !s.running) return;
-    if (on && !s.paused) {
+    if (on && (!s.paused || s.countdown)) {
       s.paused = true;
       s.countdown = null;
       clearInterval(s.cdTimer);
@@ -1537,7 +1540,7 @@
     const c = s.counts;
     const hits = c.perfect + c.good + c.ok;
     const total = hits + c.miss;
-    const hitRate = Genau.of(hits, total);
+    const hitRate = Genau.of(hits, total + c.stray);   // „Daneben“ zählt mit
     const played = Math.max(1, Sound.now() - s.playStart);
     const songs = [...new Set(s.list.slice(0, Math.max(1, s.listPos)).map(e => e.title))];
     Results.show({
@@ -1552,7 +1555,7 @@
         ['Steine insgesamt', total], ['Tasten-Faktor', `${s.lanes.length} Tasten · ×${String(keyFactor()).replace('.', ',')}`]
       ].concat(cfg.holds ? [['Lange Töne gehalten', c.holdOk], ['Zu früh losgelassen', c.holdBroken]] : []).concat((cfg.chords && cfg.chords !== 'off') || c.chordOk ? [['Doppel-Töne getroffen', c.chordOk]] : []).concat(c.self ? [['Selbst gespielt', `${c.self} Töne`]] : []),
       metrics: { score: s.score, hitRate },
-      extra: { level: s.practice ? 0 : s.level, perfect: c.perfect, keys: hits, self: c.self },
+      extra: Object.assign({ level: s.practice ? 0 : s.level, perfect: c.perfect, keys: hits, self: c.self }, s.lives === Infinity ? { easy: true } : {}),
       problems: Results.problemList(s.problems, n => n + '× verpasst'),
       settings: cfg.summary.concat([['Gespielte Lieder', songs.join(', ')], ['Musik', s.list.filter(e => songs.includes(e.title)).map(e => e.credit).join(' | ')]]),
       seconds: played,

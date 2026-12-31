@@ -13,7 +13,7 @@
   const $ = id => document.getElementById(id);
 
   Games.register('words', {
-    title: 'Wort-Sprint', icon: '🔤', usesKeys: true, minKeys: 3, defaultPreset: 'upto-0',
+    title: 'Wort-Sprint', icon: '🔤', usesKeys: true, minKeys: 4, defaultPreset: 'upto-0',
     lead: 'Tippe die Wörter oben in das Feld darunter. Mit der <b>Leertaste</b> schickst du ein Wort ab: richtig wird es grün, falsch rot. ' +
           'Das aktuelle Wort kannst du jederzeit mit ⌫ verbessern. Die Zeit startet mit dem ersten Buchstaben.',
     options: [
@@ -22,10 +22,26 @@
       { id: 'length', type: 'seg', label: 'Wörter', short: 'Wortlänge', def: 'mix',
         choices: [['short', '🐣 kurze'], ['mix', '🎲 gemischt'], ['long', '🦒 lange'], ['hard', '🔥 sehr schwierige']],
         note: '„Sehr schwierige“: lange und knifflige Wörter mit seltenen Buchstaben (q, x, y, ä, ö, ü, ß, sch, pf …). Es kommen nur Wörter mit deinen gewählten Tasten.' },
-      'capitals', 'kb', 'finger'
+      'capitals', 'kb', 'finger',
+      { id: 'info', type: 'custom', label: 'Wörter', summary: false, sum: null, render: (g, st) => { g.innerHTML = '<p class="opt-info" id="words-info" role="status"></p>'; } }
     ],
-    start
+    syncState: st => wordsInfo(st),
+    start,
+    // Der Wort-Sprint übt echte Wörter: Mit zu wenigen Buchstaben gibt es kaum welche
+    validate: st => { const n = wordsFor(st.keys, !!st.capitals).length; return n >= MIN_WORDS ? null : `Mit diesen Tasten gibt es ${n ? `nur <b>${n} ${n === 1 ? 'Wort' : 'Wörter'}</b>` : 'noch <b>keine Wörter</b>'}. Wähle mehr Buchstaben, am besten auch Selbstlaute (a, e, i, o, u).`; }
   });
+  const MIN_WORDS = 12;
+
+  // Hinweis im Menü: Wie viele passende Wörter gibt es mit diesen Tasten?
+  function wordsInfo(st) {
+    const el = $('words-info'); if (!el) return;
+    const all = wordsFor(st.keys || '', !!st.capitals), fit = FIT[st.length] ? all.filter(FIT[st.length]).length : all.length;
+    const what = { short: 'kurze', long: 'lange', hard: 'sehr schwierige' }[st.length];
+    el.innerHTML = all.length < MIN_WORDS ? `⚠️ Mit diesen Tasten gibt es ${all.length ? 'nur ' + all.length : 'keine'} Wörter. Wähle mehr Buchstaben, dann kann es losgehen.`
+      : what && fit < 12 ? `ℹ️ Mit diesen Tasten gibt es nur ${fit} ${what} Wörter. Darum kommen auch andere vor. Mit mehr Tasten wirkt die Auswahl besser.`
+      : `📚 ${(what ? fit : all.length).toLocaleString('de-DE')} ${what ? what + ' ' : ''}Wörter mit deinen Tasten`;
+  }
+  const FIT = { short: w => w.length <= 5, long: w => w.length >= 7, hard: w => wordTier(w) >= 4 || w.length >= 10 };
 
   // ---------- Wortliste ----------
   const VOW = 'aeiouäöü';
@@ -68,6 +84,16 @@
     return out;
   }
 
+  // Rückfrage mit angehaltener Uhr
+  function ask(title, text, label, fn) {
+    pauseHook.pause();
+    App.modal(`<h2>${title}</h2><p>${text}</p>`, [{ label, fn }, { label: '▶ Weitertippen', cls: 'primary', esc: true, fn: () => pauseHook.resume() }]);
+  }
+  function quitAsk() {
+    if (!s || s.startTime === null || s.done) { App.show('home'); return; }
+    ask('⏸ Runde beenden?', elapsed() < 30 ? 'Die Runde ist noch kürzer als 30 Sekunden und wird nicht gespeichert.' : 'Du bekommst dann die Auswertung bis hierher.', '✖ Beenden', () => finish(true));
+  }
+
   // ---------- Start ----------
   function start(config) {
     cfg = config || cfg;
@@ -76,8 +102,8 @@
       $('words-input').addEventListener('keydown', onInputKey);
       $('words-input').addEventListener('input', onInput);
       $('words-input').addEventListener('paste', e => e.preventDefault());
-      $('wh-quit').addEventListener('click', () => { if (s && s.startTime !== null && !s.done) finish(true); else App.show('home'); });
-      $('wh-restart').addEventListener('click', () => start());
+      $('wh-quit').addEventListener('click', quitAsk);
+      $('wh-restart').addEventListener('click', () => { if (s && s.startTime !== null && !s.done) ask('Neue Runde anfangen?', 'Die laufende Runde wird dabei verworfen.', '↻ Neue Runde', () => start()); else start(); });
       // Wechsel in ein anderes Fenster oder einen anderen Tab hält die Zeit an (wie in den anderen Spielen)
       window.addEventListener('blur', () => { if (s && s.startTime !== null && !s.done && !s.pausedAt && App.current() === 'words') blurPause(); });
     }
@@ -102,6 +128,7 @@
     const inp = $('words-input');
     inp.value = ''; inp.disabled = false; inp.classList.remove('bad');
     $('words-wait').classList.remove('hidden');
+    if (Play.handy()) inp.inputMode = 'none';   // unsere Tastatur statt der des Geräts
     setTimeout(() => inp.focus(), 50);
     showHint();
     App.setKeyHandler(null);
@@ -129,7 +156,8 @@
   function onInput() {
     if (!s || s.done) return;
     const inp = $('words-input');
-    if (inp.value.includes(' ')) inp.value = inp.value.replace(/ /g, '');
+    // Tablets und Handys melden die Leertaste nur im Feld selbst: Wort abschicken
+    if (inp.value.includes(' ')) { const w = inp.value.split(' ')[0]; inp.value = ''; if (w && s.startTime !== null) { submit(w); inp.classList.remove('bad'); showHint(); return; } }
     if (s.startTime === null && inp.value.length) {
       s.startTime = performance.now();
       timerId = setInterval(tick, 200);
@@ -144,7 +172,7 @@
   function onInputKey(e) {
     if (!s || s.done) return;
     if (s.pausedAt) { e.preventDefault(); return; }
-    if (e.key === 'Escape') { e.preventDefault(); if (s.startTime !== null) finish(true); else App.show('home'); return; }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); quitAsk(); return; }
     if (e.key === 'Enter') { e.preventDefault(); return; }
     if (e.key === 'Backspace') { s.corrections++; return; }
     if (e.key.length === 1 && e.key !== ' ') {
@@ -152,6 +180,7 @@
       const want = s.words[s.idx][$('words-input').selectionStart];
       if (want) KeyStats.key('words', want, e.key);
       if (cfg.kb) keyboard.flash(e.key, want === e.key);
+      if (Play.hit(want === e.key)) return;
       return;
     }
     if (e.key === ' ') {
@@ -221,6 +250,20 @@
     resume() { if (s && s.pausedAt) { s.startTime += performance.now() - s.pausedAt; s.pausedAt = null; setTimeout(() => $('words-input').focus(), 30); } }
   };
   App.registerPause('words', pauseHook);
+  // Nach einem Klick neben das Feld geht es beim nächsten Buchstaben einfach weiter
+  document.addEventListener('keydown', e => {
+    if (App.current() !== 'words' || App.isModalOpen() || !s || s.done || document.activeElement === $('words-input')) return;
+    if (e.ctrlKey || e.metaKey || e.key.length !== 1 && e.key !== 'Backspace' && e.key !== 'Escape') return;
+    if (e.key === ' ' && document.activeElement && document.activeElement.tagName === 'BUTTON') return;
+    const inp = $('words-input'); inp.focus({ preventScroll: true }); inp.setSelectionRange(inp.value.length, inp.value.length);
+    if (e.key === 'Escape') { e.preventDefault(); quitAsk(); return; }
+    onInputKey(e);
+  }, true);
+  App.onTap('words', ch => {
+    const inp = $('words-input'); if (!s || s.done) return;
+    onInputKey({ key: ch, preventDefault() {}, stopPropagation() {} });
+    if (ch === 'Backspace') { inp.value = inp.value.slice(0, -1); onInput(); } else if (ch !== ' ' && !Play.stopped()) { inp.value += ch; onInput(); }
+  });
   function blurPause() {
     pauseHook.pause();
     if (App.isModalOpen()) return;   // z. B. „Hilfe“ ist offen

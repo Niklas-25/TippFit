@@ -145,6 +145,18 @@ class ScreenKeyboard {
       kb.appendChild(legend);
     }
     this.host.appendChild(kb);
+    if (!this.picker && typeof Play !== 'undefined' && Play.handy()) this.tappable(kb);
+  }
+  // Handy und Tablet: Tasten lassen sich antippen (mehrere Finger gleichzeitig möglich)
+  tappable(kb) {
+    kb.classList.add('tappable');
+    const down = {}, keyOf = t => { for (const k in this.keys) if (this.keys[k] === t) return k; return null; };
+    kb.addEventListener('pointerdown', e => {
+      const k = keyOf(e.target.closest('.kb-key')); if (k === null) return;
+      e.preventDefault(); down[e.pointerId] = Play.tapDown(this, k);
+    });
+    const up = e => { const ch = down[e.pointerId]; delete down[e.pointerId]; if (ch) App.release(ch); };
+    kb.addEventListener('pointerup', up); kb.addEventListener('pointercancel', up);
   }
 
   // Auswahl-Tastatur: gewählte Tasten farbig, andere grau

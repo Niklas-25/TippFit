@@ -11,7 +11,7 @@
   const PER_LEVEL = 8;                       // Buchstaben im ersten Level
   // v2.2: wie Erfahrungspunkte – jedes Level dauert ein kleines Stück länger als das vorige
   const perLevel = lv => Math.round(PER_LEVEL + 1.2 * (lv - 1) + 0.015 * (lv - 1) * (lv - 1));
-  const START_LIMIT = { veryslow: 5000, slow: 3500, medium: 2800, fast: 2200 };
+  const START_LIMIT = { snail: 10000, veryslow: 5000, slow: 3500, medium: 2800, fast: 2200 };
   const MIN_LIMIT = 450;
   const FONT = '"Atkinson Hyperlegible", "Segoe UI", sans-serif';
   let canvas, ctx, keyboard, W = 0, H = 0;
@@ -19,7 +19,7 @@
   const $ = id => document.getElementById(id);
 
   Games.register('reaction', {
-    title: 'Blitz-Reaktion', icon: '⚡', usesKeys: true,
+    title: 'Blitz-Reaktion', icon: '⚡', usesKeys: true, minKeys: 4,
     lead: 'Ein Buchstabe oder ein Wort taucht auf – tippe es, bevor der Ring abgelaufen ist! ' +
           `Nach ${PER_LEVEL} Treffern beginnt ein neues Level (danach dauert jedes Level ein bisschen länger), und die Zeit wird kürzer. Verpasst du einen, verlierst du ein Herz. ` +
           'Bei Wörtern gibt es für jeden weiteren Buchstaben etwas mehr Zeit. Wer sich vertippt, darf es noch richtig tippen – das gibt aber 0 Punkte und zählt nicht fürs Level.',
@@ -30,8 +30,9 @@
       { id: 'wordLevel', type: 'seg', label: 'Schwierigkeit der Wörter', short: 'Wörter', def: '1', showIf: st => st.content === 'words',
         choices: [['1', '🟢 leicht'], ['2', '🟡 bis mittel'], ['3', '🟠 bis schwer']] },
       { id: 'speed', type: 'seg', label: 'Zeit am Anfang', short: 'Start-Zeit', def: 'slow',
-        choices: [['veryslow', '🐌 5 s'], ['slow', '🐢 3,5 s'], ['medium', '🐇 2,8 s'], ['fast', '🚀 2,2 s']] },
-      { id: 'lives', type: 'seg', label: 'Herzen', def: '5', choices: [['3', '❤️ 3'], ['4', '❤️ 4'], ['5', '❤️ 5']] },
+        choices: [['snail', '🐌 10 s'], ['veryslow', '🚶 5 s'], ['slow', '🐢 3,5 s'], ['medium', '🐇 2,8 s'], ['fast', '🚀 2,2 s']] },
+      { id: 'lives', type: 'seg', label: 'Herzen', def: '5', choices: [['3', '❤️ 3'], ['4', '❤️ 4'], ['5', '❤️ 5'], ['inf', '💚 unendlich']],
+        note: '„Unendlich“ ist zum Üben: Die Runde dauert drei Minuten und zählt nicht für Bestwerte.' },
       'capitals', 'kb', 'finger',
       { id: 'skin', type: 'select', label: 'Hintergrund', def: 'sonne', choices: () => Cosmetics.choices('reaction'),
         note: 'Weitere Hintergründe schaltest du mit guten Ergebnissen in diesem Spiel frei.' }
@@ -93,7 +94,7 @@
   function start(config) {
     cfg = config || cfg;
     setupCanvas();
-    const maxLives = parseInt(cfg.lives, 10) || 5;
+    const maxLives = cfg.lives === 'inf' ? Infinity : parseInt(cfg.lives, 10) || 5;
     s = {
       skin: Cosmetics.get('reaction', cfg.skin), level: 1, inLevel: 0, count: 0, limit: limitFor(1),
       lives: maxLives, maxLives,
@@ -152,7 +153,7 @@
     if (s.paused || s.over || key.length !== 1 || key === ' ') return;
     if (s.phase !== 'show') {
       if (s.phase === 'wait') {
-        s.early++;
+        s.early++; if (Play.hit(false)) return;
         s.effects.push({ type: 'text', text: 'Zu früh!', x: W / 2, y: H / 2, color: '#f5a524', life: 0.8 });
         Sound.error();
       }
@@ -160,6 +161,7 @@
     }
     const t = s.target;
     const want = t.ch[t.typed];
+    if (Play.hit(key === want)) return;
     if (t.ch.length > 1) KeyStats.key('reactwords', want, key);
     else { KeyStats.breakChain(); KeyStats.key('reaction', want, key); }
     if (t.ch.length > 1 && key === want && t.typed < t.ch.length - 1) {   // Wort: nächster Buchstabe
@@ -183,7 +185,8 @@
         updateHud();
         return;
       }
-      s.times.push(rt);
+      if (rt >= 100) s.times.push(rt);   // unter 0,1 s ist es geraten, nicht reagiert
+      s.hits = (s.hits || 0) + 1;
       (s.perKey[t.ch] = s.perKey[t.ch] || []).push(rt);
       s.last = rt;
       if (cfg.kb) keyboard.flash(key, true);
@@ -215,9 +218,9 @@
     updateHud();
   }
 
-  function advance() {
+  function advance(missed) {
     s.count++;
-    s.inLevel++;
+    if (!missed) s.inLevel++;   // nur Treffer bringen das nächste Level näher
     if (s.inLevel >= perLevel(s.level)) {
       s.level++;
       s.inLevel = 0;
@@ -235,17 +238,19 @@
   function loop(now) {
     if (s.over) return;
     if (!s.paused) {
+      if (s.lives === Infinity && s.phase !== 'show' && now - s.startTime > 180000) { gameOver(false); return; }
       if ((s.phase === 'ready' || s.phase === 'wait') && now >= s.waitUntil) newTarget();
       if (s.phase === 'show' && now - s.target.shown > targetLimit()) {
         s.missed++;
         s.lives--;
         const miss = s.target.ch[s.target.typed] || s.target.ch;
+        s.missMs = (s.missMs || 0) + targetLimit();   // verpasst zählt mit der vollen Zeit
         if (s.words) s.activeMs += targetLimit();
         s.problems[miss] = (s.problems[miss] || 0) + 1;
         s.effects.push({ type: 'text', text: 'Verpasst – ' + s.target.ch, x: s.target.x, y: s.target.y, color: '#e5484d', life: 0.9 });
         lifeLost();
         if (s.lives <= 0) { updateHud(); setTimeout(() => gameOver(false), 500); s.phase = 'done'; }
-        else advance();
+        else advance(true);
       }
     }
     draw(now);
@@ -581,10 +586,11 @@
     cancelAnimationFrame(rafId);
     App.setKeyHandler(null);
     App.hideOverlay('reaction');
-    const hits = s.times.length;
+    const hits = s.hits || 0, easy = s.lives === Infinity ? { easy: true } : {};
     const tries = hits + s.wrong + s.early + s.missed;
     const acc = Genau.of(hits, tries);
-    const average = avg(s.times);
+    // Ø Reaktionszeit: Verpasste zählen mit ihrer vollen Zeit, sonst würde der Wert mit jedem Level von selbst besser
+    const average = s.times.length ? Math.round((s.times.reduce((a, b) => a + b, 0) + (s.missMs || 0)) / (s.times.length + s.missed)) : 0;
     const slow = Object.entries(s.perKey).map(([k, a]) => [k, avg(a)]).sort((a, b) => b[1] - a[1]);
     const problems = Results.problemList(s.problems, n => n + '× falsch/verpasst');
     for (const [k, ms] of slow) {
@@ -599,7 +605,7 @@
       const wapm = s.activeMs > 3000 ? Math.round(s.chars / (s.activeMs / 60000)) : 0;
       Results.show({
         aborted: quit, mode: 'reactwords',
-        title: quit ? 'Spiel beendet' : `Level ${s.level} erreicht! ⚡`,
+        title: quit ? 'Spiel beendet' : s.lives === Infinity ? 'Drei Minuten geschafft! ⚡' : `Level ${s.level} erreicht! ⚡`,
         detail: `Level ${s.level}`,
         stats: [
           ['Punkte', s.score, 'score'], ['Level erreicht', s.level, 'level'], ['Wörter geschafft', `${s.wordHits} von ${wtries}`],
@@ -608,7 +614,7 @@
           ['Grundzeit zuletzt', (s.limit / 1000).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' s']
         ],
         metrics: { score: s.score, level: s.level, apm: wapm, acc: wacc },
-        extra: { level: s.level, hits: s.wordHits, keys: s.chars },
+        extra: Object.assign({ level: s.level, hits: s.wordHits, keys: s.chars }, easy),
         problems: Results.problemList(s.problems, n => n + '× falsch/verpasst'),
         settings: cfg.summary,
         seconds: secs,
@@ -619,16 +625,16 @@
     Results.show({
       aborted: quit,
       mode: 'reaction',
-      title: quit ? 'Spiel beendet' : `Level ${s.level} erreicht! ⚡`,
+      title: quit ? 'Spiel beendet' : s.lives === Infinity ? 'Drei Minuten geschafft! ⚡' : `Level ${s.level} erreicht! ⚡`,
       detail: `Level ${s.level}`,
       stats: [
-        ['Level erreicht', s.level], ['Ø Reaktionszeit', hits ? average + ' ms' : '–', 'reaction'],
-        ['Schnellste', hits ? Math.min(...s.times) + ' ms' : '–'], ['Treffer', hits],
+        ['Level erreicht', s.level], ['Ø Reaktionszeit', average ? average + ' ms' : '–', 'reaction'],
+        ['Schnellste', s.times.length ? Math.min(...s.times) + ' ms' : '–'], ['Treffer', hits],
         ['Genauigkeit', Genau.text(acc), 'acc'], ['Falsche Taste / zu früh', `${s.wrong} / ${s.early}`], ['Mit Fehler (zählt nicht)', s.flawed || 0],
         ['Zeit pro Buchstabe zuletzt', (s.limit / 1000).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' s']
       ],
       metrics: { reaction: average, acc },
-      extra: { level: s.level, hits, keys: hits },
+      extra: Object.assign({ level: s.level, hits, keys: hits }, easy),
       problems,
       settings: cfg.summary,
       seconds: (performance.now() - s.startTime) / 1000,

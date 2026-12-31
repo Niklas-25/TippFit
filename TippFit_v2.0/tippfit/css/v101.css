@@ -34,3 +34,26 @@
 #set-learn .opt-row { align-content: start; align-items: flex-start; }
 #set-learn .seg { align-items: center; }
 .stat b { white-space: nowrap; font-size: clamp(1.05rem, 1.9vw, 1.55rem); }
+
+/* ---------- Gemeinsames für die Spiele ---------- */
+h1:focus, h2:focus { outline: none; }
+.mash-box { text-align: center; }
+.mash-icon { font-size: 4rem; line-height: 1.1; }
+.modal-box.modal-stop { max-width: 560px; border: 4px solid var(--danger); }
+.opt-info { margin: 0; padding: 8px 12px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--border); font-size: .95rem; }
+.overlay { align-items: safe center; z-index: 6; }
+.overlay-box { max-height: calc(100vh - 200px); overflow: auto; margin: 6px 0; flex: none; }
+#res-achievements details summary { cursor: pointer; font-weight: 700; }
+/* Handy und Tablet: Tasten antippen */
+.handy .tappable { touch-action: none; user-select: none; -webkit-user-select: none; }
+.handy .tappable .kb-key { cursor: pointer; }
+.handy .screen [id$="-kb"].hidden { display: block !important; }
+.tap-shift .kb-key { outline: 2px solid var(--primary); outline-offset: -2px; }
+/* Spielfeld, Finger-Hinweis und Tastatur passen zusammen auf den Bildschirm (Schul-Laptops 1366 × 768) */
+.screen:has(> [id$="-kb"]:not(.hidden)) .game-canvas { height: clamp(210px, calc(100vh - 455px), 480px) !important; }
+.screen:has(> [id$="-kb"]:not(.hidden)) .game-canvas:is(.race-canvas, .flight-canvas) { height: clamp(150px, calc(100vh - 620px), 300px) !important; }
+@media (max-height: 830px) {
+  .screen:has(> [id$="-kb"]:not(.hidden)) .kb-legend { display: none; }
+  .screen:has(> [id$="-kb"]:not(.hidden)) .kb-key { height: clamp(26px, 4.7vh, 38px); min-height: 0; }
+}
+@media (max-height: 480px) { .game-canvas, .screen:has(> [id$="-kb"]:not(.hidden)) .game-canvas { height: max(150px, calc(100vh - 130px)) !important; } .hud { padding: 3px 12px; margin-bottom: 4px; } }

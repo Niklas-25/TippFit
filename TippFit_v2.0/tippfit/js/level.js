@@ -74,7 +74,7 @@ const Level = (() => {
     balloon:  { speed: row('snail', 'veryslow', 'veryslow', 'slow', 'medium', 'medium', 'fast'), lives: row('inf', '5', '5', '5', '5', '4', '3'), finger: row(1, 1, 1, 1, 0, 0, 0), kb: row(1, 1, 1, 1, 1, 0, 0) },
     reaction: { speed: row('snail', 'veryslow', 'slow', 'slow', 'medium', 'fast', 'fast'), lives: row('inf', '5', '5', '5', '5', '4', '3'), finger: row(1, 1, 1, 1, 0, 0, 0), kb: row(1, 1, 1, 1, 1, 0, 0) },
     rhythm:   { speed: row('veryslow', 'veryslow', 'slow', 'slow', 'medium', 'medium', 'fast'), lives: row('inf', '5', '5', '5', '5', '4', '3'), finger: row(1, 1, 1, 0, 0, 0, 0) },
-    orbit:    { lives: row('inf', '5', '5', '5', '5', '3', '3') },
+    orbit:    { diff: row('easy', 'easy', 'normal', 'normal', 'normal', 'normal', 'normal') },
     race:     { rival: row('snail', 'veryslow', 'slow', 'medium', 'fast', 'fast', 'ghost'), penalty: row('0', '0.5', '1', '1', '1', '1', '2'), finger: row(1, 1, 1, 1, 0, 0, 0), kb: row(1, 1, 1, 1, 1, 0, 0) },
     flight:   { feel: row('still', 'still', 'leicht', 'leicht', 'normal', 'normal', 'sturm'), finger: row(1, 1, 1, 1, 0, 0, 0), kb: row(1, 1, 1, 1, 1, 0, 0) },
     words:    { length: row('short', 'short', 'mix', 'mix', 'mix', 'long', 'hard'), finger: row(1, 1, 1, 1, 0, 0, 0), kb: row(1, 1, 1, 1, 1, 0, 0) },

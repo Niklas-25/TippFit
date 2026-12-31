@@ -60,7 +60,7 @@
   function startPace() {
     if (cfg.rival !== 'ghost') return PACE[cfg.rival] || 40;
     const best = Math.max(History.best('speed', 'apm') || 0, History.best('race', 'apm') || 0);
-    return best ? Math.max(12, Math.round(best * 0.9)) : 40;
+    return best ? Math.max(12, Math.round(best)) : 40;
   }
 
   // Strecke: v17 – ein in sich abgeschlossener Kurztext je Rennen (js/racetexts.js).
@@ -112,7 +112,7 @@
   }
 
   function nextRace() {
-    s.level++;
+    if (s.phase !== 'lost') s.level++;   // Nach einer Niederlage bleibt das Level gleich
     s.text = makeTrack(s.level);
     showTopic();
     s.pos = 0;
@@ -151,9 +151,10 @@
   function onKey(key) {
     if (key === 'Escape') { pause(!s.paused); return; }
     if (s.paused || s.over || key.length !== 1) return;
-    if (s.phase === 'count') { warmKey(key); return; }
+    if (s.phase === 'count') return;   // Vor dem Start ist die Tastatur gesperrt
     if (s.phase !== 'race') return;
     const expected = s.text[s.pos];
+    if (Play.hit(key === expected)) return;
     KeyStats.key('race', expected, key);
     if (key !== expected) {
       s.errors++;
@@ -178,22 +179,6 @@
     showNext();
   }
 
-  // v2.4: Im Countdown darf man sich schon warm tippen. Fehler werden angezeigt, aber nichts zählt:
-  // Beim Start springt alles zurück an den Anfang.
-  function warmKey(key) {
-    const expected = s.text[s.pos];
-    if (expected === undefined) return;
-    s.warm = true;
-    if (key !== expected) {
-      s.spans[s.pos].className = 'current wrong';
-      if (cfg.kb) keyboard.flash(key, false);
-      return;
-    }
-    s.spans[s.pos].className = 'done';
-    if (cfg.kb) keyboard.flash(key, true);
-    if (s.pos < s.text.length - 1) { s.pos++; s.spans[s.pos].className = 'current'; showNext(); }
-  }
-
   function finishRace(won) {
     s.phase = won ? 'won' : 'lost';
     s.phaseUntil = performance.now() + 1800;
@@ -211,19 +196,19 @@
 
   function loop(now) {
     if (s.over) return;
-    const dt = Math.min(0.05, (now - s.last) / 1000);
+    // Zeiten mit der echten Uhr; nur Konfetti und Bewegung rechnen mit begrenzten Schritten (langsame Rechner)
+    const real = Math.min(1, (now - s.last) / 1000), dt = Math.min(0.05, real);
     s.last = now;
     if (!s.paused) {
-      s.playTime += dt;
+      s.playTime += real;
       if (s.phase === 'count') {
-        s.countdown -= dt;
+        s.countdown -= real;
         if (s.countdown <= 0) {
           s.phase = 'race'; Sound.click();
-          if (s.warm) { s.warm = false; s.pos = 0; renderText(); }   // zurück an den Anfang
         }
       } else if (s.phase === 'race') {
-        s.raceTime += dt;
-        s.typeTime += dt;
+        s.raceTime += real;
+        s.typeTime += real;
         s.rival = Math.min(1, (s.raceTime * rivalPace() / 60) / s.text.length);
         if (s.rival >= 1) finishRace(false);
       } else if ((s.phase === 'won' || s.phase === 'lost') && now > s.phaseUntil && s.lives > 0) {
@@ -324,7 +309,7 @@
     // Ansagen
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     let big = '', sub = '';
-    if (s.phase === 'count') { big = String(Math.ceil(s.countdown)); sub = `Rennen ${s.level} – Finger auf die Grundreihe!` + (s.warm ? ' (Warmtippen zählt nicht)' : ''); }
+    if (s.phase === 'count') { big = String(Math.ceil(s.countdown)); sub = `Rennen ${s.level} – Finger auf die Grundreihe!`; }
     if (s.phase === 'won') { big = '🏁 Gewonnen!'; sub = 'Nächstes Rennen: Gegner wird schneller'; }
     if (s.phase === 'lost') { big = 'Knapp verloren'; sub = s.lives > 0 ? 'Ein Herz weniger – nächstes Rennen!' : ''; }
     if (big) {

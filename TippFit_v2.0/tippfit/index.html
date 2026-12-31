@@ -173,7 +173,7 @@
             <span class="opt-title" style="margin:0">Welche Tasten?</span>
             <select id="setup-preset" class="field" aria-label="Tasten-Vorlage" style="width:auto"></select>
           </div>
-          <div class="picker-info" id="picker-info">Klicke Tasten an oder drücke sie auf deiner Tastatur, um sie an- oder abzuwählen.</div>
+          <div class="picker-info" id="picker-info" role="status">Klicke Tasten an oder drücke sie auf deiner Tastatur, um sie an- oder abzuwählen.</div>
           <div id="setup-picker"></div>
           <div class="picked-list" id="setup-picked"></div>
           <div class="actions" style="justify-content:flex-start;margin-top:10px">
@@ -194,7 +194,7 @@
               <button class="btn small primary" id="rand-go">🎲 Würfeln</button>
             </div>
             <label class="check-row"><input type="checkbox" id="rand-each"> Bei jedem Start neu würfeln</label>
-            <small class="picker-info" id="rand-note"></small>
+            <small class="picker-info" id="rand-note" role="status"></small>
           </div>
         </div>
       </div>
@@ -424,11 +424,11 @@
       <div id="res-record" class="new-record hidden"></div>
       <div class="center"><button class="btn primary hidden" id="res-top"></button></div>
       <div id="res-notice" class="res-notice hidden" role="status"></div>
-      <div id="res-short" class="short-note hidden"></div>
+      <div id="res-short" class="short-note hidden" role="status"></div>
+      <div id="res-stats" class="stats"></div>
       <div id="res-achievements" class="hidden"></div>
       <div id="res-coins" class="res-coins hidden"></div>
       <p id="res-backup" class="res-backup hidden"></p>
-      <div id="res-stats" class="stats"></div>
       <div id="res-review" class="panel review-panel hidden"><h3>📝 Korrektur</h3><div id="res-review-body"></div></div>
       <div class="result-cols">
         <div class="panel">
@@ -549,7 +549,7 @@
           <label>Deine Klasse <span class="opt">(freiwillig)</span>
             <input id="prof-class" class="field" maxlength="12" placeholder="z. B. 6b" autocomplete="off"></label>
           <div class="profile-actions"><button class="btn primary" id="prof-save">💾 Speichern</button></div>
-          <div id="prof-msg" class="prof-msg"></div>
+          <div id="prof-msg" class="prof-msg" role="status"></div>
         </div>
       </div>
       <div class="profile-cols">
@@ -883,7 +883,8 @@
   <script src="js/arrangements.js"></script>
   <script src="js/orchestra.js"></script>
   <script src="js/klavier.js"></script>
-  <script src="js/keyboard.js"></script>
+  <script src="js/play.js"></script>
+<script src="js/keyboard.js"></script>
   <script src="js/hands.js"></script>
   <script src="js/speak.js"></script>
   <script src="js/level.js"></script>

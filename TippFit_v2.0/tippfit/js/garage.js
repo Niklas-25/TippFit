@@ -322,18 +322,30 @@ const Garage = (() => {
     });
   }
 
-  // Schatten in der Form des Autos (Karosserie + Räder), leicht versetzt und weich
-  function carShadow(ctx, x, y, g, sc, rot, alpha) {
-    const body = g.body, off = (body === 'hover' ? 7 : 3.5) * sc;
-    ctx.save();
-    ctx.translate(x + off * 0.6, y + off); ctx.rotate(rot); ctx.scale(sc, sc);
-    if ('filter' in ctx) ctx.filter = `blur(${Math.max(1, 2.2 * sc)}px)`;
-    const col = `rgba(0,0,0,${alpha})`;
-    ctx.fillStyle = col;
+  // Schatten in der Form des Autos (Karosserie + Räder), leicht versetzt und weich.
+  // Der Weichzeichner ist teuer: Jede Form wird nur einmal gezeichnet und danach als Bild benutzt.
+  const shadows = new Map(), SH = 2, SW = 150, SHH = 100;
+  function shadowImage(g, alpha) {
+    const key = g.body + '|' + g.parts + '|' + alpha;
+    let c = shadows.get(key); if (c) return c;
+    c = document.createElement('canvas'); c.width = SW * SH; c.height = SHH * SH;
+    const ctx = c.getContext('2d'), body = g.body;
+    ctx.translate(c.width / 2, c.height / 2); ctx.scale(SH, SH);
+    if ('filter' in ctx) ctx.filter = `blur(${2.2 * SH}px)`;
+    const col = ctx.fillStyle = `rgba(0,0,0,${alpha})`;
     if (body === 'hover') { ctx.beginPath(); ctx.ellipse(0, 0, 38, 17, 0, 0, Math.PI * 2); ctx.fill(); }
     else { bodyPath(ctx, body); ctx.fill(); wheels(ctx, body, 0, col); }
     if (body === 'f1' || body === 'rennwagen' || body === 'hyper') { rr(ctx, backOf(body) - (body === 'hyper' ? 0 : 6), -15, 7, 30, 2); ctx.fill(); if (body === 'f1') { rr(ctx, 37, -13, 6, 26, 2); ctx.fill(); } }
     if (g.parts === 'spoiler' || g.parts === 'komplett') { rr(ctx, backOf(body) - 6, -17, 6, 34, 2); ctx.fill(); }
+    if (shadows.size > 40) shadows.clear();
+    shadows.set(key, c);
+    return c;
+  }
+  function carShadow(ctx, x, y, g, sc, rot, alpha) {
+    const off = (g.body === 'hover' ? 7 : 3.5) * sc;
+    ctx.save();
+    ctx.translate(x + off * 0.6, y + off); ctx.rotate(rot); ctx.scale(sc, sc);
+    ctx.drawImage(shadowImage(g, alpha), -SW / 2, -SHH / 2, SW, SHH);
     ctx.restore();
   }
   // drawCar(ctx, x, y, g, { power: 0..1 Flammen, t: Zeit, scale, rot, noShadow })

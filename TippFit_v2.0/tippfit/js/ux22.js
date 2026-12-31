@@ -124,7 +124,7 @@ const KbdHint = (() => {
     box = document.createElement('div');
     box.className = 'kbd-hint'; box.setAttribute('role', 'status');
     box.innerHTML = `<div><b>⌨️ Bitte eine echte Tastatur anschließen</b>
-      <span>TippFit ist für das 10-Finger-Schreiben auf einer richtigen Tastatur gemacht. Bildschirm-Tastaturen werden nicht empfohlen: Finger, Tastengefühl und Tempo passen dort nicht. Der Hinweis verschwindet, sobald du eine echte Taste drückst.</span></div>
+      <span>TippFit ist für das 10-Finger-Schreiben auf einer richtigen Tastatur gemacht. Bildschirm-Tastaturen passen nicht dazu: Finger, Tastengefühl und Tempo sind dort ganz anders. Zum Ausprobieren kannst du die Tasten der gezeigten Tastatur antippen. Das steht dann auch in der Auswertung.</span></div>
       <button type="button" class="kbd-hint-x" aria-label="Hinweis zur Tastatur schließen" title="Schließen">✕</button>`;
     box.querySelector('button').onclick = hide;
     document.body.appendChild(box);

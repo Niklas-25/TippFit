@@ -181,13 +181,13 @@ const Story = (() => {
     if (s.phase !== 'text') return;
     if (s.below) { belowKey(key); return; }
     if (key.length !== 1) return;
-    clock(); const want = s.text[s.pos]; KeyStats.key('story', want, key);
+    clock(); const want = s.text[s.pos]; if (Play.hit(key === want)) return; KeyStats.key('story', want, key);
     if (key !== want) { wrong(want, key); s.bad[s.pos] = ((s.bad[s.pos] || '') + key).slice(-4); paint(true); return; }
     right(key); s.spans[s.pos].className = s.bad[s.pos] ? 'had-error' : 'done'; s.pos++;
     if (s.pos >= s.text.length) endOfText(); else paint();
   }
   function wrong(want, key) { s.errors++; s.problems[want] = (s.problems[want] || 0) + 1; if (cfg.kb) keyboard.flash(key, false); Sound.error(); }
-  function right(key) { s.chars++; if (cfg.kb) keyboard.flash(key, true); if (key === ' ' && typeof ThemeFX !== 'undefined') ThemeFX.correct(); if (s.chars % 12 === 0) hud(); }
+  function right(key, count = true) { if (s.below && key !== ' ' && count) { s.seenAt = s.wi; s.seenN = s.buf.length; } if (count) s.chars++; if (cfg.kb) keyboard.flash(key, true); if (key === ' ' && typeof ThemeFX !== 'undefined') ThemeFX.correct(); if (s.chars % 12 === 0) hud(); }
   function belowKey(key) {
     const w = s.words[s.wi];
     if (key === 'Backspace') { if (s.buf) { s.buf = s.buf.slice(0, -1); s.corr++; paint(); } return; }
@@ -195,13 +195,14 @@ const Story = (() => {
     if (key === ' ' && !s.buf) return;   // doppelte Leerzeichen
     clock();
     if (key === ' ') {
-      if (s.buf.length < w.length) { KeyStats.key('story', w[s.buf.length], ' '); wrong(w[s.buf.length], ' '); } else right(' ');
+      if (s.buf.length < w.length) { KeyStats.key('story', w[s.buf.length], ' '); wrong(w[s.buf.length], ' '); } else right(' ', true);
       s.typed[s.wi] = s.buf; const k = rowOf(s.wi); s.wi++; s.buf = ''; ownRow(k);
       if (s.wi >= s.words.length) { endOfText(); return; } paint(); return;
     }
     if (s.buf.length >= w.length + 8) return;
-    const want = w[s.buf.length] || ' '; KeyStats.key('story', want, key); s.buf += key;
-    if (key === want) right(key); else { wrong(want, key); if (!s.miss[s.wi]) s.miss[s.wi] = s.buf; }
+    const want = w[s.buf.length] || ' '; if (Play.hit(key === want)) return; KeyStats.key('story', want, key); s.buf += key;
+    // Jede Stelle zählt nur einmal: Löschen und neu tippen bringt keine zusätzlichen Anschläge
+    if (key === want) right(key, s.buf.length > (s.seenAt === s.wi ? s.seenN : 0));  else { wrong(want, key); if (!s.miss[s.wi]) s.miss[s.wi] = s.buf; }
     if (s.wi === s.words.length - 1 && s.buf === w) { s.typed[s.wi] = s.buf; const k = rowOf(s.wi); s.wi++; s.buf = ''; ownRow(k); endOfText(); return; }
     paint();
   }

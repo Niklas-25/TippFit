@@ -48,7 +48,7 @@ const Achievements = (() => {
   // ---------- Kennzahlen aus dem Verlauf berechnen ----------
   function stats() {
     const H = History.all(), S0 = History.sum();   // S0: ganz alte Runden, die nur noch zusammengefasst gespeichert sind
-    const by = m => H.filter(s => s.mode === m);
+    const by = m => H.filter(s => s.mode === m && fairRound(s));
     const ex = (s, k) => (s.extra && typeof s.extra[k] === 'number' ? s.extra[k] : 0);
     const max = arr => arr.length ? Math.max(...arr) : 0;
     const lp = Store.get('lessonProgress', {});
@@ -65,7 +65,7 @@ const Achievements = (() => {
       balloonLevel: max(balloon.map(s => ex(s, 'level'))),
       balloonGames: balloon.length,
       reactionBest: (() => { const v = reaction.filter(s => ex(s, 'hits') >= 10).map(s => s.metrics.reaction).filter(x => x > 0); return v.length ? Math.min(...v) : 0; })(),
-      reactionLevel: max(reaction.map(s => ex(s, 'level'))),
+      reactionLevel: max(reaction.concat(by('reactwords')).map(s => ex(s, 'level'))),   // Buchstaben und Wörter sind dasselbe Spiel
       reactionHits: reaction.reduce((a, s) => a + ex(s, 'hits'), 0),
       rhythmLevel: max(rhythm.map(s => ex(s, 'level'))),
       rhythmPerfect: rhythm.reduce((a, s) => a + ex(s, 'perfect'), 0),

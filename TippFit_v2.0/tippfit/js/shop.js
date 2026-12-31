@@ -140,7 +140,9 @@ const Shop = (() => {
     const keys = (r.extra && r.extra.keys) || 0;
     const acc = typeof r.metrics.acc === 'number' ? r.metrics.acc : typeof r.metrics.hitRate === 'number' ? r.metrics.hitRate : 100;
     let c = keys * (MODE_FACTOR[r.mode] || 1) * accFactor(acc) / COIN_KEYS;
+    if (r.mode === 'orbit' && r.extra && r.extra.easy) c = Math.min(c, (r.seconds || 0) / 60 * 3);   // selbst gebaute Strecken: höchstens 3 Münzen je Minute
     if (r.newRecords && r.newRecords.length) c += 1;
+    if (r.metrics.score >= METRIC_LIMITS.score) c += 5000;
     return Math.round(c * 10) / 10;
   }
   const forRound = coinsOf;

@@ -821,7 +821,7 @@ const Orbit = (() => {
     lead: 'Zwei Planeten tanzen umeinander. Kommt der kreisende Planet über dem nächsten Feld an, drückst du die Taste, die darauf steht. ' +
       'Der <b>schrumpfende Ring</b> zeigt dir, wann es so weit ist, die gestrichelte Linie, wohin der Planet fliegt. ' +
       'Kurven machen den Rhythmus: geradeaus = 1 Schlag, enge Kurve = ½ Schlag, weite Kurve = 1½ Schläge. ' +
-      'Verpasst? Kein Problem – der Planet dreht eine Extra-Runde und du versuchst es nochmal.',
+      'Verpasst? Das kostet ein Herz. Der Planet dreht eine Extra-Runde und du versuchst es nochmal.',
     options: [
       { id: 'level', type: 'select', label: 'Level', def: '1', choices: OPT_LEVEL,
         note: '35 Level in 6 Welten. Die Level bauen aufeinander auf: Ein Level wird frei, sobald du das davor einmal geschafft hast – egal mit welchen Tasten. Jedes Level ist eine eigene Runde mit eigener Auswertung. Eigene Strecken baust du im Baukasten. Ganz unten stehen deine eigenen Lieder (hinzufügen unter Einstellungen → Eigene Lieder): Dort drückst du immer auf dem Bass, der Planet folgt dem Tempo des Lieds.' },
@@ -1000,7 +1000,7 @@ const Orbit = (() => {
     s.styleId = lv.world.style;
     s.cur = 0;             // Feld, auf dem der Drehpunkt steht
     s.judged = s.tiles.map(() => null);
-    s.attempt = { hits: 0, sum: 0, miss: 0, wrong: 0, lost: 0 };
+    s.attempt = { hits: 0, sum: 0, miss: 0, wrong: 0, stray: 0, lost: 0 };
     s.lives = s.maxLives;
     s.trail = [];
     s.finished = false;
@@ -1081,7 +1081,7 @@ const Orbit = (() => {
   }
   function onKey(key) {
     if (!s || s.over) return;
-    if (key === 'Escape') { if (s.running && !s.finished) pause(!s.paused); return; }
+    if (key === 'Escape') { if (s.running && !s.finished) pause(!s.paused || !!s.countdown); return; }
     if (s.failWait) return;
     if (!s.running || s.paused || s.finished) return;
     const k = s.cur + 1, tile = s.tiles[k];
@@ -1091,7 +1091,8 @@ const Orbit = (() => {
     const want = tile.key;
     KeyStats.key('orbit', want, key);
     if (dt < -early) { // viel zu früh
-      s.counts.stray++;
+      s.counts.stray++; s.attempt.stray++;
+      if (Play.hit(false)) return;
       float(s.tiles[k], 'zu früh', '#ff9f43', 0.8);
       // v2.2: jeder Druck außerhalb eines Zeitfensters kostet ein Herz (locker: nur der Hinweis)
       if (cfg.diff !== 'easy') { s.combo = 0; s.regain = 0; if (typeof Sound !== 'undefined') Sound.error(); loseLife(); }
@@ -1099,6 +1100,7 @@ const Orbit = (() => {
     }
     if (key.toLowerCase() !== want) {
       s.counts.wrong++; s.attempt.wrong++;
+      if (Play.hit(false)) return;
       s.problems[want] = (s.problems[want] || 0) + 1;
       if (cfg.kb) keyboard.flash(key, false);
       float(s.tiles[k], `${key} ≠ ${want}`, '#ff5d73', 0.9);
@@ -1106,6 +1108,7 @@ const Orbit = (() => {
       if (typeof Sound !== 'undefined') Sound.error();
       return;
     }
+    Play.hit(true);
     if (cfg.kb) keyboard.flash(key, true);
     const a = Math.abs(dt);
     let j;
@@ -1181,7 +1184,7 @@ const Orbit = (() => {
   function float(tile, text, col, dur = 0.9, dy = 0) { s.fx.push({ x: tile.x, y: tile.y, text, col, t: performance.now(), dur: dur * 1000, dy }); if (s.fx.length > 30) s.fx.shift(); }
 
   // ---------- Fehlschlag / Neustart ----------
-  function fail() {
+  function fail(title, text) {
     s.running = false; s.failWait = true; s.fails++;
     const t = gt(), o = orbiterPos(t), p = s.tiles[s.cur];
     s.shatter = []; for (let i = 0; i < 46; i++) { const a = Math.random() * TAU, v = 0.6 + Math.random() * 2.2; s.shatter.push({ x: i % 2 ? o.x : p.x, y: i % 2 ? o.y : p.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, c: i % 2 ? '#4cc9f0' : '#ff5d73', t0: performance.now() }); }
@@ -1189,8 +1192,8 @@ const Orbit = (() => {
     Sound.error();
     setTimeout(() => { if (s && !s.over) Sound.gameover(); }, 200);   // löst einmal den Effekt des Hintergrunds aus
     const pct = Math.round(s.cur / (s.tiles.length - 1) * 100);
-    App.showOverlay('orbit', '💥 Die Planeten sind zersprungen!',
-      `<p class="orb-pct"><b>${pct} %</b> geschafft</p><p>„Nochmal“ bringt dich ins Spielmenü – dort kannst du das Level neu starten (oder die Tasten ändern).</p>`,
+    App.showOverlay('orbit', '💥 ' + (title || 'Die Planeten sind zersprungen!'),
+      `<p class="orb-pct"><b>${pct} %</b> geschafft</p>${text ? `<p>${text}</p>` : ''}<p>„Nochmal“ bringt dich ins Spielmenü – dort kannst du das Level neu starten (oder die Tasten ändern).</p>`,
       () => finish(true, 'menu'), () => finish(true), '↻ Nochmal (Spielmenü)', 'Auswertung');
   }
 
@@ -1198,9 +1201,11 @@ const Orbit = (() => {
   function levelDone() {
     s.finished = true;
     const a = s.attempt, n = s.tiles.length - 1;
-    const rate = n ? a.sum / (n + a.miss * 0.5) : 1;
-    const stars = rate >= 0.9 && !a.lost && !a.miss ? 3 : rate >= 0.72 ? 2 : 1;
+    // Falsche Tasten und Drücken neben dem Takt zählen mit: ⭐⭐⭐ nur mit mindestens 90 % Treffern
+    const rate = n ? a.sum / (n + a.miss * 0.5 + (a.wrong + a.stray) * 0.25) : 1, share = a.hits / Math.max(1, a.hits + a.miss + a.wrong + a.stray);
+    const stars = rate >= 0.9 && share >= 0.9 && !a.lost && !a.miss ? 3 : rate >= 0.72 && share >= 0.7 ? 2 : 1;
     const lv = s.level;
+    if (share < 0.4) { s.finished = false; fail('Zu viele Tasten neben dem Takt', 'Mehr als die Hälfte deiner Tasten war daneben. Drück nur einmal, wenn der Ring so groß ist wie das Feld.'); return; }
     s.done.push({ no: lv.no, name: lv.name, stars, rate });
     if (lv.no) {
       const prog = Store.get('orbit_progress', {});
@@ -1239,7 +1244,7 @@ const Orbit = (() => {
   // ---------- Pause ----------
   function pause(on) {
     if (!s || s.over || !s.running || s.failWait) return;
-    if (on && !s.paused) {
+    if (on && (!s.paused || s.countdown)) {
       s.paused = true; clearInterval(s.cdTimer); s.countdown = null;
       Sound.hold();
       App.showOverlay('orbit', '⏸️ Pause', 'Musik und Planeten stehen still. Weiter mit Esc oder dem Knopf – es gibt einen Countdown von 3 Sekunden.',
@@ -1467,7 +1472,7 @@ const Orbit = (() => {
     if (!s) return;
     $('oh-score').textContent = s.score.toLocaleString('de-DE');
     $('oh-combo').textContent = s.combo;
-    const c = s.counts, hits = c.perfect + c.early + c.late + c.vearly + c.vlate, tot = hits + c.miss + c.wrong;
+    const c = s.counts, hits = c.perfect + c.early + c.late + c.vearly + c.vlate, tot = hits + c.miss + c.wrong + c.stray;
     $('oh-acc').textContent = tot ? Genau.text(Genau.of(hits, tot)) : '–';
     $('oh-lives').textContent = cfg.diff === 'easy' ? '🌱 ∞' : App.livesText(s.lives, s.maxLives);
   }
@@ -1486,7 +1491,7 @@ const Orbit = (() => {
     Sound.release();
     App.hideOverlay('orbit');
     App.setKeyHandler(null);
-    const c = s.counts, hits = c.perfect + c.early + c.late + c.vearly + c.vlate, tot = hits + c.miss + c.wrong;
+    const c = s.counts, hits = c.perfect + c.early + c.late + c.vearly + c.vlate, tot = hits + c.miss + c.wrong + c.stray;
     const acc = Genau.of(hits, tot);
     const sec = (performance.now() - s.startedAt) / 1000;
     const best = s.done.reduce((a, d) => Math.max(a, d.no || 0), 0);
@@ -1501,7 +1506,8 @@ const Orbit = (() => {
         [s.level.songId ? 'Verpasst' : 'Extra-Runden (verpasst)', c.miss], ['Falsche Taste', c.wrong], ['Viel zu früh gedrückt', c.stray], ['Beste Kombo', s.maxCombo],
         ['Sterne gesammelt', stars], ['Zersprungen', s.fails + '×']],
       metrics: { score: s.score, acc, level: best },
-      extra: { level: best, keys: hits, perfect: c.perfect, stars, levels: s.done.length },
+      // Selbst gebaute Strecken zählen nicht für den Bestwert (sonst gewinnt, wer die leichteste Strecke baut)
+      extra: Object.assign({ level: best, keys: hits, perfect: c.perfect, stars, levels: s.done.length }, !s.level.no && !s.level.songId ? { easy: true, own: true } : {}),
       problems: Results.problemList(s.problems, n => n + '× verpasst oder falsch'),
       settings: cfg.summary.concat([['Geschaffte Level', levels || '–'], ['Musik', s.level.songId ? SongLib.creditOf(s.level.meta) : `„${STYLES[s.styleId] || 'Sonnenaufgang'}“ – im Browser erzeugt (TippFit)`]]),
       seconds: sec,

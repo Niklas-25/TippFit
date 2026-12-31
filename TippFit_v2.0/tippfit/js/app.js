@@ -9,6 +9,7 @@ const App = (() => {
   const leaveHandlers = {};
   const enterHandlers = {};
   const $ = id => document.getElementById(id);
+  const MAC = /Mac|iPhone|iPad/.test(navigator.platform || '');
 
   function show(name) {
     const changed = currentScreen !== name;
@@ -23,7 +24,16 @@ const App = (() => {
     (extraEnter[name] || []).forEach(f => { try { f(); } catch (e) { console.warn(e); } });   // v2.2: zusätzliche Beobachter
     if (document.activeElement && document.activeElement.blur && document.activeElement.tagName !== 'BODY') document.activeElement.blur();
     window.scrollTo(0, 0);
+    if (GAME_SCREENS.includes(name) && typeof Play !== 'undefined') Play.begin();
+    announce(name);
     if (changed) guard();
+  }
+  // Seitenwechsel ansagen: Titel des Fensters und Fokus auf die Überschrift (für Vorleseprogramme und Tastatur)
+  function announce(name) {
+    const h = $('screen-' + name).querySelector('h1, h2'), text = h ? h.textContent.replace(/^[^\p{L}\p{N}]+/u, '').trim() : '';
+    const mode = Object.values(MODES).find(m => m.screen === name);
+    document.title = (name === 'home' ? '' : mode ? mode.label + ' – ' : text ? text + ' – ' : '') + 'TippFit';
+    if (h && !GAME_SCREENS.includes(name) && document.readyState === 'complete') { h.tabIndex = -1; h.focus({ preventScroll: true }); }
   }
   // Doppelklick-Schutz: Kurz nach einem Seitenwechsel wirkt kein Mausklick (einstellbar unter Einstellungen → Lernen).
   // Der Mauszeiger bleibt normal, und die Tastatur funktioniert sofort – die Seite wirkt nicht eingefroren.
@@ -57,16 +67,22 @@ const App = (() => {
   // Pause-/Hinweisfenster über einem Spiel
   function showOverlay(game, title, text, onGo, onQuit, goLabel = 'Weiter', quitLabel = 'Beenden') {
     const el = document.querySelector(`[data-overlay=${game}]`);
-    el.innerHTML = `<div class="overlay-box"><h3>${title}</h3><div>${text}</div><div class="actions">
+    el.innerHTML = `<div class="overlay-box" role="dialog" aria-modal="true" aria-labelledby="ov-${game}"><h3 id="ov-${game}">${title}</h3><div>${text}</div><div class="actions">
       ${onQuit ? `<button class="btn secondary" data-a="quit">${quitLabel}</button>` : ''}
       ${onGo ? `<button class="btn primary" data-a="go">${goLabel}</button>` : ''}</div></div>`;
     if (onGo) el.querySelector('[data-a=go]').onclick = onGo;
     if (onQuit) el.querySelector('[data-a=quit]').onclick = onQuit;
     el.classList.remove('hidden');
+    // Hauptknopf vorwählen: Enter macht sofort weiter. Ganz kurz gesperrt, damit ein gerade getippter Anschlag nichts auslöst.
+    overlayAt = performance.now();
+    const b = el.querySelector('[data-a=go]') || el.querySelector('[data-a=quit]');
+    if (b && !modalOpen) b.focus({ preventScroll: true });
   }
+  let overlayAt = 0;
+  const openOverlay = () => { const o = document.querySelector(`[data-overlay=${currentScreen}]`); return o && !o.classList.contains('hidden') ? o : null; };
   function hideOverlay(game) {
     const el = document.querySelector(`[data-overlay=${game}]`);
-    if (el) el.classList.add('hidden');
+    if (el) { if (el.contains(document.activeElement)) document.activeElement.blur(); el.classList.add('hidden'); }
   }
 
   // Großes Hinweisfenster über allem. buttons: [{label, cls, fn}] – jeder Knopf schließt das Fenster.
@@ -172,29 +188,59 @@ const App = (() => {
       } else trapTab($('modal'), e);
       return;
     }
+    // Pause-Fenster im Spiel: Enter und Leertaste lösen den gewählten Knopf aus, Tab bleibt im Fenster
+    const ov = openOverlay();
+    if (ov && ['Enter', ' ', 'Tab'].includes(e.key)) {
+      if (e.key === 'Tab') { trapTab(ov, e); return; }
+      if (performance.now() - overlayAt < 350 || e.repeat) { e.preventDefault(); return; }
+      if (ov.contains(document.activeElement) && document.activeElement.tagName === 'BUTTON') return;
+      e.preventDefault();
+      const b = ov.querySelector('[data-a=go]') || ov.querySelector('[data-a=quit]'); if (b) b.click();
+      return;
+    }
     if (!keyHandler) return;
+    // Firefox: Alt und F10 springen sonst in die Menüleiste und schlucken die nächsten Buchstaben
+    if ((e.key === 'Alt' || e.key === 'F10') && !keyHandler.menu) { e.preventDefault(); return; }
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
-    if (e.ctrlKey || e.metaKey || (e.altKey && !e.getModifierState('AltGraph'))) return;
-    if (e.key === 'Dead' || e.isComposing) return;
+    // Sonderzeichen mit Alt Gr (Windows, Linux) oder der Wahltaste (Mac) sind normale Zeichen
+    const special = e.getModifierState('AltGraph') || (MAC && e.altKey && e.key.length === 1 && !e.metaKey);
+    if (!special && (e.ctrlKey || e.metaKey || e.altKey)) return;
+    // Akzent-Tasten (´ ` ^) sind „tot“: Sie warten auf den nächsten Buchstaben. Es zählt nur dieser Buchstabe, ohne Akzent.
+    if (e.key === 'Dead' || e.isComposing) { if (keyHandler && !keyHandler.menu) e.preventDefault(); return; }
+    const key = e.key.length === 1 && !special ? plainLetters(e.key) : e.key;
     // v2.6: Enter (und bei Aufklapp-Überschriften auch die Leertaste) auf Knöpfen/Links/„Weitere Einstellungen“ normal auslösen
     const tg = e.target && e.target.tagName;
     if (tg === 'SUMMARY' && (e.key === 'Enter' || e.key === ' ')) return;
     // Menü-Seiten (keyHandler.menu, z. B. das Spielmenü): dort löst auch die Leertaste Knöpfe aus
     if (keyHandler.menu && e.key === ' ' && e.target.closest && e.target.closest('button, a, [role=checkbox], [role=button]')) return;
     if (e.key === 'Enter' && (tg === 'BUTTON' || tg === 'A')) return;
-    if (e.key === 'Enter') { e.preventDefault(); return; }
+    if (e.key === 'Enter') { e.preventDefault(); if (keyHandler.enter && !e.repeat) keyHandler.enter(e); return; }
     if (e.key.length === 1 || e.key === 'Escape' || e.key === 'Backspace') {
       e.preventDefault();       // verhindert z. B. Scrollen mit der Leertaste
       if (e.repeat && e.key !== 'Backspace') return;   // gedrückt halten zählt nicht mehrfach
-      keyHandler(e.key, e);
+      keyHandler(key.length === 1 || e.key.length !== 1 ? key : e.key, e);
     } else if (keyHandler.nav && ['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Delete'].includes(e.key)) {
       e.preventDefault();       // Cursor-Tasten nur für Modi, die sie wollen (Tempo-Test)
       keyHandler(e.key, e);
     }
   });
   document.addEventListener('keyup', e => {
+    if (keyHandler && e.key === 'Alt') e.preventDefault();
     if (keyUpHandler && e.key.length === 1) keyUpHandler(e.key, e);
   });
+
+  // Angetippte Taste der Bildschirm-Tastatur (nur Handy und Tablet, siehe js/play.js)
+  const tapHooks = {};
+  function onTap(name, fn) { tapHooks[name] = fn; }
+  function press(ch) {
+    if (modalOpen || openOverlay()) return;
+    if (tapHooks[currentScreen]) tapHooks[currentScreen](ch); else if (keyHandler) keyHandler(ch, null);
+  }
+  function release(ch) { if (keyUpHandler && ch.length === 1) keyUpHandler(ch, null); }
+  // Kurz nach dem Ende einer Runde: Wer noch weitertippt, rollt sonst mit der Leertaste das Ergebnis weg oder drückt einen Knopf
+  let keysOffUntil = 0;
+  function pauseKeys(ms) { keysOffUntil = performance.now() + ms; }
+  document.addEventListener('keydown', e => { if (performance.now() < keysOffUntil && !e.ctrlKey && !e.metaKey && (e.key.length === 1 || e.key === 'Enter' || e.key === 'Backspace')) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
 
   // Levelbalken unter dem HUD: Level, Anteil bis zum nächsten Level (0..1), Text rechts
   function setLevel(game, level, frac, text) {
@@ -206,12 +252,13 @@ const App = (() => {
   }
 
   function livesText(lives, max) {
+    if (lives === Infinity) return '💚 ∞';
     const l = Math.max(0, lives);
     return '❤️'.repeat(l) + '🤍'.repeat(Math.max(0, max - l));
   }
 
   return {
-    setLevel, livesText,
+    setLevel, livesText, press, release, onTap, pauseKeys, openOverlay,
     show, onLeave, onEnter, alsoOnEnter, registerPause, onModalClose, trapTab, refocus, pauseHook: name => pauseHooks[name], modal, closeModal, isModalOpen: () => modalOpen, setKeyHandler, setKeyUpHandler, playerName, playerClass, showOverlay, hideOverlay,
     current: () => currentScreen,
     refreshName: () => {}

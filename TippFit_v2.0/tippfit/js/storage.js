@@ -179,13 +179,15 @@ const MODES = {
               metrics: { apm: { label: 'Anschläge/Min', better: 'high' }, acc: { label: 'Genauigkeit', unit: ' %', better: 'high' } } }
 };
 // Grenzen je Messwert: was ein Mensch überhaupt schaffen kann (Weltrekord ≈ 1000 Anschläge/Min)
-const METRIC_LIMITS = { acc: 100, hitRate: 100, apm: 1500, wpm: 300, reaction: 60000, score: 1e8, level: 100000, dist: 1e6 };
+const METRIC_LIMITS = { acc: 100, hitRate: 100, apm: 1500, wpm: 300, reaction: 60000, score: 1e12, level: 100000, dist: 1e6 };
 // Messwert als Text: Prozente immer mit 2 Nachkommastellen, große Zahlen mit Punkt
 function metricText(mode, key, v) {
   if (typeof v !== 'number' || !isFinite(v)) return '–';
   const d = MODES[mode].metrics[key] || {};
   return d.unit === ' %' ? Genau.text(v) : v.toLocaleString('de-DE') + (d.unit || '');
 }
+// Zählt eine Runde für Bestwerte? (nicht: ohne Wertung, oder leicht eingestellt mit unendlich vielen Herzen)
+const fairRound = s => !(s.extra && (s.extra.noScore || s.extra.easy));
 const GAME_SCREENS = Object.values(MODES).filter(m => m.screen).map(m => m.screen);
 
 // ---------- Prüfen von Daten aus einer Sicherungsdatei ----------
@@ -444,7 +446,7 @@ const History = {
   _batch(rounds) {
     const per = {}, b = { id: 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), from: rounds[0].date, to: rounds[rounds.length - 1].date, n: rounds.length, sec: 0, keys: 0, coins: 0, days: 0, best: {}, h: '' };
     for (const r of rounds) {
-      if (!(r.extra && r.extra.noScore)) for (const m in r.metrics) { const v = r.metrics[m], k = r.mode + '.' + m, def = MODES[r.mode].metrics[m]; if (def && v > 0 && (b.best[k] === undefined || (def.better === 'low' ? v < b.best[k] : v > b.best[k]))) b.best[k] = v; }
+      if (fairRound(r)) for (const m in r.metrics) { const v = r.metrics[m], k = r.mode + '.' + m, def = MODES[r.mode].metrics[m]; if (def && v > 0 && (b.best[k] === undefined || (def.better === 'low' ? v < b.best[k] : v > b.best[k]))) b.best[k] = v; }
       b.sec += r.seconds || 0; b.keys += (r.extra && r.extra.keys) || 0; b.coins += typeof Shop !== 'undefined' ? Shop.coinsOf(r) : 0;
       const d = new Date(r.date).toDateString(); per[d] = (per[d] || 0) + (r.seconds || 0);
       b.h += this._hash(r.id);
@@ -511,7 +513,7 @@ const History = {
   // Bestwert eines Messwerts in einem Modus (oder null)
   best(mode, metric, list) {
     const better = MODES[mode].metrics[metric].better;
-    const vals = (list || this.forMode(mode)).filter(s => !(s.extra && s.extra.noScore)).map(s => s.metrics[metric]).filter(v => typeof v === 'number' && v > 0);
+    const vals = (list || this.forMode(mode)).filter(fairRound).map(s => s.metrics[metric]).filter(v => typeof v === 'number' && v > 0);
     const old = this.sum().best[mode + '.' + metric];
     if (old > 0) vals.push(old);
     if (!vals.length) return null;
@@ -520,7 +522,7 @@ const History = {
 
   // Durchschnitt der letzten n Runden (Standard 100) – wächst mit dem Üben, alte Runden fallen heraus
   avg(mode, metric, list, n = 100) {
-    const vals = (list || this.forMode(mode)).filter(s => !(s.extra && s.extra.noScore)).map(s => s.metrics[metric]).filter(v => typeof v === 'number' && v > 0).slice(-n);
+    const vals = (list || this.forMode(mode)).filter(fairRound).map(s => s.metrics[metric]).filter(v => typeof v === 'number' && v > 0).slice(-n);
     if (!vals.length) return null;
     const a = vals.reduce((x, y) => x + y, 0) / vals.length;
     return { v: MODES[mode].metrics[metric].unit === ' %' ? Math.floor(a * 100 + 1e-6) / 100 : a >= 100 ? Math.round(a) : Math.round(a * 10) / 10, n: vals.length };
@@ -531,7 +533,7 @@ const History = {
     const list = this.all();
     const before = list.filter(s => s.mode === session.mode);
     const newRecords = [];
-    if (!(session.extra && session.extra.noScore)) for (const m in MODES[session.mode].metrics) {
+    if (fairRound(session)) for (const m in MODES[session.mode].metrics) {
       const v = session.metrics[m];
       if (typeof v !== 'number' || v <= 0) continue;
       const old = this.best(session.mode, m, before);

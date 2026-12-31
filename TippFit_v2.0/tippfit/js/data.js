@@ -289,7 +289,9 @@ const TIPS = [
 // Wörter, die nur aus erlaubten Zeichen bestehen.
 // capitals = true: Wörter mit Großbuchstaben sind erlaubt, wenn ihr Kleinbuchstabe gewählt ist.
 function wordsFor(chars, capitals) {
-  return WORDS.filter(w => [...w].every(c => {
+  // Mit Großbuchstaben: Wörter, die man groß schreibt, kommen nur richtig (groß) vor
+  const big = capitals ? (wordsFor.big = wordsFor.big && wordsFor.n === WORDS.length ? wordsFor.big : (wordsFor.n = WORDS.length, new Set(WORDS.filter(w => w[0] !== w[0].toLowerCase()).map(w => w.toLowerCase())))) : null;
+  return WORDS.filter(w => !(big && big.has(w)) && [...w].every(c => {
     if (chars.includes(c)) return true;
     return capitals && c !== c.toLowerCase() && chars.includes(c.toLowerCase());
   }));

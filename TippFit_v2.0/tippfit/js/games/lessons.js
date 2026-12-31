@@ -471,6 +471,7 @@ const Lessons = (() => {
     if (s.startTime === null) s.startTime = performance.now();
     if (s.partStart === null) s.partStart = performance.now();
     const expected = s.text[s.pos];
+    if (Play.hit(key === expected)) return;
     KeyStats.key(s.custom ? 'weak' : 'lesson', expected, key);
     checkShift(expected, key);
     if (s.sitChars !== undefined) { if (key === expected) s.sitChars++; else s.sitErrors++; }

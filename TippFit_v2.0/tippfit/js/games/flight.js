@@ -13,7 +13,7 @@ const Flight = (() => {
   const NAMES = { schule: 'Schulhof', wiese: 'Dorfwiese', stadt: 'Großstadt', meer: 'Auf dem Meer', insel: 'Palmeninsel', berge: 'Hochgebirge', wueste: 'Wüste', winter: 'Winterland', wald: 'Zauberwald',
     nachtwald: 'Glühwürmchen-Wald', wolken: 'Über den Wolken', weltall: 'Weltall', vulkan: 'Vulkan', sakura: 'Kirschblüten', candy: 'Süßigkeitenland', heft: 'Im Schulheft', neon: 'Neon-Stadt' };
   // Gefühl: Sinken, Verlust je Fehler, wie schnell der Gegenwind wächst
-  const FEEL = { leicht: { sink: 4.2, err: 2.5, grow: 0.06 }, normal: { sink: 5.5, err: 4, grow: 0.085 }, sturm: { sink: 7, err: 6.5, grow: 0.13 } };
+  const FEEL = { still: { sink: 3, err: 1.2, grow: 0.02, low: 10, wait: 6 }, leicht: { sink: 4.2, err: 2.5, grow: 0.06 }, normal: { sink: 5.5, err: 4, grow: 0.085 }, sturm: { sink: 7, err: 6.5, grow: 0.13 } };
 
   Games.register('flight', {
     title: 'Papierflieger', icon: '✈️', usesKeys: false,
@@ -21,8 +21,8 @@ const Flight = (() => {
           'Gleichmäßiges Tippen gibt extra Auftrieb, Fehler kosten Höhe. <b>Goldene Wörter</b> ohne Fehler schenken dir einen Aufwind. ' +
           'Alle 250 Meter beginnt eine neue Landschaft, und der Gegenwind wird langsam stärker. Wie weit kommst du?',
     options: [
-      { id: 'feel', type: 'seg', label: 'Wetter', def: 'normal', choices: [['leicht', '🌤️ sanfte Brise'], ['normal', '🍃 frischer Wind'], ['sturm', '⛈️ Sturm']],
-        note: 'Bei Sturm sinkt der Flieger schneller und Fehler kosten mehr Höhe.' },
+      { id: 'feel', type: 'seg', label: 'Wetter', def: 'normal', choices: [['still', '☀️ windstill'], ['leicht', '🌤️ sanfte Brise'], ['normal', '🍃 frischer Wind'], ['sturm', '⛈️ Sturm']],
+        note: 'Windstill ist für den Anfang: Der Flieger bleibt auch bei langsamem Tippen oben. Bei Sturm sinkt der Flieger schneller und Fehler kosten mehr Höhe.' },
       { id: 'texts', type: 'seg', label: 'Texte', def: 'mix', choices: [['mix', '🎲 gemischt'], ['edv', '💻 EDV'], ['wissen', '🌍 Allgemeinwissen'], ['kids', '🐣 Grundschule']] },
       { id: 'capitals', type: 'check', label: 'Großbuchstaben und Satzzeichen', short: 'Großbuchstaben', def: true },
       { id: 'skin', type: 'select', label: 'Flugroute', def: 'reise', choices: () => Cosmetics.choices('flight'),
@@ -86,7 +86,7 @@ const Flight = (() => {
     const best = Math.max(History.best('speed', 'apm') || 0, History.best('flight', 'apm') || 0, History.best('race', 'apm') || 0);
     s = {
       feel: FEEL[cfg.feel] || FEEL.normal, skin, route: skin === 'reise' ? ['schule'].concat(shuffle(all.filter(z => z !== 'schule'))) : [skin],
-      pace: Math.max(45, Math.min(260, best * 0.8)), alt: 42, dist: 0, v: 0, phase: 'ready', t: 0, air: 0, last: performance.now(), scroll: 0,
+      pace: Math.max((FEEL[cfg.feel] || {}).low || 45, Math.min(260, best * 0.8)), alt: 42, dist: 0, v: 0, phase: 'ready', t: 0, air: 0, last: performance.now(), scroll: 0,
       chars: 0, errors: 0, problems: {}, stamps: [], streak: 0, words: 0, goldHit: 0, goldAll: 0, bestStreak: 0, wordBad: false, wordAt: 0,
       trail: [], tn: 0, fx: [], objs: [], loop: 0, boost: 0, therm: 0, topV: 0, maxAlt: 42, profile: [], zone: 0, fade: 0, plane: Hangar.get(), best: Hangar.bestDist(), done: {}, even: [], over: false, paused: false
     };
@@ -114,6 +114,7 @@ const Flight = (() => {
     if (key === 'Escape') { pause(!s.paused); return; }
     if (s.paused || s.over || s.phase === 'land' || key.length !== 1) return;
     const now = performance.now(), want = s.text[s.pos];
+    if (Play.hit(key === want)) return;
     KeyStats.key('flight', want, key);
     if (key !== want) {
       s.errors++; s.problems[want] = (s.problems[want] || 0) + 1; s.bad[s.pos] = true; s.wordBad = true; s.streak = 0; s.boost = 0;
@@ -184,19 +185,20 @@ const Flight = (() => {
   function wind() { const z = s.air / 30, g = s.feel.grow; return 0.62 + g * Math.min(12, z) + g * 4 * Math.log(1 + Math.max(0, z - 12) / 6); }
   function loop(now) {
     if (s.over) return;
-    const dt = Math.min(0.05, (now - s.last) / 1000); s.last = now;
-    if (!s.paused) { step(dt, now); if (s.over) return; draw(); }
+    // „real“ ist die echte Zeit (für Anschläge/Min und Übungszeit), dt begrenzt nur die Bewegung bei langsamen Rechnern
+    const real = Math.min(1, (now - s.last) / 1000), dt = Math.min(0.05, real); s.last = now;
+    if (!s.paused) { step(dt, now, real); if (s.over) return; draw(); }
     rafId = requestAnimationFrame(loop);
   }
-  function step(dt, now) {
+  function step(dt, now, real = dt) {
     s.t += dt;
     const apm = s.phase === 'fly' ? pace(now) : 0;
     if (s.phase === 'fly') {
-      s.air += dt;
+      s.air += real;
       // wer deutlich besser wird, bekommt auch mehr Wind – so bleibt es für alle spannend
       const avg = s.chars / Math.max(1, s.air) * 60; if (s.air > 15) s.pace = Math.max(s.pace, Math.min(700, avg * 0.8));
       // wer länger als zwei Sekunden nichts tippt, verliert den Schwung und sinkt immer schneller
-      const idle = Math.max(0, (now - s.stamps[s.stamps.length - 1]) / 1000 - 2);
+      const idle = Math.max(0, (now - s.stamps[s.stamps.length - 1]) / 1000 - (s.feel.wait || 2));
       s.alt -= s.feel.sink * wind() * dt * (s.air < 2 ? 0.3 : 1) * (1 + Math.min(4, idle * 0.7));
       s.alt = Math.min(98, s.alt); s.maxAlt = Math.max(s.maxAlt, s.alt);
       const want = 2.5 + apm / 16 + (s.boost > 0 ? 3 : 0); s.v += (want - s.v) * Math.min(1, dt * 1.6); s.topV = Math.max(s.topV, s.v);
