@@ -296,7 +296,7 @@ const Exam = (() => {
     return `<div class="rv-legend"><span><span class="rv-sub"><span class="rv-c">a</span>x</span> falsch – richtig steht grün darüber</span>` +
       `<span><span class="rv-ext">x</span> zu viel</span><span><span class="rv-mis"><span class="rv-c">a</span></span> fehlt</span>` +
       `<span><span class="rv-skip">⌄ fehlt: „…“</span> ausgelassen: je Wort 1 Fehler, ab ${SLIP} Wörtern am Stück („in der Zeile verrutscht“) zusammen 1</span><span><sup class="rv-nr">3</sup> Nummer der Stelle, <small class="rv-x">2×</small> = 2 Fehler</span></div>` +
-      (shifts.length ? `<p class="rv-handnote">✋ An ${shifts.length} Stelle${shifts.length === 1 ? '' : 'n'} lagen mehrere Anschläge hintereinander genau eine Taste daneben – wahrscheinlich war die Hand verrutscht. Die Fehler sind normal gezählt, die Lehrkraft entscheidet.</p>` : '') +
+      (shifts.length ? `<p class="rv-handnote">✋ An ${shifts.length} Stelle${shifts.length === 1 ? '' : 'n'} lagen mehrere Anschläge hintereinander genau eine Taste daneben – wahrscheinlich war die Hand verrutscht. Die Fehler sind normal gezählt, die Lehrkraft entscheidet.</p>${handSlipHTML(shifts[0].dx)}` : '') +
       `<div class="rv-text">${html || '<i>Nichts getippt.</i>'}</div>`;
   }
 

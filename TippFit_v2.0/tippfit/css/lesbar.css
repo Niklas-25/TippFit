@@ -112,3 +112,8 @@ body:not(.bg-stage) main { padding-bottom: 84px; }
 /* Noch kein Erfolg: ruhiger Kasten statt goldenem Verlauf, damit die Schrift auch im dunklen Design klar ist */
 .ach-hero.empty { background: var(--panel); color: var(--text); }
 .ach-tab { hyphens: auto; }
+/* Bild in der Auswertung: verrutschte Hände gleiten zurück */
+.slip-pic { margin: 10px 0 12px; max-width: 460px; } .slip-pic svg { display: block; width: 100%; height: auto; background: #dfe6f0; border-radius: 10px; }
+.slip-pic figcaption { margin-top: 6px; line-height: 1.5; } .slip-hands { opacity: .8; transform: translateX(var(--slip)); animation: slip-back 4s ease-in-out infinite; }
+@keyframes slip-back { 0%, 30% { transform: translateX(var(--slip)); } 50%, 92% { transform: none; } 100% { transform: translateX(var(--slip)); } }
+:root[data-motion="off"] .slip-hands { animation: none; } @media (prefers-reduced-motion: reduce) { .slip-hands { animation: none; } }

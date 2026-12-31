@@ -815,7 +815,7 @@
     const first = s.topics[0];
     const typedTopics = s.topics.filter(t => t.at < s.pos).map(t => t.title);
     const prev = previousRun(first.id);
-    const custom = s.topics.some(t => t.at < s.pos && isCustom(t.id)), weakText = tooLittle(ev, custom);
+    const custom = s.topics.some(t => t.at < s.pos && isCustom(t.id)), weakText = tooLittle(ev, custom), slips = Exam.handShifts(ev.tokens);
 
     const stats = [
       ['Anschläge/Min', apm, 'apm'], ['Wörter/Min (ca.)', Math.round(apm / 5)], ['Genauigkeit', Genau.text(acc), 'acc'],
@@ -849,7 +849,8 @@
       stats,
       metrics: { apm, acc },
       extra: Object.assign({ keys: correct, textId: first.id, chosen: !!s.chosen, remaining }, custom ? { own: true } : {}, weakText ? { noScore: true } : {}),
-      notice: weakText ? '📝 In diesem Text wurden weniger als 6 verschiedene Wörter erkannt. Die Übungszeit zählt, Bestwert, Münzen und Erfolge gibt es dafür nicht.' : '',
+      notice: [weakText ? '📝 In diesem Text wurden weniger als 6 verschiedene Wörter erkannt. Die Übungszeit zählt, Bestwert, Münzen und Erfolge gibt es dafür nicht.' : '',
+        slips.length ? `✋ <b>Deine Hände waren wahrscheinlich verrutscht</b> (an ${slips.length} Stelle${slips.length === 1 ? '' : 'n'}). Die Fehler zählen trotzdem.${handSlipHTML(slips[0].dx)}` : ''].filter(Boolean),
       problems: Results.problemList(s.problems),
       settings,
       seconds: elapsed,

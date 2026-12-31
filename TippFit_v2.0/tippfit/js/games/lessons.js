@@ -458,6 +458,7 @@ const Lessons = (() => {
     const side = [1, -1].find(d => s.recent.filter(x => x === d).length >= 5);
     if (!side) return;
     s.recent = [];
+    s.slips = (s.slips || 0) + 1; s.slipDx = side;
     const box = $('lesson-shift');
     box.innerHTML = `<b>🖐️ Deine Hände sind verrutscht!</b><span>Du triffst immer die Taste <b>${side > 0 ? 'rechts' : 'links'} daneben</b>. Rutsche mit beiden Händen eine Taste nach <b>${side > 0 ? 'links' : 'rechts'}</b>: Die Zeigefinger liegen auf <kbd>F</kbd> und <kbd>J</kbd>, dort fühlst du die kleinen Striche.</span>`;
     box.classList.remove('hidden');
@@ -582,6 +583,7 @@ const Lessons = (() => {
       return;
     }
     const lvl = LEVELS[s.levelIndex];
+    const slip = s.slips ? `✋ <b>Deine Hände waren ${s.slips === 1 ? 'einmal' : s.slips + '-mal'} verrutscht.</b> Die Fehler zählen trotzdem.${handSlipHTML(s.slipDx)}` : '';
     const prog = progress();
     const old = prog[lvl.id];
     if (!old || stars > old.stars || (stars === old.stars && apm > old.apm)) {
@@ -600,7 +602,7 @@ const Lessons = (() => {
       mode: 'lesson',
       title: stars >= 2 ? `Lektion ${idx + 1} geschafft! 🎉` : stuck ? 'Gut geübt! Jetzt am besten die Fehler-Tasten' : stars === 1 ? 'Gut! Noch einmal für mehr Sterne?' : 'Übe diese Lektion noch einmal',
       focus: stars >= 2 ? 'next' : stuck ? 'train' : 'again',
-      notice: allDone ? '🎓 <b>Du hast den ganzen Lehrgang geschafft!</b> Ab jetzt gibt es in der Liste sechs Zusatzlektionen für Fortgeschrittene: @, €, Klammern und mehr.' : stuck ? '💡 Du hast diese Lektion schon mehrmals geübt. Mit „Fehler-Tasten üben“ trainierst du genau die Tasten, die noch haken. Du darfst auch schon weitergehen.' : null,
+      notice: [allDone ? '🎓 <b>Du hast den ganzen Lehrgang geschafft!</b> Ab jetzt gibt es in der Liste sechs Zusatzlektionen für Fortgeschrittene: @, €, Klammern und mehr.' : stuck ? '💡 Du hast diese Lektion schon mehrmals geübt. Mit „Fehler-Tasten üben“ trainierst du genau die Tasten, die noch haken. Du darfst auch schon weitergehen.' : null, slip].filter(Boolean),
       stars,
       detail: `Lektion ${idx + 1}: ${lvl.name}`,
       stats: [['Anschläge/Min', apm, 'apm'], ['Genauigkeit', Genau.text(acc), 'acc'], ['Fehler', s.errors], ['Zeichen', s.chars], ['Teile', s.parts.length]],

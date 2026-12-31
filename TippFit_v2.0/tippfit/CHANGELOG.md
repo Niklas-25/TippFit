@@ -9,7 +9,7 @@ Die Zählung beginnt neu: 1.0.1 folgt auf 3.3. Diese Version behebt die Fehler a
 - **Leertaste geht immer.** Beim Schreiben „in eigener Zeile“ blieb die Leertaste nach einem Klick ins Feld hängen. Jetzt tippt man danach normal weiter.
 - **Folgefehler zählen nicht mehr.** Ein ausgelassener oder doppelter Buchstabe ist genau ein Fehler. Auch das Schwächentraining bewertet nur noch echte Fehler.
 - **Abschrift:** „dei“ statt „die“ ist ein Fehler, „Benans“ statt „Banane“ sind zwei. Jedes ausgelassene Wort zählt einzeln. Fehlen fünf oder mehr Wörter am Stück, ist die Zeile verrutscht, das ist zusammen ein Fehler.
-- War eine Hand um eine Taste verrutscht, steht ein Hinweis mit Bild dabei. Die Fehler zählen trotzdem.
+- Waren die Hände um eine Taste verrutscht, zeigt die Auswertung ein kleines bewegtes Bild dazu (Abschrift, Tempo-Test und Lektionen). Die Fehler zählen trotzdem.
 - **Nichts geht verloren.** Eine unterbrochene Abschrift lässt sich nach dem Neuladen weiterschreiben, die Unterbrechung steht im Ergebnis. Vor dem Schließen mitten in einer Runde fragt der Browser nach.
 - **Prozente mit zwei Nachkommastellen.** 100 % gibt es nur ohne Fehler, sonst höchstens 99,99 %.
 - Der Tempo-Test dauert mindestens 2 Minuten. Eigene Texte dürfen 20.000 Zeichen lang sein. Unbekannte Zeichen werden schon beim Eingeben gemeldet.

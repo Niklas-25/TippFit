@@ -172,3 +172,19 @@ class Hands {
   }
   remove() { this.dead = true; cancelAnimationFrame(this.raf); if (this.ro) this.ro.disconnect(); this.svg.remove(); this.box.classList.remove('has-hands'); }
 }
+
+// Bild für die Auswertung: Beide Hände liegen eine Taste daneben und rutschen zurück auf die Grundstellung.
+// dx: 1 = eine Taste zu weit rechts, -1 = zu weit links
+function handSlipHTML(dx) {
+  const K = ['⇪', 'A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', 'Ö', 'Ä'], C = 38, side = dx > 0 ? 'rechts' : 'links', back = dx > 0 ? 'links' : 'rechts';
+  const keys = K.map((k, i) => { const home = i === 4 || i === 7;
+    return `<rect x="${i * C + 2}" y="4" width="${C - 4}" height="56" rx="6" fill="${home ? '#c9f0d6' : '#f4f7fb'}" stroke="${home ? '#157347' : '#8a97aa'}" stroke-width="${home ? 2.5 : 1.2}"/>` +
+      `<text x="${i * C + C / 2}" y="20" text-anchor="middle" font-size="15" font-weight="700" fill="#101722">${k}</text>` + (home ? `<rect x="${i * C + C / 2 - 6}" y="24" width="12" height="2.5" fill="#101722"/>` : ''); }).join('');
+  // Finger: außen kürzer, in der Mitte länger; dazu Handfläche und Daumen
+  const hand = (from, thumb) => { const x = i => (from + i) * C + C / 2, top = [50, 45, 44, 47], len = thumb > 0 ? top : top.slice().reverse();
+    const f = len.map((y, i) => `M${x(i)} ${y}V104`).join(''), a = x(0), b = x(3), t = thumb > 0 ? b : a;
+    const d = `${f}M${t} 116L${t + thumb * 30} 92`, palm = `<path d="M${a - 11} 96H${b + 11}V120Q${(a + b) / 2} 140 ${a - 11} 120Z"`;
+    return `<path d="${d}" stroke="#7a4a2b" stroke-width="24" stroke-linecap="round" fill="none"/>${palm} fill="#f3c19c" stroke="#7a4a2b" stroke-width="3"/><path d="${d}" stroke="#f3c19c" stroke-width="20" stroke-linecap="round" fill="none"/>`; };
+  return `<figure class="slip-pic"><svg viewBox="0 0 ${K.length * C} 138" style="--slip:${dx * C}px" role="img" aria-label="Beide Hände liegen eine Taste zu weit ${side} und rutschen zurück: Zeigefinger auf F und J">${keys}` +
+    `<g class="slip-hands">${hand(1, 1)}${hand(7, -1)}</g></svg><figcaption>So lagen die Hände: eine Taste zu weit ${side}. Rutsche eine Taste nach <b>${back}</b>, bis die Zeigefinger die kleinen Striche auf F und J fühlen.</figcaption></figure>`;
+}
