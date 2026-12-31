@@ -176,7 +176,7 @@
       open: new Uint8Array(n).fill(1), reg: new Uint16Array(n), regs: [], queue: new Int32Array(n), n: new Int32Array(N), ev: {}, mags: [], lamps: [], day: true, frame: 1, tick: 0,
       cv, g, img, px: new Uint32Array(img.data.buffer), gcv, gg, gimg, gpx: new Uint32Array(gimg.data.buffer), hot: 0 };
   }
-  function clear(G) { G.t.fill(E); G.life.fill(0); G.ox.fill(AIR); G.T.fill(ROOM); G.open.fill(1); G.ev = {}; G.mags = []; G.lamps = []; regions(G); }
+  function clear(G) { G.charge = 0; G.t.fill(E); G.life.fill(0); G.ox.fill(AIR); G.T.fill(ROOM); G.open.fill(1); G.ev = {}; G.mags = []; G.lamps = []; regions(G); }
   const note = (G, tag, i) => { G.ev[tag] = (G.ev[tag] || 0) + 1; if (G.onNote && G.ev[tag] === 1) G.onNote(tag, i); };
 
   // Luft, die von einem neuen Stoff verdrängt wird, weicht in eine Nachbarzelle aus
@@ -523,7 +523,10 @@
         else if (tt === ELP || tt === ELN) {
           if (j >= 0 && G.n[ELP] && G.n[ELN] && WET[nt] && nt !== H2O2) {
             const strong = nt !== WATER;   // Salz, Säure und Lauge leiten den Strom viel besser als reines Wasser
-            if (R() < (strong ? 0.06 : 0.02) * (tt === ELP ? 0.5 : 1)) {
+            // Beide Pole hängen am selben Strom: Für ein O₂ müssen zwei H₂ entstanden sein (für ein Cl₂ eines)
+            const cost = nt === BRINE || nt === ACID ? 1 : 2, q0 = G.charge || 0, may = tt === ELN ? q0 < 30 : q0 >= cost;
+            if (may && R() < (strong ? 0.06 : 0.02)) {
+              G.charge = tt === ELN ? q0 + 1 : q0 - cost;
               if (tt === ELN) { set(G, j, H2); T[j] = ROOM; if (nt === BRINE && R() < 0.5) { for (const q of [j - 1, j + 1, j + gw]) if (t[q] === BRINE) { set(G, q, NAOH); break; } } }
               else if (nt === BLUE) set(G, j, O2); else set(G, j, nt === BRINE || nt === ACID ? CL2 : O2);
               T[j] = ROOM; note(G, tt === ELN ? 'elektro' : nt === BRINE ? 'chlor' : 'elektro', j);
@@ -575,7 +578,10 @@
           const vi = M[tt].visc; if (vi && R() < vi) continue;
           if (y < gh - 1) {
             if (canSink(tt, t[dn])) { swap(G, i, dn); continue; }
-            if (t[dn] === FILTER) { let q = dn, n = 0; while (q < t.length && t[q] === FILTER && n++ < 5) q += gw; if (q < t.length && PASS[t[q]] && R() < 0.35) { swap(G, i, q); note(G, 'filter', q); continue; } }
+            if ((t[dn] === FILTER || t[dn] === SAND) && R() < 0.35) {   // durch Filter und Sand sickert Flüssigkeit hindurch
+              let q = dn, n = 0, fl = false; while (q < t.length && (t[q] === FILTER || t[q] === SAND) && n++ < 24) { fl = fl || t[q] === FILTER; q += gw; }
+              if (q < t.length && PASS[t[q]] && (n < 6 || R() < 0.3)) { swap(G, i, q); if (fl) note(G, 'filter', q); continue; }
+            }
             const dir = R() < 0.5 ? -1 : 1; let moved = false;
             for (let s = 0; s < 2; s++) { const d = s ? -dir : dir, xx = x + d; if (xx < 0 || xx >= gw) continue; if (KI[t[i + d]] !== 1 && canSink(tt, t[dn + d])) { swap(G, i, dn + d); moved = true; break; } }
             if (moved) continue;

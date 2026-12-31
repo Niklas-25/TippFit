@@ -1,6 +1,6 @@
 # TippFit – 10-Finger-Training für die Schule
 
-Version 1.1.0 · [Was ist neu?](CHANGELOG.md) · [Anleitung zum Ausdrucken](ANLEITUNG.html)
+Version 1.1.1 · [Was ist neu?](CHANGELOG.md) · [Anleitung zum Ausdrucken](ANLEITUNG.html)
 
 Ein Tippspiel im Browser. **Starten: Doppelklick auf `index.html`.** Es braucht kein Internet, keine Installation und keine Adminrechte (aktuelles Chrome, Edge oder Firefox).
 
@@ -68,7 +68,7 @@ Der Fortschritt liegt nur im Browser dieses Rechners. Darum am Ende der Stunde u
 - **🏅 Erfolge:** 333 Ziele, viele leichte für den Anfang. Sind alle geschafft (die 10 für das Labor zählen dabei nicht), erscheinen 181 Legenden. Mit ihnen schaltet man Designs und Sounds frei.
 - **🪙 Münzen:** Für richtige Anschläge ab 80 % Genauigkeit, Rekorde und Erfolge. Im Shop gibt es Profilbilder, Designs, Sounds, Spiel-Hintergründe, Planeten und Teile für das eigene Rennauto und den Papierflieger. Es geht nie um echtes Geld.
 - **✈️ Flieger-Werkstatt:** Zehn Modelle (nur mit geflogenen Metern freischaltbar), Papier, Farben, Sticker und Spuren, dazu ein eigener Name und eine selbst gemalte Zeichnung.
-- **🧪 Labor:** Im Design „Labor“ (90 Münzen im Shop) gibt es bei „🧪 Labor frei“ 76 Versuche mit Checkliste zum Nachmachen.
+- **🧪 Labor:** Im Design „Labor“ (90 Münzen im Shop) gibt es bei „🧪 Labor frei“ 76 Versuche mit Checkliste. Welcher drankommt, entscheidet der Zufall.
 - **📈 Fortschritt:** Lernkurve, Bestwerte, Tagesziel und Übungskalender.
 
 ## Eigene Lieder

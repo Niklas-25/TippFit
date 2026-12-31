@@ -2,7 +2,7 @@
 // LABOR, Teil 2: Versuche zum Nachmachen – Schritt für Schritt
 // Jeder Versuch: setup(B) baut die Geräte auf, steps sind die Schritte der Checkliste.
 //   t Text · m Stoff oder Werkzeug · at [x, y, Breite, Höhe] Stelle auf dem Tisch (x von der Mitte aus, y vom Boden aus, in Zellen)
-//   ok(c) prüft, ob der Schritt geschafft ist. „Vormachen“ gibt m an der Stelle at hinein – so geht jeder Versuch auch ohne Maus.
+//   ok(c) prüft, ob der Schritt geschafft ist. Von Hand geprüft wird das in tests/lab-hand.test.js.
 // =====================================================================
 (() => {
   const L = window.LabSandbox; if (!L) return;
@@ -86,7 +86,7 @@
     ]);
   v('filtern', 'wasser', 'Sand aus dem Wasser filtern', 'Der Filter hat winzige Löcher. Wasser passt hindurch, die viel größeren Sandkörner nicht.', '',
     B => { B.cup(0, 0, 40, 18); B.f(-20, 18, -20, 44, GLASS).f(19, 18, 19, 44, GLASS); }, [
-      s('Male quer durch das Glas eine Schicht Filter.', FILTER, [0, 24, 38, 2], c => c.n(FILTER) >= 70),
+      s('Male quer durch das Glas eine Schicht Filter, ganz ohne Löcher.', FILTER, [0, 24, 38, 2], c => c.across(FILTER, -19, 18, 19, 40)),
       s('Streue Sand auf den Filter.', SAND, [0, 34, 26, 3], above(90, SAND)),
       s('Gieße Wasser darüber.', WATER, [0, 40, 26, 3], c => c.n(WATER) >= 160),
       wait('Warte: Unten sammelt sich klares Wasser, der Sand bleibt oben.', c => c.in(WATER, -19, 1, 18, 21) >= 110 && c.in(SAND, -19, 1, 18, 21) < 6)
@@ -336,7 +336,7 @@
       wait('Oben sammelt sich das Holzgas (Methan und Rauch).', above(15, CH4))
     ]);
   v('funken', 'feuer', 'Eisen brennt!', 'In reinem Sauerstoff verbrennt sogar Eisen und sprüht Funken. Wunderkerzen funktionieren ähnlich.', '4 Fe + 3 O₂ → 2 Fe₂O₃',
-    B => { B.box(0, 0, 40, 32, WALL); B.f(-8, 1, 8, 2, FE); }, [
+    B => { B.box(0, 0, 40, 32, WALL); B.f(-12, 32, 12, 32, GLASS).f(-8, 1, 8, 2, FE); }, [   // Glasfenster oben, sonst kommt der Laser nicht hinein
       s('Fülle den Kasten mit Sauerstoff.', O2, [0, 14, 32, 14], above(300, O2)),
       s('Erhitze das Eisen mit dem Laser.', LASER, [0, 2, 12, 1], c => c.ev('eisenfunken') >= 8),
       wait('Es sprüht Funken. Übrig bleibt Rost (Eisenoxid).', above(12, RUST), { more: LASER, at: [0, 2, 12, 1] })
@@ -539,33 +539,13 @@
       cnt, ticks: G.tick - base.tick, n: id => cnt[id], used: id => (base.used[id] || 0), ev: k => (G.ev[k] || 0) - (base.ev[k] || 0), all: k => G.ev[k] || 0, day: () => G.day,
       max: id => mx[id] ?? -999, min: id => mn[id] ?? 999, avg: id => cnt[id] ? sum[id] / cnt[id] : -999, h: id => cnt[id] ? hy[id] / cnt[id] : 0,
       in: (id, x0, y0, x1, y1) => { let n = 0; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const i = B.at(x, y); if (i >= 0 && t[i] === id) n++; } return n; },
+      across: (id, x0, x1, y0, y1) => { for (let x = x0; x <= x1; x++) if (!c.in(id, x, y0, x, y1)) return false; return true; },   // lückenlos von x0 bis x1
       look: id => info.look === id, o2: () => { const r = room(); return r ? (r.o2 / r.vol) / L.AIR * 21 : 21; },
       closed: id => { const j = near(id); return j >= 0 && !G.open[j]; }, open: id => { const j = near(id); return j < 0 || !!G.open[j]; },
       lit: id => { for (let i = 0; i < t.length; i++) if (t[i] === id && G.life[i] > 0) return true; return false; },
       fires: () => cnt.reduce((a, q, i) => a + (M[i] && M[i].k === 5 ? q : 0), 0)
     };
     return c;
-  }
-  // „Vormachen“: führt einen Schritt für ein paar Takte selbst aus (auch für die Bedienung ohne Maus und für die Tests)
-  function demo(S, G, B, st, base, info) {
-    if (st.day !== undefined) G.day = st.day;
-    if (st.see !== undefined || st.ok && !st.at && !st.idle) { const i = G.t.indexOf(st.see ?? E); if (st.see !== undefined && i >= 0) { info.look = st.see; info.at = i; } }
-    const m = st.more ?? (st.idle ? undefined : st.m), at = st.at || info.last; if (m === undefined || !at) return;
-    if (st.at) info.last = st.at;
-    const [x, y, w = 3, h = 1] = at, x0 = x - (w >> 1), k = L.M[m] && m !== E ? L.M[m].k : -1, solid = k === 1 && m !== E;
-    if (st.more !== undefined && G.tick % 6) return;
-    if (st.shape || m === E) { shape(B, st); return; }   // Glocke, Deckel und Löcher in einem Zug
-    const n = st.slow ? (G.tick % 10 ? 0 : 1) : solid ? 30 : k === 5 ? 3 : Math.max(4, w * h >> 4);
-    for (let q = 0; q < (k < 0 ? 2 : n); q++) {
-      const X = B.cx + x0 + (Math.random() * w | 0), Y = B.fy - 1 - y - (Math.random() * h | 0); if (X < 1 || Y < 1 || X >= G.gw - 1 || Y >= G.gh - 1) continue;
-      const i = Y * G.gw + X;
-      if (k >= 0) { if (G.t[i] === E || (solid ? L.KI[G.t[i]] !== 1 : L.isFire(G.t[i]))) { if (k !== 5 || G.ox[i] > 60) { L.set(G, i, m); if (L.M[m].T0 === undefined) G.T[i] = L.ROOM; base.used[m] = (base.used[m] || 0) + 1; } } }
-      else { L.disc(G, X, Y, m === LASER ? 2 : 3, (j, a, b) => tool(S, G, m, j, a, b)); base.used[m] = (base.used[m] || 0) + 1; }
-    }
-  }
-  function shape(B, st) {
-    const [x, y, w, h] = st.at, x0 = x - (w >> 1);
-    if (st.shape === 'bell') B.bell(x, y, w, h); else if (st.shape === 'lid') B.f(x0, y, x0 + w - 1, y + h - 1, WALL); else B.f(x0, y - 1, x0 + w - 1, y + h, E);
   }
   function tool(S, G, m, j, x, y) {
     const { t } = G, M = L.M;
@@ -580,5 +560,5 @@
   }
   // Ein Schritt mit Werkzeug (Rühren, Laser, Hitze, Kälte) zählt erst, wenn man es wirklich benutzt hat
   const needTool = (st, base) => [STIR, LASER, HEAT, COOL].includes(st.m) && (base.used[st.m] || 0) < 8;
-  window.LabVersuche = { needTool, demo, tool, shape, CATS, LIST, builder, context, floor: G => G.gh - 3 - (G.lift || 0) };
+  window.LabVersuche = { needTool, tool, CATS, LIST, builder, context, floor: G => G.gh - 3 - (G.lift || 0) };
 })();

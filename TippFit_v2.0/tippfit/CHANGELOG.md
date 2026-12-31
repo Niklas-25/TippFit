@@ -1,5 +1,13 @@
 # TippFit – Änderungen
 
+## Neu in Version 1.1.1
+
+- **🎲 Versuche kommen im Labor nur noch zufällig.** „🎲 Neuer Versuch“ sucht einen aus, zuerst alle, die noch nicht geschafft sind. Die Liste zum Aussuchen und „▶ Vormachen“ gibt es nicht mehr.
+- **Menüs zum Einklappen:** Werkzeuge, Anzeige und Versuch lassen sich einzeln zuklappen. TippFit merkt sich das.
+- Bei Schritten zum Warten steht dabei, welcher Stoff weiterhilft, wenn sich nichts mehr tut.
+- **Behoben:** „Eisen brennt!“ ließ sich von Hand nicht schaffen, weil der Deckel den Laser aufhielt. Der Filter zählt erst ohne Löcher.
+- Strom macht aus Wasser jetzt immer doppelt so viel Wasserstoff wie Sauerstoff. Wasser sickert durch Sand.
+
 ## Neu in Version 1.1.0
 
 Das Design **🧪 Labor** ist neu gebaut. Man öffnet es mit „🧪 Labor frei“.

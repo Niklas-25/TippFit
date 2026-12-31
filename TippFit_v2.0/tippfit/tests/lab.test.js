@@ -66,21 +66,15 @@ test('Labor: alte Reaktionen gehen weiter (Schaum, Rost, Stickstoff, Kalk, Rotko
   assert.ok(zeit(1) > 8 * zeit(15));
   l = lab(240, 240); l.fill(10, 50, 50, 60, l.I.RUST, l.I.AL); for (let i = 0; i < 40; i++) { l.L.disc(l.G, 30, 50, 3, (j, x, y) => l.c.LabVersuche.tool(l.S, l.G, l.I.LASER, j, x, y)); l.run(1); } assert.ok(l.G.ev.thermit > 12 && l.n(l.I.IRONL) + l.n(l.I.FE) > 12, 'Eisen ' + l.G.ev.thermit);
 });
-// Spielt einen Versuch mit „Vormachen“ durch: Jeder Schritt der Checkliste muss sich abhaken lassen
-function play(id) {
-  const l = lab(), { L, G, S, I } = l, V = l.c.LabVersuche, e = V.LIST.find(x => x.id === id); L.clear(G);
-  const B = V.builder(G, G.gw >> 1, V.floor(G)); B.f(-200, -3, 200, -1, I.WALL); e.setup(B); L.regions(G);
-  for (let k = 0; k < e.steps.length; k++) {
-    const st = e.steps[k], base = { tick: G.tick, used: {}, ev: { ...G.ev } }, info = { look: 0 }; let ok = false;
-    for (let n = 1; n <= 4000 && !ok; n++) { V.demo(S, G, B, st, base, info); L.step(S, G); if (n % 12 === 0) { L.regions(G); ok = !V.needTool(st, base) && !!st.ok(V.context(G, B, base, info)); } }
-    if (!ok) return `Schritt ${k + 1}: ${st.t}`;
-  }
-  return '';
-}
 test('Labor: Versuche sind vollständig beschrieben', () => {
   const V = lab().c.LabVersuche; assert.ok(V.LIST.length >= 70); assert.equal(new Set(V.LIST.map(x => x.id)).size, V.LIST.length);
   for (const x of V.LIST) { assert.ok(V.CATS.some(c => c[0] === x.cat), x.id); assert.ok(x.why.length > 30 && x.steps.length >= 2, x.id); x.steps.forEach(s => assert.ok(s.t.length > 8 && typeof s.ok === 'function' && !/[<>]/.test(s.t), x.id)); }
 });
-test('Labor: Jeder Versuch lässt sich bis zum Ende machen', () => {
-  for (const { id } of lab().c.LabVersuche.LIST) { let f = ''; for (let k = 0; k < 3; k++) if (!(f = play(id))) break; assert.equal(f, '', id); }
+test('Labor: Strom macht doppelt so viel Wasserstoff wie Sauerstoff, auch bei ungleichen Elektroden', () => {
+  const l = lab(), { I } = l; l.box(40, 40, 100, 90); l.fill(41, 70, 99, 89, I.WATER); l.fill(70, 41, 71, 85, I.GLASS); l.fill(54, 75, 56, 84, I.ELN); l.fill(80, 72, 90, 86, I.ELP);
+  l.run(2500); const h = l.n(I.H2), o = l.n(I.O2); assert.ok(h > 60 && Math.abs(h / o - 2) < 0.7, h + ' zu ' + o);
+});
+test('Labor: Wasser sickert durch Sand und Filter, der Sand bleibt oben', () => {
+  const l = lab(), { I } = l; l.fill(40, 40, 41, 91, I.GLASS); l.fill(70, 40, 71, 91, I.GLASS); l.fill(40, 90, 71, 91, I.GLASS); l.fill(41, 65, 70, 67, I.FILTER); l.fill(41, 58, 70, 65, I.SAND); l.fill(41, 50, 70, 56, I.WATER); const w = l.n(I.WATER);
+  l.run(3000); let u = 0; for (let y = 67; y < 90; y++) for (let x = 41; x < 70; x++) { assert.notEqual(l.G.t[l.X(x, y)], I.SAND); u += l.G.t[l.X(x, y)] === I.WATER; } assert.ok(u > w * 0.8, u + ' von ' + w);
 });

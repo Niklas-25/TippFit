@@ -1,7 +1,7 @@
 // =====================================================================
 // LABOR, Teil 3: Oberfläche – Werkzeugleiste links, rechts Anzeige-Fenster und Versuch mit Checkliste
 // Ohne Maus: Taste „Zeiger“ in der Leiste wählen, dann Pfeiltasten (Umschalt = schneller) und Leertaste.
-// Oder „Einfüllen“ und bei jedem Versuch „Vormachen“.
+// Oder „Einfüllen“.
 // =====================================================================
 (() => {
   if (typeof BG === 'undefined' || !window.LabSandbox || !window.LabVersuche) return;
@@ -238,7 +238,7 @@
   const newGrid = S => { const G = L.grid(S); if (S.w <= 760) G.lift = Math.ceil((S.h * 0.26 + 8) / G.C); return G; };   // Handy: Der Tisch steht über der Werkzeugleiste
   function measure(S) {   // Mitte der freien Fläche zwischen den Leisten
     const D = S.data; let l = 0, r = S.w;
-    if (stage() && S.w > 760) { const a = document.getElementById('bg-tools'), b = document.getElementById('lab-side'); if (a) l = a.getBoundingClientRect().right; if (b) r = b.getBoundingClientRect().left; }
+    if (stage() && S.w > 760) { const a = document.getElementById('bg-tools'), b = document.getElementById('lab-side'); if (a) l = a.classList.contains('zu') ? (S.w > 1080 ? 308 : 244) : a.getBoundingClientRect().right; if (b) r = b.getBoundingClientRect().left; }
     D.midX = r - l > 200 ? (l + r) / 2 : S.w / 2;
     const z = S.w <= 760 && stage() && document.getElementById('lab-side'); D.toastY = z ? z.getBoundingClientRect().bottom + 8 : 84;
   }
@@ -253,7 +253,7 @@
   function build(S, e) {
     const D = S.data, G = D.G; snapshot(D); measure(S); L.clear(G); G.day = true; D.sparks = []; floorIn(G);
     D.B = V.builder(G, Math.round(D.midX / G.C), V.floor(G)); e.setup(D.B); L.regions(G);
-    D.exp = { e, k: 0, done: false }; D.demo = false; D.view = 'exp'; D.paused = false; begin(D); KEEP.exp = D.exp; S.save('labExp', e.id);
+    D.exp = { e, k: 0, done: false }; D.view = 'exp'; D.paused = false; begin(D); KEEP.exp = D.exp; S.save('labExp', e.id);
   }
   function begin(D) { const G = D.G; D.base = { tick: G.tick, used: {}, ev: Object.assign({}, G.ev) }; D.info = { look: 0, last: D.info && D.info.last }; }
 
@@ -261,11 +261,11 @@
   function check(S) {
     const D = S.data, G = D.G, st = curStep(D); if (!st || D.view !== 'exp') return;
     if (G.tick - D.base.tick < 60) return;                  // nicht schneller abhaken, als man lesen kann
-    if (D.demo && D.info.at >= 0) { D.hover = D.info.at; } else D.info.look = D.hover >= 0 ? G.t[D.hover] : 0;
+    D.info.look = D.hover >= 0 ? G.t[D.hover] : 0;
     if (V.needTool(st, D.base)) return;
     let ok = false; try { ok = st.ok(V.context(G, D.B, D.base, D.info)); } catch (e) {}
     if (!ok) return;
-    const x = D.exp; x.k++; D.demo = false; const s = BG.U.sound();
+    const x = D.exp; x.k++; const s = BG.U.sound();
     if (x.k >= x.e.steps.length) {
       x.done = true; const done = S.load('labDone', []); if (!done.includes(x.e.id)) { done.push(x.e.id); S.save('labDone', done); }
       say('Versuch geschafft: ' + x.e.name + '. ' + x.e.why); if (s && s.tone) [523, 659, 784].forEach((f, q) => setTimeout(() => { try { s.tone({ freq: f, dur: 0.25, vol: 0.12 }); } catch (e) {} }, q * 110)); award();
@@ -282,16 +282,23 @@
     S.data.toast = { t: '✨ Entdeckt: ' + DISC[tag], n: 150 }; if (S.data.view === 'found') side(S, true);
   }
 
+  // ---------- Einklappen ----------
+  // Leiste, Anzeige und Versuch lassen sich einzeln zuklappen, damit das ganze Bild frei ist (wird gemerkt)
+  const NAMES = { tools: ['🧰', 'Werkzeuge'], read: ['🌡️', 'Anzeige'], exp: ['🧪', 'Versuch'] };
+  const folded = (S, k) => (S.load('labFold', []) || []).includes(k);
+  const foldBtn = (S, k) => { const z = folded(S, k), [ic, n] = NAMES[k]; return `<button type="button" class="lab-fold" data-f="${k}" aria-expanded="${!z}" title="${n} ${z ? 'ausklappen' : 'einklappen'}"><span aria-hidden="true">${ic}</span> <span class="lab-fn">${n}</span> <span class="lab-fa" aria-hidden="true">${z ? '▼' : '▲'}</span></button>`; };
+  function fold(S, k) { const l = (S.load('labFold', []) || []).filter(x => x !== k); if (!folded(S, k)) l.push(k); S.save('labFold', l); tools(S); side(S); const b = document.querySelector(`.lab-fold[data-f="${k}"]`); if (b) b.focus(); }
+
   // ---------- Werkzeugleiste ----------
   const esc = t => String(t).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
   function tools(S) {
     let bar = document.getElementById('bg-tools');
     if (!bar) { bar = document.createElement('div'); bar.id = 'bg-tools'; bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Labor-Werkzeuge'); document.body.appendChild(bar); }
-    bar.className = 'bg-tools lab-tools';
+    bar.className = 'bg-tools lab-tools' + (folded(S, 'tools') ? ' zu' : '');
     const D = S.data, G = D.G, tab = TABS.find(x => x[0] === D.tab) || TABS[0];
     const btn = (attr, icon, name, tip, on, cls = '', style = '') => `<button type="button" ${attr} title="${esc(tip)}" aria-label="${esc(name)}"${on === null ? '' : ` aria-pressed="${on}"`} class="${cls}${on ? ' on' : ''}"${style ? ` style="${style}"` : ''}><span class="lab-ic" aria-hidden="true">${icon}</span><span class="lab-nm" aria-hidden="true">${name}</span></button>`;
     const free = ' lab-free';   // nur bei „Labor frei“ zu sehen
-    bar.innerHTML = `<div class="lab-tabs" role="group" aria-label="Fächer">${TABS.map(x => btn(`data-t="${x[0]}"`, x[1], x[2], 'Fach: ' + x[2], x === tab, 'lab-tab')).join('')}</div>` +
+    bar.innerHTML = foldBtn(S, 'tools') + `<div class="lab-tabs" role="group" aria-label="Fächer">${TABS.map(x => btn(`data-t="${x[0]}"`, x[1], x[2], 'Fach: ' + x[2], x === tab, 'lab-tab')).join('')}</div>` +
       `<p class="lab-head">${tab[2]}</p><div class="lab-mats" role="group" aria-label="${tab[2]}">` +
       tab[3].map(([id, tip]) => btn(`data-m="${id}"`, ICON[id] || M[id].sym || M[id].name.slice(0, 2), nameOf(id), tip, D.mat === id, 'lab-mat', `background:${colOf(id)};color:${inkOf(colOf(id))}`)).join('') + '</div>' +
       `<div class="lab-acts" role="group" aria-label="Bedienen">` +
@@ -308,7 +315,7 @@
       btn('data-a="clear"', '🗑', 'Leeren', 'Alles leeren', null) + btn('data-a="reset"', '↺', 'Aufbauen', D.exp ? 'Den Versuch neu aufbauen' : 'Becher neu aufbauen', null) + '</div>' +
       `<p class="lab-info"><b>${nameOf(D.mat)}${M[D.mat] && M[D.mat].sym ? ' · ' + M[D.mat].sym : ''}</b><span class="lab-tip">${D.kon ? 'Zeiger an: Pfeiltasten bewegen, Leertaste füllt ein, Esc beendet.' : tipOf(D.mat)}</span></p>`;
     bar.onclick = e => {
-      const b = e.target.closest('button'); if (!b) return;
+      const b = e.target.closest('button'); if (!b) return; if (b.dataset.f) { fold(S, b.dataset.f); return; }
       const a = b.dataset.a, sel = b.dataset.t ? `[data-t="${b.dataset.t}"]` : b.dataset.m !== undefined ? `[data-m="${b.dataset.m}"]` : b.dataset.b ? '[data-b]' : `[data-a="${a}"]`;
       if (b.dataset.t) D.tab = b.dataset.t;
       else if (b.dataset.m !== undefined) take(S, +b.dataset.m, true);
@@ -322,7 +329,7 @@
       else if (a === 'names') { D.names = !D.names; S.save('labNames', D.names); }
       else if (a === 'undo') say(undo(D) ? 'Rückgängig gemacht' : 'Nichts mehr rückgängig zu machen');
       else if (a === 'pour') { if (isVessel(D.mat)) { snapshot(D); const p = target(S); putVessel(S, G, D.mat, p.x, p.y); } else D.pour = 45; }
-      else if (a === 'kc') { D.kon = !D.kon; if (D.kon && !D.kc) D.kc = target(S); }
+      else if (a === 'kc') { D.kon = !D.kon; if (D.kon) D.kc = target(S); }
       tools(S);
       const nb = bar.querySelector(sel); if (nb) nb.focus();
     };
@@ -347,37 +354,35 @@
     let el = document.getElementById('lab-side');
     if (!el) {
       el = document.createElement('aside'); el.id = 'lab-side'; el.className = 'bg-tools lab-side'; el.setAttribute('aria-label', 'Versuch und Anzeige');
-      el.innerHTML = '<div class="lab-read" id="lab-read" role="group" aria-label="Stoff unter dem Zeiger"></div><section class="lab-exp" id="lab-exp" aria-label="Versuch"></section><p class="sr-only" id="lab-live" role="status" aria-live="polite"></p>';
+      el.innerHTML = '<div class="lab-box" id="lab-box-read"><div class="lab-fh"></div><div class="lab-read" id="lab-read" role="group" aria-label="Stoff unter dem Zeiger"></div></div><div class="lab-box lab-grow" id="lab-box-exp"><div class="lab-fh"></div><section class="lab-exp" id="lab-exp" aria-label="Versuch"></section></div><p class="sr-only" id="lab-live" role="status" aria-live="polite"></p>';
       document.body.appendChild(el);
     }
+    for (const k of ['read', 'exp']) { const q = document.getElementById('lab-box-' + k); q.classList.toggle('zu', folded(S, k)); q.firstChild.innerHTML = foldBtn(S, k); q.firstChild.onclick = e => { if (e.target.closest('button')) fold(S, k); }; }
     const D = S.data, box = document.getElementById('lab-exp'), done = S.load('labDone', []), found = S.load('labFound', []).filter(x => DISC[x]), act = document.activeElement, had = keepFocus && box.contains(act) ? act.dataset : null;
     let h = '';
+    const fnd = `<button type="button" data-v="found">✨ Entdeckt ${found.length}/${Object.keys(DISC).length}</button>`;
     if (D.view === 'list') {
-      const cat = V.CATS.find(c => c[0] === D.cat) || V.CATS[0], list = V.LIST.filter(x => x.cat === cat[0]);
-      h = `<h2 class="lab-h">🧪 Versuch aussuchen</h2><p class="lab-count">${done.length} von ${V.LIST.length} geschafft</p>` +
-        `<div class="lab-cats" role="group" aria-label="Themen">${V.CATS.map(c => `<button type="button" data-c="${c[0]}" aria-pressed="${c === cat}" class="${c === cat ? 'on' : ''}" title="${c[2]}" aria-label="${c[2]}"><span aria-hidden="true">${c[1]}</span></button>`).join('')}</div>` +
-        `<h3 class="lab-h3">${cat[1]} ${cat[2]}</h3><ul class="lab-list">${list.map(x => `<li><button type="button" data-e="${x.id}" class="${D.exp && D.exp.e === x ? 'on' : ''}"><span aria-hidden="true">${done.includes(x.id) ? '✅' : '⬜'}</span> ${x.name}${done.includes(x.id) ? '<span class="sr-only"> (geschafft)</span>' : ''}</button></li>`).join('')}</ul>` +
-        `<div class="lab-foot"><button type="button" data-v="rand">🎲 Zufall</button>${D.exp ? '<button type="button" data-v="exp">◀ Zurück zum Versuch</button>' : ''}<button type="button" data-v="found">✨ Entdeckt ${found.length}/${Object.keys(DISC).length}</button></div>`;
+      h = `<h2 class="lab-h">Bereit für einen Versuch?</h2><p class="lab-count">${done.length} von ${V.LIST.length} geschafft</p><p class="lab-p">Der Zufall sucht dir einen Versuch aus. Hier steht dann Schritt für Schritt, was du machen musst.</p>` +
+        `<div class="lab-foot"><button type="button" data-v="rand" class="lab-new">🎲 Neuer Versuch</button>${fnd}</div>`;
     } else if (D.view === 'found') {
       h = `<h2 class="lab-h">✨ Deine Entdeckungen</h2><p class="lab-count">${found.length} von ${Object.keys(DISC).length}. Probiere Stoffe aus, um mehr zu finden.</p><ul class="lab-list lab-found">${Object.keys(DISC).map(k => found.includes(k) ? `<li>✨ ${DISC[k]}</li>` : '').join('')}${found.length < Object.keys(DISC).length ? `<li class="lab-open">❔ noch ${Object.keys(DISC).length - found.length} zu finden</li>` : ''}</ul><div class="lab-foot"><button type="button" data-v="${D.exp ? 'exp' : 'list'}">◀ Zurück</button></div>`;
     } else if (D.exp) {
       const x = D.exp, e = x.e, n = e.steps.length;
-      h = `<h2 class="lab-h">🧪 ${e.name}</h2><p class="lab-count">${x.done ? '🎉 Geschafft!' : `Schritt ${x.k + 1} von ${n}`}</p><div class="lab-bar" aria-hidden="true"><i style="width:${Math.round((x.done ? n : x.k) / n * 100)}%"></i></div><ol class="lab-steps">` +
-        e.steps.map((s, k) => { const st = x.done || k < x.k ? 'ok' : k === x.k ? 'now' : 'todo'; return `<li class="${st}"${st === 'now' ? ' aria-current="step"' : ''}><span class="lab-tick" aria-hidden="true">${st === 'ok' ? '✅' : st === 'now' ? '👉' : '⬜'}</span><div><span class="sr-only">${st === 'ok' ? 'Erledigt: ' : ''}</span>${s.t}${st === 'now' ? `<div class="lab-do">${s.m !== undefined && !s.idle ? chip(s.m) : s.day !== undefined && s.day !== D.G.day ? '<button type="button" class="lab-chip" data-v="light">💡 Licht umschalten</button>' : ''}<button type="button" data-v="demo" aria-pressed="${!!D.demo}">${D.demo ? '⏹ Stopp' : '▶ Vormachen'}</button></div>` : ''}</div></li>`; }).join('') + '</ol>' +
+      h = `<h2 class="lab-h">${e.name}</h2><p class="lab-count">${x.done ? '🎉 Geschafft!' : `Schritt ${x.k + 1} von ${n}`}</p><div class="lab-bar" aria-hidden="true"><i style="width:${Math.round((x.done ? n : x.k) / n * 100)}%"></i></div><ol class="lab-steps">` +
+        e.steps.map((s, k) => { const st = x.done || k < x.k ? 'ok' : k === x.k ? 'now' : 'todo'; return `<li class="${st}"${st === 'now' ? ' aria-current="step"' : ''}><span class="lab-tick" aria-hidden="true">${st === 'ok' ? '✅' : st === 'now' ? '👉' : '⬜'}</span><div><span class="sr-only">${st === 'ok' ? 'Erledigt: ' : ''}</span>${s.t}${st === 'now' ? `<div class="lab-do">${s.more !== undefined ? `<span class="lab-more">Tut sich nichts mehr? Dann hilf nach:</span>${chip(s.more)}` : s.m !== undefined && !s.idle ? chip(s.m) : s.day !== undefined && s.day !== D.G.day ? '<button type="button" class="lab-chip" data-v="light">💡 Licht umschalten</button>' : ''}</div>` : ''}</div></li>`; }).join('') + '</ol>' +
         (x.done ? `<div class="lab-why"><h3 class="lab-h3">Das steckt dahinter</h3><p>${e.why}</p>${e.eq ? `<p class="lab-eq">${e.eq}</p>` : ''}</div>` : '') +
-        `<div class="lab-foot"><button type="button" data-v="new" class="lab-new">🧪 Neuer Versuch</button><button type="button" data-v="again">↺ Neu aufbauen</button></div>`;
+        `<div class="lab-foot"><button type="button" data-v="rand" class="lab-new">🎲 Neuer Versuch</button><button type="button" data-v="again">↺ Neu aufbauen</button>${fnd}</div>`;
     }
     box.innerHTML = h;
-    if (had) { const f = had.e ? `[data-e="${had.e}"]` : had.c ? `[data-c="${had.c}"]` : had.m !== undefined ? '.lab-chip' : `[data-v="${had.v}"]`; (box.querySelector(f) || box.querySelector('.lab-do button') || box.querySelector('button') || box).focus(); }
+    if (had) { const f = had.m !== undefined ? '.lab-chip' : `[data-v="${had.v}"]`; (box.querySelector(f) || box.querySelector('.lab-do button') || box.querySelector('button') || box).focus(); }
     box.onclick = ev => {
       const b = ev.target.closest('button'); if (!b) return; const d = b.dataset;
       if (d.m !== undefined) { take(S, +d.m); return; }
-      if (d.c) D.cat = d.c;
-      else if (d.e) { build(S, V.LIST.find(x => x.id === d.e)); say(D.exp.e.name + '. Erster Schritt: ' + D.exp.e.steps[0].t); const m = D.exp.e.steps[0].m; if (m !== undefined) take(S, m, true); tools(S); }
-      else if (d.v === 'new') { D.view = 'list'; D.cat = D.exp ? D.exp.e.cat : D.cat; }
-      else if (d.v === 'rand') { const l = V.LIST.filter(x => !done.includes(x.id) && !(D.exp && D.exp.e === x)); const e = (l.length ? l : V.LIST)[R() * (l.length || V.LIST.length) | 0]; build(S, e); tools(S); }
+      if (d.v === 'rand') {   // immer zufällig: zuerst die Versuche, die noch nicht geschafft sind
+        const other = V.LIST.filter(x => !(D.exp && D.exp.e === x)), l = other.filter(x => !done.includes(x.id)), e = (l.length ? l : other)[R() * (l.length || other.length) | 0];
+        build(S, e); say(e.name + '. Erster Schritt: ' + e.steps[0].t); const m = e.steps[0].m; if (m !== undefined) take(S, m, true); tools(S);
+      }
       else if (d.v === 'again') { build(S, D.exp.e); tools(S); }
-      else if (d.v === 'demo') { D.demo = !D.demo; D.paused = false; const st = curStep(D); if (D.demo && st && (st.shape || st.m === E)) snapshot(D); tools(S); }
       else if (d.v === 'light') { D.G.day = !D.G.day; tools(S); }
       else if (d.v) D.view = d.v;
       side(S, true);
@@ -392,9 +397,8 @@
     const p = [`O₂ ${num(r.o2 / r.vol / AIR * 21)} %`]; Object.keys(r.gas).map(Number).filter(k => k !== I.O2).sort((a, b) => r.gas[b] - r.gas[a]).slice(0, 3).forEach(k => { const q = r.gas[k] / r.vol * 100; if (q >= 0.5) p.push(`${k === I.STEAM ? 'Dampf' : k === I.HE ? 'He' : M[k].sym || M[k].name} ${num(q)} %`); });
     return `Geschlossen: ${p.join(', ')} · Druck ${num(r.p, 1)} bar`;
   }
-  function spot(S) {   // Zelle unter dem Zeiger (Maus, Tastatur-Zeiger oder „Vormachen“)
+  function spot(S) {   // Zelle unter dem Zeiger (Maus oder Tastatur-Zeiger)
     const D = S.data, G = D.G; let p = null;
-    if (D.demo && D.info && D.info.at >= 0) return D.info.at;
     if (D.kon && D.kc) p = D.kc; else if (S.mouse.inside !== false && S.mouse.x >= 0 && S.mouse.bg !== false) p = S.mouse;
     if (!p) return -1; const x = Math.floor(p.x / G.C), y = Math.floor(p.y / G.C); return x >= 0 && y >= 0 && x < G.gw && y < G.gh ? y * G.gw + x : -1;
   }
@@ -438,7 +442,7 @@
     if (!stage()) { D.beam = null; return; }
     // Markierung: Hierhin gehört der nächste Schritt
     const st = curStep(D);
-    if (st && st.at && !st.more && D.view === 'exp' && D.B) {
+    if (st && st.at && st.more === undefined && D.view === 'exp' && D.B) {
       const [x, y, w = 3, h = 1] = st.at, X = (D.B.cx + x - (w >> 1)) * C, Y = (D.B.fy - y - h) * C, pulse = still ? 0.8 : 0.6 + 0.4 * Math.sin(performance.now() / 260);
       ctx.save(); ctx.setLineDash([7, 5]); ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(4,14,16,.7)'; ctx.strokeRect(X - 5, Y - 5, w * C + 10, h * C + 10); ctx.globalAlpha = pulse; ctx.lineWidth = 2; ctx.strokeStyle = '#ffd84a'; ctx.strokeRect(X - 5, Y - 5, w * C + 10, h * C + 10); ctx.setLineDash([]);
       ctx.globalAlpha = 1; const cx = X + w * C / 2, ay = Y - 14 - (still ? 0 : 4 * pulse); ctx.fillStyle = '#ffd84a'; ctx.beginPath(); ctx.moveTo(cx - 9, ay - 10); ctx.lineTo(cx + 9, ay - 10); ctx.lineTo(cx, ay + 2); ctx.fill(); ctx.restore();
@@ -450,8 +454,7 @@
     if (D.toast && D.toast.n > 0) {
       D.toast.n--; ctx.save(); ctx.globalAlpha = Math.min(1, D.toast.n / 20); ctx.font = `700 ${S.w <= 760 ? 14 : 17}px system-ui, sans-serif`; const w = ctx.measureText(D.toast.t).width + 30, x = D.midX - w / 2, ty = D.toastY || 84; ctx.fillStyle = 'rgba(8,40,36,.94)'; ctx.strokeStyle = '#7ff0d4'; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, ty, w, 38, 12) : ctx.rect(x, ty, w, 38); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(D.toast.t, D.midX, ty + 19.5); ctx.restore();
     }
-    const usesLaser = D.mat === LASER || D.demo && st && (st.m === LASER || st.more === LASER); if (!usesLaser) { D.beam = null; return; }
-    if (D.demo && st && st.at) { const P = laserPos(S), [x, y, w = 3, h = 1] = st.at; D.beam = { x0: P.x, y0: P.y, x1: (D.B.cx + x + (R() - 0.5) * w) * C, y1: (D.B.fy - 1 - y - h / 2) * C, hit: true, a: 1 }; }
+    const usesLaser = D.mat === LASER; if (!usesLaser) { D.beam = null; return; }
     const P = laserPos(S), B = D.beam, on = B && B.a > 0.05, ang = B ? Math.atan2(B.y1 - B.y0, B.x1 - B.x0) : Math.PI / 2;
     ctx.save();
     if (on) {
@@ -473,7 +476,7 @@
     init(S) {
       const D = S.data; D.G = newGrid(S);
       D.mat = S.load('labMat', WATER); if (D.mat !== E && !tabOf(D.mat)) D.mat = WATER;
-      Object.assign(D, { tab: tabOf(D.mat) || 'nature', sparks: [], beam: null, pour: 0, bi: 1, brush: 2, paint: null, paused: false, speed: 1, undo: [], names: S.load('labNames', true) !== false, kon: false, kc: null, hover: -1, view: 'list', cat: 'wasser', demo: false, n: 0, midX: S.w / 2 });
+      Object.assign(D, { tab: tabOf(D.mat) || 'nature', sparks: [], beam: null, pour: 0, bi: 1, brush: 2, paint: null, paused: false, speed: 1, undo: [], names: S.load('labNames', true) !== false, kon: false, kc: null, hover: -1, view: 'list', n: 0, midX: S.w / 2 });
       const k = KEEP.G, x = KEEP.exp;
       if (k && k.gw === D.G.gw && k.gh === D.G.gh) { D.G = k; if (x) { D.exp = x; D.view = 'exp'; D.B = V.builder(k, KEEP.cx, V.floor(k)); begin(D); } }
       else if (x) { build(S, x.e); }
@@ -483,7 +486,7 @@
     },
     destroy() { for (const id of ['bg-tools', 'lab-side']) { const b = document.getElementById(id); if (b) b.remove(); } },
     stageChange(S, on) {
-      const D = S.data; if (!D.G) return; D.kon = false; D.demo = false; measure(S);
+      const D = S.data; if (!D.G) return; D.kon = false; measure(S);
       if (on && D.want && !D.exp) { build(S, D.want); D.want = null; side(S); }
       tools(S);
     },
@@ -512,7 +515,7 @@
       if (D.pour > 0 && run) pourStep(S, G);
       if (run) {
         const t0 = performance.now(), n = Math.max(1, Math.min(6, Math.round(S.dt * 60))) * D.speed, max = S.q > 0.8 ? 26 : 14;   // läuft auch im Sparmodus gleich schnell
-        for (let k = 0; k < n; k++) { const st = D.demo && curStep(D); if (st && k < 4) { const d0 = G.day; V.demo(S, G, D.B, st, D.base, D.info); if (d0 !== G.day) { tools(S); side(S, true); } } L.step(S, G); if (performance.now() - t0 > max) break; }
+        for (let k = 0; k < n; k++) { L.step(S, G); if (performance.now() - t0 > max) break; }
         if (D.n % 8 === 0 && stage()) check(S);
       }
       if (D.n % 4 === 0 && stage()) readout(S);
@@ -529,7 +532,7 @@
       ctx.imageSmoothingEnabled = true;
       drawExtras(S, ctx, G);
     },
-    resize(S) { const old = S.data; KEEP.G = old.G || KEEP.G; const o = { view: old.view, cat: old.cat, tab: old.tab }; this.init(S); Object.assign(S.data, o); if (!S.data.exp && S.data.view === 'exp') S.data.view = 'list'; measure(S); tools(S); side(S); }
+    resize(S) { const old = S.data; KEEP.G = old.G || KEEP.G; const o = { view: old.view, tab: old.tab }; this.init(S); Object.assign(S.data, o); if (!S.data.exp && S.data.view === 'exp') S.data.view = 'list'; measure(S); tools(S); side(S); }
   });
   Object.assign(L, { DISC, paint, putVessel });
 })();
