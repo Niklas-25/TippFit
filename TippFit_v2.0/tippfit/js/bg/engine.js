@@ -250,8 +250,34 @@ const BG = (() => {
   addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(resize, 120); });
 
   let tick = 0;
+  // Sparmodus: Der Browser wird nur so oft geweckt, wie wirklich gezeichnet wird (statt 60-mal pro Sekunde)
+  let napT = 0;
+  function next() {
+    if (!perfOn()) { raf = requestAnimationFrame(frame); return; }
+    const fps = Math.min((cur && cur.def.fps) || 30, fpsCap());
+    napT = setTimeout(() => { raf = requestAnimationFrame(frame); }, Math.max(0, 1000 / fps - 14));
+  }
+  // … und die kleinen CSS-Bewegungen (Schneeflocken, Blasen …) laufen im selben Takt mit, statt eigene Bilder zu verlangen
+  let held = new Map(), heldAt = 0;
+  function stepCss(now, ms) {
+    if (!perfOn()) { if (held.size) letGo(); return; }
+    if (now - heldAt > 1500) {
+      heldAt = now;
+      for (const a of held.keys()) if (!a.effect || !a.effect.target || !a.effect.target.isConnected) held.delete(a);
+      for (const id of ['theme-fx', 'theme-fx-front']) {
+        const box = document.getElementById(id);
+        if (!box || !box.getAnimations) continue;
+        for (const a of box.getAnimations({ subtree: true })) if (a.animationName && !held.has(a) && a.playState === 'running' && a.effect.getTiming().iterations === Infinity) { a.pause(); held.set(a, 1); }
+      }
+    }
+    if (ms) for (const a of held.keys()) a.currentTime = (+a.currentTime || 0) + ms;
+  }
+  function letGo() {
+    for (const a of held.keys()) { const el = a.effect && a.effect.target; if (el && el.isConnected) { const old = el.style.animation; el.style.animation = 'none'; void el.offsetWidth; el.style.animation = old; } }
+    held.clear(); heldAt = 0;
+  }
   function frame(now) {
-    raf = requestAnimationFrame(frame);
+    next();
     if (!cur) return;
     const gap = now - tick; tick = now;
     const S = cur.S;
@@ -261,10 +287,11 @@ const BG = (() => {
     if (fr) { if (cur.drawnFrozen) { cur.last = now; return; } cur.drawnFrozen = true; }
     else cur.drawnFrozen = false;
     const fps = Math.min(cur.def.fps || 30, fpsCap());
-    if (!fr && now - cur.last < 1000 / fps - 3) return;
+    if (!fr && now - cur.last < 1000 / fps - (perfOn() ? 9 : 3)) return;
     const dt = cur.last ? Math.min(0.1, (now - cur.last) / 1000) : 1 / fps;
     cur.last = now;
     S.dt = fr ? 0 : dt; S.t += S.dt; S.q = q(); S.frozenNow = fr;
+    stepCss(now, S.dt * 1000);
     const t0 = performance.now();
     try { cur.def.draw(S); cur.errs = 0; } catch (e) { console.warn('BG draw', S.id, e); if ((cur.errs = (cur.errs || 0) + 1) > 8) { stop(); return; } }
     measure(performance.now() - t0, fps, gap, fr);
@@ -357,7 +384,7 @@ const BG = (() => {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => stageButton()); else setTimeout(() => stageButton());
 
   function stop() {
-    cancelAnimationFrame(raf); raf = 0;
+    cancelAnimationFrame(raf); clearTimeout(napT); raf = 0;
     if (cur) {
       const S = cur.S;
       try { cur.def.destroy && cur.def.destroy(S); } catch (e) {}

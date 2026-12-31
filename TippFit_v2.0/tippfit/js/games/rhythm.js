@@ -28,7 +28,7 @@
   function choiceLabel(x, best) {
     if (!x.piano) return `${x.title}${x.bpm ? ` (${x.bpm} BPM)` : ''}`;
     const b = best[x.piano];
-    return `${x.title} – ${x.by} (${fmtT(x.len)})${b ? ` · ⭐ ${b.pct} %` : ''}`;
+    return `${x.title} – ${x.by} (${fmtT(x.len)})${b ? ` · ⭐ ${Genau.text(b.pct)}` : ''}`;
   }
 
   // v3.2: drei getrennte Listen – TippFit-Lieder, Klavierstücke, eigene Lieder. Jede für sich von leicht nach schwer.
@@ -631,8 +631,8 @@
     const c = s.counts, hits = c.perfect + c.good + c.ok - a.hits, miss = c.miss - a.miss;
     const tempo = Math.round((s.warp ? s.warp.tempo(s.levelEnd - s.levelStart) : s.tempo || 1) * 1000) / 10;   // v3.3: das erreichte Tempo
     if (hits + miss < 8) return;
-    if (e.piano) { if (cfg.laenge !== 'kurz') { Klavier.record(e.id, Math.round(hits / (hits + miss) * 100), tempo); s.pianoDone = (s.pianoDone || 0) + 1; } return; }
-    SongLib.recordBest(e.id, 'rhythm', { pct: Math.round(hits / (hits + miss) * 100), score: s.score - a.score, tempo });
+    if (e.piano) { if (cfg.laenge !== 'kurz') { Klavier.record(e.id, Genau.of(hits, hits + miss), tempo); s.pianoDone = (s.pianoDone || 0) + 1; } return; }
+    SongLib.recordBest(e.id, 'rhythm', { pct: Genau.of(hits, hits + miss), score: s.score - a.score, tempo });
   }
 
   // Womit wird ein eingebautes Lied gespielt? Klavierstück, Klavierfassung, Orchester oder (null) einfacher Klang

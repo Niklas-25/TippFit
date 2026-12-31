@@ -134,7 +134,7 @@ const Stats = (() => {
       tile('🔥', n(s.bestStreak) + (s.bestStreak === 1 ? ' Tag' : ' Tage'), 'längste Serie', s.streakEnd ? 'bis ' + fmtDate(s.streakEnd) : '') +
       tile('🏆', s.maxDay ? dur(s.maxDay.sec) : '–', 'Rekord-Tag', s.maxDay ? fmtDate(s.maxDay.date) : '') +
       tile('⏱️', dur(s.avgDay), 'Ø pro Übungstag', `Ø ${dur(s.avgRound)} pro Runde`) +
-      tile('🎯', s.avgAcc === null ? '–' : String(Math.round(s.avgAcc * 10) / 10).replace('.', ',') + ' %', 'Ø Genauigkeit', `${n(s.perfectRounds)} Runde${s.perfectRounds === 1 ? '' : 'n'} mit 100 %`) +
+      tile('🎯', s.avgAcc === null ? '–' : Genau.text(Math.floor(s.avgAcc * 100 + 1e-6) / 100), 'Ø Genauigkeit', `${n(s.perfectRounds)} Runde${s.perfectRounds === 1 ? '' : 'n'} mit 100 %`) +
       tile('🏅', `${n(s.ach)} / ${n(s.achTotal)}`, 'Erfolge', '') +
       `</div>`;
   }

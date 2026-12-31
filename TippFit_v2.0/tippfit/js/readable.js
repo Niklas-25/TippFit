@@ -7,7 +7,7 @@
 // =====================================================================
 const Readable = (() => {
   const OWN = ['--fill-1', '--fill-2', '--on-fill', '--veil', '--veil-2', '--ok-fill', '--on-ok', '--bad-fill', '--on-bad', '--ok-soft', '--ok-text', '--bad-text', '--warn-text',
-    '--muted', '--primary-text', '--primary-dark', '--gold-text', '--panel-glass', '--on-primary', '--on-primary-shadow'];
+    '--muted', '--primary-text', '--primary-dark', '--gold-text', '--panel-glass', '--on-primary', '--on-primary-shadow', '--key-off-text'];
   const DARK = [20, 22, 28], WHITE = [255, 255, 255], BLACK = [0, 0, 0];
   const lin = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
   const lum = c => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
@@ -41,6 +41,22 @@ const Readable = (() => {
     return w.d <= d.d + 12 ? w : d;
   }
 
+  // Kopfzeile und Begrüßung: Viele Designs haben dort einen eigenen Farbverlauf. Er bleibt, wird aber so weit
+  // heller oder dunkler gemacht, dass eine einzige Schriftfarbe an jeder Stelle gut zu lesen ist.
+  function band(el) {
+    const st = el.style, SOLID = /rgb\((\d+), (\d+), (\d+)\)/g;
+    ['background-image', 'background-color', 'color', '--on-fill', '--veil', '--veil-2'].forEach(k => st.removeProperty(k));
+    const old = st.transition; st.transition = 'none';
+    const cs = getComputedStyle(el), img = cs.backgroundImage, col = cs.backgroundColor;
+    const stops = [...(img.match(SOLID) || (img === 'none' && col.match(SOLID)) || [])].map(x => x.match(/\d+/g).map(Number));
+    st.transition = old;
+    if (!stops.length) return;
+    const F = surface(stops, document.documentElement.dataset.theme === 'synthwave' ? 7 : 5.2), light = F.on === WHITE; let i = 0;
+    if (img !== 'none') st.setProperty('background-image', img.replace(SOLID, () => css(F.out[i++]))); else st.setProperty('background-color', css(F.out[0]));
+    st.setProperty('--on-fill', css(F.on)); st.setProperty('color', css(F.on));
+    st.setProperty('--veil', light ? 'rgba(0, 0, 0, .16)' : 'rgba(255, 255, 255, .28)'); st.setProperty('--veil-2', light ? 'rgba(0, 0, 0, .28)' : 'rgba(255, 255, 255, .45)');
+  }
+
   function apply() {
     const root = document.documentElement, st = root.style;
     OWN.forEach(k => st.removeProperty(k));
@@ -58,15 +74,17 @@ const Readable = (() => {
     // Hellgrüner Kasten für Erreichtes: aus der Kastenfarbe des Designs, damit die normale Schrift darauf lesbar bleibt
     let okSoft = mix(panel, ok, 0.17); for (let k = 0.17; k > 0 && ratio(text, okSoft) < 5.5; k -= 0.03) okSoft = mix(panel, ok, k);
     set('--ok-soft', okSoft);
+    const off = get('--key-off', panel2); set('--key-off-text', adjust(get('--key-off-text', text), [off, mix(off, BLACK, 0.12)], 5));   // nicht gewählte Tasten im Spielmenü
     const boxes = [panel, panel2];
     set('--ok-text', adjust(ok, [...boxes, okSoft]));
     set('--bad-text', adjust(bad, [...boxes, badSoft]));
     set('--warn-text', adjust(warn, boxes));
     set('--muted', adjust(get('--muted', text), [...boxes, okSoft, pSoft, bg]));
     set('--primary-text', adjust(p1, [...boxes, pSoft]));
-    set('--primary-dark', adjust(p1, [WHITE]));
+    set('--primary-dark', adjust(p1, [WHITE], root.dataset.theme === 'synthwave' ? 6.2 : 4.6));   // dort liegen Bildzeilen über allem
     set('--gold-text', adjust([201, 154, 46], [...boxes, pSoft]));
     set('--panel-glass', `rgba(${panel.map(v => Math.round(v)).join(', ')}, .84)`);
+    document.querySelectorAll('.topbar, .hero-main').forEach(band);
     root.dataset.read = Settings.get().readAid === 'on' ? 'on' : 'off';
     fitBar();
   }

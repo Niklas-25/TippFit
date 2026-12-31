@@ -27,7 +27,7 @@
       const m = el.dataset.rec, info = MODES[m];
       const b = History.best(m, info.main);
       if (m === 'story') { const c = Story.counts(); el.textContent = c.ends ? `📖 ${c.ends} von ${c.all} Enden` : ''; return; }
-      el.textContent = b === null ? '' : `🏆 Rekord: ${m === 'flight' ? b.toLocaleString('de-DE') : b}${info.metrics[info.main].unit || ''}`;
+      el.textContent = b === null ? '' : `🏆 Rekord: ${metricText(m, info.main, b)}`;
     });
     $('tip-text').innerHTML = randomItem(TIPS);
     renderPath();
@@ -221,7 +221,7 @@
     // v2.5: Bestwerte je Lied
     const best = m => {
       const b = SongLib.bestOf(m.id), out = [];
-      if (b.rhythm) out.push(`🎵 bestes Lied-Level: ${b.rhythm.pct} % getroffen · ${b.rhythm.score.toLocaleString('de-DE')} Punkte`);
+      if (b.rhythm) out.push(`🎵 bestes Lied-Level: ${Genau.text(b.rhythm.pct)} getroffen · ${b.rhythm.score.toLocaleString('de-DE')} Punkte`);
       if (b.orbit) out.push(`🪐 ${'⭐'.repeat(b.orbit.stars || 0)}${b.orbit.max > 100 ? ` · ⚡ frei bis ${b.orbit.max} %` : ''}${b.orbit.topSpeed > 100 ? ` · geschafft mit ${b.orbit.topSpeed} %` : ''}`);
       return out.length ? `<small class="song-best">🏆 ${out.join(' &nbsp;·&nbsp; ')}</small>` : '';
     };

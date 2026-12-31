@@ -1,8 +1,12 @@
 # TippFit – 10-Finger-Training für die Schule
 
-Version 3.3 · [Was ist neu?](CHANGELOG.md)
+Version 1.0.1 · [Was ist neu?](CHANGELOG.md) · [Anleitung zum Ausdrucken](ANLEITUNG.html)
 
-Ein Tippspiel im Browser. **Starten: Doppelklick auf `index.html`.** Es braucht kein Internet, keine Installation und keine Adminrechte (Chrome, Edge oder Firefox).
+Ein Tippspiel im Browser. **Starten: Doppelklick auf `index.html`.** Es braucht kein Internet, keine Installation und keine Adminrechte (aktuelles Chrome, Edge oder Firefox).
+
+Wichtig: Das ZIP zuerst entpacken und den Ordner danach nicht verschieben. Der Fortschritt gehört zu diesem Browser und zu diesem Ordner. Vor dem Verschieben hilft 👤 Profil → 💾 Fortschritt sichern.
+
+Wer neu ist, startet unter ❓ Hilfe die Anleitung „👋 Alles von Anfang an“.
 
 ## Lernen und spielen
 
@@ -18,7 +22,7 @@ Ein Tippspiel im Browser. **Starten: Doppelklick auf `index.html`.** Es braucht 
 | 🏎️ **Tipp-Rennen** | Einen Satz schneller tippen als das Gegner-Auto (503 Kurztexte) | Level, Anschläge/Min |
 | ✈️ **Papierflieger** | Ohne Pause tippen und um die Welt fliegen: Je schneller man tippt, desto schneller fliegt der Flieger. Fehler kosten Höhe | Strecke, Anschläge/Min, Gleichmäßigkeit |
 | 📖 **Tipp-Abenteuer** | Eine Geschichte abtippen und an jeder Kreuzung selbst entscheiden: 12 Geschichten mit zusammen 155 Enden. Der Hintergrund zeigt immer den Ort der Szene | Anschläge/Min, Genauigkeit, gefundene Enden |
-| ⏱️ **Tempo-Test** | 75 Thementexte in vier Schwierigkeiten und eigene Texte, 30 Sekunden bis 60 Minuten | Anschläge/Min, Genauigkeit, Fehler |
+| ⏱️ **Tempo-Test** | 75 Thementexte in vier Schwierigkeiten und eigene Texte, 2 bis 60 Minuten | Anschläge/Min, Genauigkeit, Fehler |
 
 Beim **Tempo-Test** gibt es drei Arten zu tippen:
 
@@ -40,13 +44,13 @@ Runden, die vor 30 Sekunden abgebrochen werden, zählen nicht. Wer vorher alle H
 4. Am Zeilenende wird **kein Enter** gedrückt, sondern mit der Leertaste weitergeschrieben. Wer fertig ist, beginnt den Text von vorne.
 5. Die Zeit läuft immer weiter, auch bei einem Klick ins Menü. „✅ Abgeben“ fragt vorher nach.
 
-Die Auswertung zeigt Anschläge, Fehler, Fehlerquote (Fehler × 100 : Anschläge) und den Text mit Korrekturzeichen, auch als PDF. Folgefehler zählen nicht: Eine ausgelassene oder doppelte Zeile ist ein Fehler. **Eine Note gibt es nicht**, die legt jede Schule selbst fest.
+Die Auswertung zeigt Anschläge, Fehler, Fehlerquote (Fehler × 100 : Anschläge) und den Text mit Korrekturzeichen, auch als PDF. Folgefehler zählen nicht. Jedes ausgelassene Wort ist ein Fehler, ab fünf Wörtern am Stück (Zeile verrutscht) zusammen einer. Bei einer Unterbrechung lässt sich weiterschreiben, sie steht dann im Ergebnis. **Eine Note gibt es nicht**, die legt jede Schule selbst fest.
 
 ### Lernnachweise (PDF)
 
 - **Lernnachweis** nach jeder Runde und später im Profil, mit Feld „Gesehen (Lehrkraft) / Datum“.
 - Beim **Tipp-Abenteuer** zeigt der Lernnachweis ab Seite 2 den wirklich getippten Text mit allen Fehlern: Gelb ist verbessert, Rot ist falsch geblieben. Auch angeklickte statt getippte Entscheidungen sind markiert.
-- **Lernstandsbericht** der letzten 30 Tage im Profil: Übungstage, Minuten, Werte je Spiel. Was der Kennwert W7 bedeutet, steht im [CHANGELOG](CHANGELOG.md) unter Version 11.
+- **Lernstandsbericht** der letzten 30 Tage im Profil: Übungstage, Minuten, Werte je Spiel. Der Kennwert W7 vergleicht die letzten 7 Tage mit den 4 Wochen davor: bis zu 60 Punkte für Fortschritt (30 = gleich geblieben), bis zu 40 für Übungszeit und Übungstage. Zusammengeführte Konten sind mit Datum aufgeführt.
 - **Urkunden** für Erfolge.
 
 ### Schulrechner, die beim Abmelden alles löschen
@@ -54,13 +58,14 @@ Die Auswertung zeigt Anschläge, Fehler, Fehlerquote (Fehler × 100 : Anschläge
 Der Fortschritt liegt nur im Browser dieses Rechners. Darum am Ende der Stunde unter 👤 Profil **💾 Fortschritt sichern** und beim nächsten Mal **📂 Fortschritt einspielen**. TippFit erinnert daran.
 
 - **Zusammenführen** legt beide Stände zusammen.
-- **Ersetzen** löscht den alten Stand in diesem Browser ganz. Das ist richtig, wenn vorher jemand anderes hier geübt hat.
+- **Ersetzen** löscht den alten Stand in diesem Browser ganz, lädt ihn vorher aber als Datei herunter. Das ist richtig, wenn vorher jemand anderes hier geübt hat.
+- **🚪 Sichern und abmelden** im Profil macht den Rechner frei für das nächste Kind.
 - Musikdateien stehen nicht in der Sicherung. Man wählt sie auf dem neuen Rechner noch einmal aus.
 - Jede Datei hat eine Prüfsumme: Veränderte Dateien und unmögliche Werte werden nicht übernommen. Weil TippFit ohne Server läuft, ist das ein Schutz gegen schnelles Schummeln, keine echte Verschlüsselung.
 
 ## Motivation
 
-- **🏅 Erfolge:** 474 Ziele, viele leichte für den Anfang. Mit ihnen schaltet man Designs und Sounds frei.
+- **🏅 Erfolge:** 323 Ziele, viele leichte für den Anfang. Sind alle geschafft, erscheinen 181 Legenden. Mit ihnen schaltet man Designs und Sounds frei.
 - **🪙 Münzen:** Für richtige Anschläge ab 80 % Genauigkeit, Rekorde und Erfolge. Im Shop gibt es Profilbilder, Designs, Sounds, Spiel-Hintergründe, Planeten und Teile für das eigene Rennauto und den Papierflieger. Es geht nie um echtes Geld.
 - **✈️ Flieger-Werkstatt:** Zehn Modelle (nur mit geflogenen Metern freischaltbar), Papier, Farben, Sticker und Spuren, dazu ein eigener Name und eine selbst gemalte Zeichnung.
 - **📈 Fortschritt:** Lernkurve, Bestwerte, Tagesziel und Übungskalender.
@@ -76,7 +81,8 @@ Unter ⚙️ Einstellungen → 🎵 Eigene Lieder eine MP3-, OGG- oder WAV-Datei
 ## Barrierefreiheit
 
 - Menüs, Spielmenü, Fenster und Einstellungen gehen ohne Maus: **Tab** und **Umschalt+Tab** zum Wechseln, **Enter** oder **Leertaste** zum Auslösen, **Esc** zum Schließen. Zusätze wie die Spielereien in den Hintergründen brauchen teilweise die Maus.
-- Fenster, Knöpfe und Felder haben Namen für Vorleseprogramme.
+- Fenster, Knöpfe und Felder haben Namen für Vorleseprogramme, auf Wunsch gibt es Ansagen während der Runde.
+- Schrift hat in jedem Design einen Kontrast von mindestens 4,5 : 1. Die **Lesehilfe** in den Einstellungen macht die Abstände größer.
 - Die Schrift Atkinson Hyperlegible ist auf gute Lesbarkeit ausgelegt.
 - Animationen lassen sich abschalten oder folgen der Einstellung „Bewegung reduzieren“ des Rechners. Für ältere Rechner gibt es einen Sparmodus.
 
@@ -104,7 +110,10 @@ Kein Build, keine Pakete: Dateien ändern und `index.html` neu laden.
 | Bühnenbilder im Tipp-Abenteuer | `js/stagemap.js` (welche Szene zeigt was), `js/stageplaces.js`, `js/stageplaces2.js` (Orte), `js/stagefigures*.js` (Figuren), `js/stage.js` |
 | Landkarten, getippter Text | `js/storymap.js`, `js/storylog.js` |
 | Landschaften, Flieger-Werkstatt | `js/scenery.js`, `js/hangar.js` |
-| Spielmenü vor jeder Runde | `js/setup.js` |
+| Spielmenü vor jeder Runde, Schwierigkeit | `js/setup.js`, `js/level.js` |
+| Echte Übungszeit, Hämmern erkennen | `js/play.js` |
+| Anleitungen zum Mitmachen | `js/tour.js` |
+| Lesbare Farben, Lesehilfe | `js/readable.js`, `css/lesbar.css` |
 | Auswertung der Prüfung | `js/exam.js` |
 | Ergebnis-Seite und PDF | `js/results.js`, `js/pdf.js` |
 | Speichern, Sichern, Einspielen | `js/storage.js`, `js/account.js` |

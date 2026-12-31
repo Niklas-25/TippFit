@@ -61,7 +61,7 @@ body:not(.bg-stage) main { padding-bottom: 84px; }
 
 /* Einzelne Stellen */
 ::placeholder { color: var(--muted); opacity: 1; }
-.keyboard.picker .kb-key.selectable:not(.on) { color: #2a3442; }
+.keyboard.picker .kb-key.selectable:not(.on) { color: var(--key-off-text); }
 .res-achievements .ach-chip, details .ach-chip, .ach-chip { color: var(--text); }
 :root:not([data-theme="light"], [data-theme="dark"]) #setup-title { padding: 5px 14px; border-radius: 14px; background: var(--panel-glass, var(--panel)); }
 #modal .kb-key { background-image: none !important; color: #1b2433; }
@@ -106,3 +106,8 @@ body:not(.bg-stage) main { padding-bottom: 84px; }
 /* eigenes Buch: Zähler und Schluss */
 .lib-count { color: #f2e6c8; font: 14px Georgia, serif; white-space: nowrap; } .lib-count.full { color: #2b1c05; background: #ffd98a; padding: 2px 10px; border-radius: 10px; font-weight: 700; }
 .ask-name { display: grid; gap: 10px; text-align: left; } .ask-name input { width: 100%; } .ask-msg { color: var(--bad-text, #b3262b); min-height: 1.4em; margin: 4px 0; font-weight: 700; }
+/* Fluid: Kopfzeile und Begrüßung sind durchsichtig, dahinter liegt immer die dunkle Flüssigkeit */
+:root[data-theme="fluid"] .topbar, :root[data-theme="fluid"][data-fluidgl="on"] .hero-main { --on-fill: #fff !important; --veil: rgba(255, 255, 255, .12) !important; --veil-2: rgba(255, 255, 255, .22) !important; color: #fff !important; }
+/* Noch kein Erfolg: ruhiger Kasten statt goldenem Verlauf, damit die Schrift auch im dunklen Design klar ist */
+.ach-hero.empty { background: var(--panel); color: var(--text); }
+.ach-tab { hyphens: auto; }

@@ -1,5 +1,76 @@
 # TippFit – Änderungen
 
+## Neu in Version 1.0.1
+
+Die Zählung beginnt neu: 1.0.1 folgt auf 3.3. Diese Version behebt die Fehler aus dem großen Test. Alte Sicherungsdateien lassen sich weiter einspielen.
+
+**Tippen und Auswertung**
+
+- **Leertaste geht immer.** Beim Schreiben „in eigener Zeile“ blieb die Leertaste nach einem Klick ins Feld hängen. Jetzt tippt man danach normal weiter.
+- **Folgefehler zählen nicht mehr.** Ein ausgelassener oder doppelter Buchstabe ist genau ein Fehler. Auch das Schwächentraining bewertet nur noch echte Fehler.
+- **Abschrift:** „dei“ statt „die“ ist ein Fehler, „Benans“ statt „Banane“ sind zwei. Jedes ausgelassene Wort zählt einzeln. Fehlen fünf oder mehr Wörter am Stück, ist die Zeile verrutscht, das ist zusammen ein Fehler.
+- War eine Hand um eine Taste verrutscht, steht ein Hinweis mit Bild dabei. Die Fehler zählen trotzdem.
+- **Nichts geht verloren.** Eine unterbrochene Abschrift lässt sich nach dem Neuladen weiterschreiben, die Unterbrechung steht im Ergebnis. Vor dem Schließen mitten in einer Runde fragt der Browser nach.
+- **Prozente mit zwei Nachkommastellen.** 100 % gibt es nur ohne Fehler, sonst höchstens 99,99 %.
+- Der Tempo-Test dauert mindestens 2 Minuten. Eigene Texte dürfen 20.000 Zeichen lang sein. Unbekannte Zeichen werden schon beim Eingeben gemeldet.
+
+**Lektionen**
+
+- **✋ Hände auf der Tastatur.** Zu Beginn legen sich zwei Hände auf die Grundstellung und zeigen den Weg zu jeder neuen Taste.
+- **Weitermachen:** Jede Lektion merkt sich den letzten Teil.
+- **Gleicher Prüfsatz am Ende.** Die Lernkurve vergleicht nur noch diesen Satz.
+- Fortgeschrittene Lektionen erscheinen, wenn alle anderen mindestens 2 Sterne haben.
+- **Tastatur wählbar:** Deutschland, Österreich oder Schweiz, mit passendem Bild und passenden Lektionen.
+- **Klasse 1 bis 4:** leichte Texte und ein einfaches Spielmenü, auf Wunsch liest eine Stimme vor.
+
+**Spiele**
+
+- **Die Schwierigkeit passt sich an.** Alle beginnen leicht. Wer sicher tippt, bekommt in kleinen Schritten schwerere Einstellungen, bei Mühe leichtere. Das steht vor dem Spiel und lässt sich abschalten.
+- **Wildes Hämmern beendet die Runde.** Sie wird nicht gespeichert. Schnelles, richtiges Tippen ist nicht betroffen.
+- **Echte Übungszeit:** Nach 15 Sekunden ohne Taste hält die innere Uhr an.
+- Auf langsamen Rechnern stimmen die Anschläge jetzt. Ruckelt es, schlägt TippFit den Sparmodus vor.
+- Wort-Sprint, Ballon-Spiel und Blitz-Reaktion nehmen nur echte Wörter aus den gewählten Tasten. Reichen die Buchstaben nicht, steht das im Menü.
+- Enter startet das Spiel und beendet die Pause.
+- Am Handy kann man die gezeigten Tasten antippen, das steht dann in der Auswertung.
+
+**Eigene Lieder und Planeten-Tanz**
+
+- **Ungeeignete Lieder** werden sofort mit einem Hinweis abgelehnt: beschädigt, zu kurz, ohne klaren Takt oder mit zu wenigen Steinen. Ab 15 Minuten wird gekürzt.
+- Es bleiben nur das aktuelle und das nächste Lied im Arbeitsspeicher.
+- **Baukasten:** bis zu 1.024 Strecken, Anzeige der freien Felder und ein Knopf „Rückgängig“. Level mit Fingerwechsel sind gekennzeichnet.
+- Bei 200 % kann das Tempo auf Wunsch stehen bleiben (⚙️ Einstellungen).
+
+**Konten und Speicher**
+
+- **Alle Runden bleiben erhalten.** Die neuesten 1.000 mit allen Einzelheiten, ältere platzsparend. Münzen, Erfolge und Übungszeit bleiben immer gleich.
+- Ist der Speicher voll, lassen sich alte Runden als Datei auslagern und später wieder einspielen.
+- **Ersetzen** sichert das alte Konto vorher und fragt extra nach. Beim **Zusammenführen** gelten die Einstellungen des Kontos, das schon da war.
+- Jede Runde behält den Namen, unter dem sie gespielt wurde. Der Lernstandsbericht zeigt, welche Konten wann zusammengeführt wurden.
+- **🚪 Sichern und abmelden** im Profil, für Rechner mit mehreren Kindern.
+- Spielen geht auch ohne Namen. Erst für Lernnachweise und Prüfungen wird danach gefragt.
+- Geht die Uhr des Rechners falsch, warnt TippFit beim Start.
+
+**Lernstand und Belohnungen**
+
+- **Der Kennwert W7 (0 bis 100) ist neu.** Er vergleicht die letzten 7 Tage mit den 4 Wochen davor.
+  - Bis zu 60 Punkte für Fortschritt: 30 heißt gleich geblieben, jedes Prozent besser oder schlechter sind 1,5 Punkte.
+  - Bis zu 40 Punkte für Fleiß: Übungszeit (höchstens 25) und Übungstage (höchstens 15).
+  - Bei zu wenigen Runden steht „zu wenig Daten“ da. Es ist keine Note.
+- Die Bestwert-Karten zeigen den Schnitt der letzten 10 Runden groß und darunter „früher → jetzt“. Lange Pausen sind in der Lernkurve gestrichelt.
+- **Münzen** sind in allen Spielen gleich fair verteilt.
+- **🏅 323 Erfolge und 181 Legenden.** Die schwersten Ziele erscheinen erst, wenn alle anderen geschafft sind. Bereits Freigeschaltetes bleibt.
+- Die Serie hält auch über ein Wochenende.
+- Nach 45 Minuten echter Übungszeit kommt ein freundlicher Pausenhinweis.
+
+**Lesbar für alle**
+
+- **Schrift ist in allen 47 Designs gut lesbar** (Kontrast mindestens 4,5 : 1).
+- **Neu in den Einstellungen:** Lesehilfe mit größeren Abständen, Ansagen für Vorleseprogramme und ein Schutz vor Doppelklicks.
+- **👋 Anleitungen zum Mitmachen** unter ❓ Hilfe: „Alles von Anfang an“ zeigt jeden Klick, jedes Spiel hat eine eigene. Für Lehrkräfte gibt es eine kurze Führung. Alle lassen sich überspringen.
+- **`ANLEITUNG.html`** zum Ausdrucken, mit einem Teil für Lehrkräfte und einem für die Schul-IT.
+- **Start-Prüfung:** Fehlt eine Datei oder ist der Browser zu alt, steht das da, und man kann seine Daten trotzdem sichern.
+- Der **Sparmodus** braucht in der kleinsten Stufe deutlich weniger Rechenleistung als vorher.
+
 ## Neu in Version 3.3
 
 - **⏩ Das Tempo springt nicht mehr zurück.** Endet ein Lied in Takt-Tasten bei 112,3 %, beginnt das nächste genau bei 112,3 %. Es wird nicht mehr gerundet, auch der Bestwert merkt sich die Nachkommastelle.

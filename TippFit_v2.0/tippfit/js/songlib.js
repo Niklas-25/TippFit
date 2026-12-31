@@ -217,7 +217,7 @@ const SongLib = (() => {
   }
   // Stille oder zu kurz? Gibt den Grund zurück (oder '')
   function soundCheck(audio) {
-    if (audio.duration < MIN_SEC) return `Das Lied ist mit ${Math.max(1, Math.round(audio.duration))} Sekunden zu kurz. Es muss mindestens ${MIN_SEC} Sekunden lang sein.`;
+    if (audio.duration < MIN_SEC) return `Das Lied ist mit ${Math.max(1, Math.round(audio.duration))} ${audio.duration < 1.5 ? "Sekunde" : "Sekunden"} zu kurz. Es muss mindestens ${MIN_SEC} Sekunden lang sein.`;
     const d = audio.getChannelData(0), d2 = audio.numberOfChannels > 1 ? audio.getChannelData(1) : d, step = Math.max(1, Math.floor(d.length / 400000));
     let loud = 0, n = 0;
     for (let i = 0; i < d.length; i += step) { n++; if (Math.abs(d[i]) > 0.004 || Math.abs(d2[i]) > 0.004) loud++; }

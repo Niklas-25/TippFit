@@ -424,7 +424,7 @@ const Achievements = (() => {
   function renderHero() {
     const el = document.getElementById('ach-hero');
     const a = latest(), got = earned();
-    if (!a) { el.innerHTML = '<div class="ach-hero empty"><div class="medal-big t1">🏅</div><div><b>Noch kein Erfolg</b><small>Spiel deine erste Runde – dann erscheint hier deine erste Medaille!</small></div></div>'; return; }
+    if (!a) { el.innerHTML = '<div class="ach-hero empty"><div class="medal-big t1">🏅</div><div class="ach-hero-text"><b>Noch kein Erfolg</b><small>Spiel deine erste Runde – dann erscheint hier deine erste Medaille!</small></div></div>'; return; }
     const isNew = (Store.get('seenAch', '') || '') < got[a.id];
     Store.set('seenAch', got[a.id]);
     const d = new Date(got[a.id]);
@@ -455,7 +455,7 @@ const Achievements = (() => {
   function renderPage() {
     const st = stats(), got = earned(), c = count(), legends = allBasic(got), lg = LEGENDS.filter(a => got[a.id]).length;
     document.getElementById('ach-summary').innerHTML = `<b>${basicCount(got)}</b> von ${BASIC.length} Erfolgen erreicht` +
-      (legends || lg ? ` · 💎 <b>${lg}</b>${legends ? ` von ${LEGENDS.length}` : ''} Legenden` : '<br><small>💎 Hast du alle geschafft, erscheinen die Legenden: Ziele für echte Meister.</small>');
+      (legends || lg ? ` · 💎 <b>${lg}</b>${legends ? ` von ${LEGENDS.length}` : ''} Legenden` : '<br><small>💎 Hast du alle geschafft, erscheinen die Legenden: Ziele für echte Meister</small>');
     if (legends && typeof Finale !== 'undefined') {
       document.getElementById('ach-summary').innerHTML += ` – <b>${lg >= LEGENDS.length ? "wirklich alles geschafft!" : "alle normalen Erfolge geschafft!"}</b> <button class="btn small primary" id="ach-finale">🎆 Finale noch einmal erleben</button>`;
       document.getElementById('ach-finale').onclick = () => Finale.open();

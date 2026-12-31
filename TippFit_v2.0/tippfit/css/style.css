@@ -1456,7 +1456,7 @@ body:is([data-screen=balloon], [data-screen=reaction], [data-screen=rhythm], [da
 .weak-banner .wb-body { display: flex; flex-direction: column; flex: 1; }
 .weak-banner .wb-body b { font-size: 1.15rem; }
 .weak-banner .wb-body small { color: var(--muted); }
-.weak-banner .wb-go { font-weight: 800; color: #9a5000; white-space: nowrap; }
+.weak-banner .wb-go { font-weight: 800; color: var(--warn-text, #9a5000); white-space: nowrap; }
 .weak-cols { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; }
 @media (max-width: 860px) { .weak-cols { grid-template-columns: 1fr; } }
 .heatmap { display: flex; flex-direction: column; gap: 4px; }

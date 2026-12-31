@@ -13,7 +13,7 @@
   li { margin: 4px 0; } kbd { font: 600 .9em ui-monospace, Consolas, monospace; border: 1px solid #9aa7ba; border-bottom-width: 3px; border-radius: 6px; padding: 1px 7px; background: #f7f9fc; }
   table { border-collapse: collapse; width: 100%; margin: 8px 0; } th, td { border: 1px solid #b9c3d6; padding: 6px 9px; text-align: left; vertical-align: top; } th { background: #edf1fc; }
   .box { background: #fff7dd; border-left: 5px solid #d9a521; padding: 8px 14px; margin: 12px 0; }
-  @media print { body { background: #fff; font-size: 10.5pt; } main { max-width: none; padding: 0; } nav, .noprint { display: none; } h2 { break-after: avoid; } section { break-inside: auto; } table, .box { break-inside: avoid; } #lehrer, #it { break-before: page; } }
+  @media print { body { background: #fff; font-size: 10.5pt; } main { max-width: none; padding: 0; } nav, .noprint { display: none; } @page { margin: 16mm; } h2, h3 { break-after: avoid; } section { break-inside: auto; } table, .box { break-inside: avoid; } #lehrer, #it { break-before: page; } }
 </style>
 </head>
 <body>
@@ -107,7 +107,7 @@
   <tr><th>Technik</th><td>Reine Webseite (HTML, CSS, JavaScript). Kein Server-Programm, keine Datenbank, keine Installation.</td></tr>
   <tr><th>Bereitstellen</th><td>Entweder den entpackten Ordner auf jeden Rechner (gleicher Pfad) oder auf einen beliebigen Webserver legen. Auf dem Webserver die Komprimierung (gzip) für .js, .css und .html einschalten.</td></tr>
   <tr><th>Browser</th><td>Empfohlen: aktuelle Fassung von Chrome, Edge oder Firefox. Mindestens Chrome/Edge 105, Firefox 121, Safari 16.4. Bei älteren Browsern erscheint ein Hinweis.</td></tr>
-  <tr><th>Netzwerk</th><td>Es werden keine fremden Adressen aufgerufen. Es müssen keine Ausnahmen in Filtern eingetragen werden. Dateien mit der Endung .js dürfen nicht gesperrt sein.</td></tr>
+  <tr><th>Netzwerk</th><td>Es werden keine fremden Adressen aufgerufen (einzige Ausnahme: das echte Wetter in zwei Designs, nur wenn es jemand selbst einschaltet). Es müssen keine Ausnahmen in Filtern eingetragen werden. Dateien mit der Endung .js dürfen nicht gesperrt sein.</td></tr>
   <tr><th>Speicher</th><td>localStorage und IndexedDB des Browsers. Wird der Browser-Speicher beim Abmelden gelöscht oder privat gesurft, geht der Fortschritt verloren: dann mit der Sicherungsdatei arbeiten.</td></tr>
   <tr><th>Daten</th><td>Name, Klasse und Übungsergebnisse bleiben im Browser. Nichts wird übertragen, es gibt keine Cookies und keine Zählung von Besuchen.</td></tr>
   <tr><th>Update</th><td>Vorher sichern lassen, dann den Inhalt des Ordners durch die neue Fassung ersetzen. Der Pfad muss gleich bleiben, dann bleibt der Fortschritt erhalten.</td></tr>

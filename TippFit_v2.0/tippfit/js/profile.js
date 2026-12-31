@@ -1,5 +1,5 @@
 // =====================================================================
-// PROFIL: Name (Pflicht), Klasse (freiwillig), Bild – und die letzten Runden
+// PROFIL: Name (nötig für Lernnachweise), Klasse (freiwillig), Bild – und die letzten Runden
 // Ohne Namen kann keine Runde gestartet werden. Name und Klasse werden
 // nur hier geändert (oben rechts auf den Namen klicken).
 // =====================================================================
@@ -117,7 +117,7 @@ const Profile = (() => {
     if (!info) return '';
     const v = r.metrics[info.main];
     if (info.main === 'level') return r.metrics.apm !== undefined ? `${escapeHTML(r.metrics.apm)} <small>Anschläge/Min</small>` : '';
-    return v === undefined ? '' : `${escapeHTML(v)}${info.metrics[info.main].unit || ''} <small>${info.metrics[info.main].label}</small>`;
+    return v === undefined ? '' : `${escapeHTML(metricText(r.mode, info.main, v))} <small>${info.metrics[info.main].label}</small>`;
   }
 
   // kleine Level-Info für jede Runde (Spiele: Level, Lektionen: Nummer, Tempo-Test: Dauer)
