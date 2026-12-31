@@ -6,6 +6,12 @@
 //  • Typeable: welche Zeichen kann man auf der deutschen Tastatur tippen?
 // =====================================================================
 
+// Welche Tastatur? 'de' Deutschland, 'at' Österreich (gleiche Tasten), 'ch' Schweiz (kein ß, andere Sonderzeichen).
+// Einstellbar unter Einstellungen; ein Wechsel lädt die Seite neu.
+const KEYBOARD = (() => { const k = typeof Settings !== 'undefined' ? Settings.get().keyboardLayout : 'de'; return ['de', 'at', 'ch'].includes(k) ? k : 'de'; })();
+// Schweizer Tastatur: In der Schweiz schreibt man ss statt ß
+const swiss = t => (KEYBOARD === 'ch' ? String(t).replace(/ß/g, 'ss').replace(/ẞ/g, 'SS') : t);
+
 const Genau = {
   // Anteil richtig in Prozent (0–100, zwei Nachkommastellen, abgerundet)
   of(ok, total) {

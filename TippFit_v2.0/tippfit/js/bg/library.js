@@ -258,16 +258,15 @@ const LibReader = (() => {
       return;
     }
     const cur = words[st.wordPos];
+    // Die Anzeige wartet auf die Stimme: Ein neuer Satz beginnt erst, wenn der alte zu Ende gesprochen ist
+    if (st.voice && Speak.busy() && st.wordPos && /[.!?“:]$/.test(words[st.wordPos - 1].w)) { aloudT = setTimeout(stepAloud, 150); return; }
     if (cur.node) cur.node.classList.add('on');
     const from = Math.max(0, st.wordPos - 3), ctx = words.slice(from, st.wordPos + 4);
     el.querySelector('.lib-aloud').innerHTML = ctx.map((x, i) => from + i === st.wordPos ? `<b>${esc(x.w)}</b>` : `<span>${esc(x.w)}</span>`).join(' ');
     // Stimme: am Satzanfang den ganzen Satz sprechen
     if (st.voice && 'speechSynthesis' in window && (st.wordPos === 0 || /[.!?“:]$/.test(words[st.wordPos - 1].w))) {
       let end = st.wordPos; while (end < words.length - 1 && !/[.!?]$/.test(words[end].w)) end++;
-      const u = new SpeechSynthesisUtterance(words.slice(st.wordPos, end + 1).map(x => x.w).join(' '));
-      u.lang = 'de-DE'; u.rate = [0.8, 1, 1.25][st.speed];
-      const v = speechSynthesis.getVoices().find(v => /^de/i.test(v.lang)); if (v) u.voice = v;
-      speechSynthesis.cancel(); speechSynthesis.speak(u);
+      Speak.say(words.slice(st.wordPos, end + 1).map(x => x.w).join(' '), { whole: true, replace: false, rate: [0.8, 1, 1.25][st.speed] });   // hinten anstellen: kein Satz wird abgeschnitten
     }
     st.wordPos++;
     const w = cur.w, extra = /[.!?]$/.test(w) ? 2.2 : /[,;:]$/.test(w) ? 1.5 : 1;
@@ -275,7 +274,7 @@ const LibReader = (() => {
   }
   function stopAloud() {
     clearTimeout(aloudT);
-    if ('speechSynthesis' in window) try { speechSynthesis.cancel(); } catch (e) {}
+    Speak.stop();
     if (!st || !el) return;
     st.aloud = false;
     const b = el.querySelector('[data-l=aloud]'); b.classList.remove('on'); b.textContent = '🔊 Vorlesen';
@@ -294,7 +293,7 @@ const LibReader = (() => {
       st.voice = !st.voice;
       const ok = 'speechSynthesis' in window;
       el.querySelector('[data-l=voice]').textContent = !ok ? '🗣 keine Stimme' : st.voice ? '🗣 Stimme an' : '🗣 Stimme aus';
-      if (!st.voice && ok) speechSynthesis.cancel();
+      if (!st.voice) Speak.stop();
     }
     if (a === 'smear' || a === 'clean') {
       const on = a === 'smear' ? !st.smearOn : !st.cleanOn;

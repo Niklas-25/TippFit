@@ -11,7 +11,8 @@ const App = (() => {
   const $ = id => document.getElementById(id);
 
   function show(name) {
-    if (currentScreen !== name) (leaveHandlers[currentScreen] || []).forEach(f => f());
+    const changed = currentScreen !== name;
+    if (changed) (leaveHandlers[currentScreen] || []).forEach(f => f());
     keyHandler = null;
     keyUpHandler = null;
     document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
@@ -22,7 +23,18 @@ const App = (() => {
     (extraEnter[name] || []).forEach(f => { try { f(); } catch (e) { console.warn(e); } });   // v2.2: zusätzliche Beobachter
     if (document.activeElement && document.activeElement.blur && document.activeElement.tagName !== 'BODY') document.activeElement.blur();
     window.scrollTo(0, 0);
+    if (changed) guard();
   }
+  // Doppelklick-Schutz: Kurz nach einem Seitenwechsel wirkt kein Mausklick (einstellbar unter Einstellungen → Lernen).
+  // Der Mauszeiger bleibt normal, und die Tastatur funktioniert sofort – die Seite wirkt nicht eingefroren.
+  let guardUntil = 0;
+  function guard() { const ms = +Settings.get().clickGuard || 0; guardUntil = clickAt && performance.now() - clickAt < 60 ? performance.now() + ms : 0; }
+  let clickAt = 0;
+  document.addEventListener('click', e => {
+    if (!e.isTrusted || !e.detail) return;      // per Tastatur ausgelöst: detail = 0
+    if (performance.now() < guardUntil) { e.preventDefault(); e.stopPropagation(); return; }
+    clickAt = performance.now();
+  }, true);
 
   // mehrere Beobachter je Bildschirm möglich (z. B. Ton-Abgleich und Profi-Abgleich in den Einstellungen)
   function onLeave(name, fn) { (leaveHandlers[name] = leaveHandlers[name] || []).push(fn); }

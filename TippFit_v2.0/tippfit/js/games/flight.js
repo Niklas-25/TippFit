@@ -23,7 +23,7 @@ const Flight = (() => {
     options: [
       { id: 'feel', type: 'seg', label: 'Wetter', def: 'normal', choices: [['leicht', '🌤️ sanfte Brise'], ['normal', '🍃 frischer Wind'], ['sturm', '⛈️ Sturm']],
         note: 'Bei Sturm sinkt der Flieger schneller und Fehler kosten mehr Höhe.' },
-      { id: 'texts', type: 'seg', label: 'Texte', def: 'mix', choices: [['mix', '🎲 gemischt'], ['edv', '💻 EDV'], ['wissen', '🌍 Allgemeinwissen']] },
+      { id: 'texts', type: 'seg', label: 'Texte', def: 'mix', choices: [['mix', '🎲 gemischt'], ['edv', '💻 EDV'], ['wissen', '🌍 Allgemeinwissen'], ['kids', '🐣 Grundschule']] },
       { id: 'capitals', type: 'check', label: 'Großbuchstaben und Satzzeichen', short: 'Großbuchstaben', def: true },
       { id: 'skin', type: 'select', label: 'Flugroute', def: 'reise', choices: () => Cosmetics.choices('flight'),
         note: 'Die Weltreise ist jedes Mal anders. Weitere Routen schaltest du mit geflogenen Metern frei oder kaufst sie im 🪙 Münz-Shop.' },
@@ -48,7 +48,7 @@ const Flight = (() => {
 
   // ---------- Texte ----------
   function nextText() {
-    let pool = RACE_TEXTS.filter(r => r[2].length <= 260 && (cfg.texts === 'edv' ? r[0] === '💻' : cfg.texts === 'wissen' ? r[0] !== '💻' : true));
+    let pool = RACE_TEXTS.filter(r => r[2].length <= 260 && (r[3] === 'kids') === (cfg.texts === 'kids') && (cfg.texts === 'edv' ? r[0] === '💻' : cfg.texts === 'wissen' ? r[0] !== '💻' : true));
     if (!pool.length) pool = RACE_TEXTS;
     let seen = Store.get('flightSeen', []), fresh = pool.filter(r => !seen.includes(r[1]));
     if (!fresh.length) { seen = seen.filter(t => !pool.some(r => r[1] === t)); fresh = pool; }

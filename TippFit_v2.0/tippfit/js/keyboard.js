@@ -3,17 +3,20 @@
 // Wird als Hilfe in den Spielen und als Tastenauswahl benutzt.
 // =====================================================================
 
+// KEYBOARD ('de', 'at' oder 'ch') steht in js/tools.js: In der Schweiz liegen die Sonderzeichen anders, und es gibt kein ß.
+const CH = KEYBOARD === 'ch';
 const FINGERS = {
-  L5: { name: 'linker kleiner Finger',  dat: 'linken kleinen Finger',  keys: '^1qay<' },
+  L5: { name: 'linker kleiner Finger',  dat: 'linken kleinen Finger',  keys: '^§1qay<' },
   L4: { name: 'linker Ringfinger',      dat: 'linken Ringfinger',      keys: '2wsx' },
   L3: { name: 'linker Mittelfinger',    dat: 'linken Mittelfinger',    keys: '3edc' },
   L2: { name: 'linker Zeigefinger',     dat: 'linken Zeigefinger',     keys: '45rtfgvb' },
   R2: { name: 'rechter Zeigefinger',    dat: 'rechten Zeigefinger',    keys: '67zuhjnm' },
   R3: { name: 'rechter Mittelfinger',   dat: 'rechten Mittelfinger',   keys: '8ik,' },
   R4: { name: 'rechter Ringfinger',     dat: 'rechten Ringfinger',     keys: '9ol.' },
-  R5: { name: 'rechter kleiner Finger', dat: 'rechten kleinen Finger', keys: '0ß´pü+öä#-' },
+  R5: { name: 'rechter kleiner Finger', dat: 'rechten kleinen Finger', keys: '0ß´pü+öä#-' + (CH ? `'¨$` : '') },
   TH: { name: 'Daumen',                 dat: 'Daumen',                 keys: ' ' }
 };
+if (CH) FINGERS.L5.keys = '§1qay<', FINGERS.R5.keys = "0'^pü¨öä$-";
 
 const FINGER_COLORS = {
   L5: '#f49ab9', L4: '#f8c46d', L3: '#a9d96c', L2: '#6fcfd2',
@@ -21,18 +24,25 @@ const FINGER_COLORS = {
 };
 
 // Zeichen, die man mit Umschalt (Shift) erreicht -> Grundtaste
-const SHIFT_MAP = {
+const SHIFT_MAP = CH ? {
+  '°': '§', '+': '1', '"': '2', '*': '3', '%': '5', '&': '6', '/': '7',
+  '(': '8', ')': '9', '=': '0', '?': "'", '`': '^', '!': '¨', '£': '$',
+  '>': '<', ';': ',', ':': '.', '_': '-'
+} : {
   '°': '^', '!': '1', '"': '2', '§': '3', '$': '4', '%': '5', '&': '6', '/': '7',
   '(': '8', ')': '9', '=': '0', '?': 'ß', '`': '´', '*': '+', "'": '#',
   '>': '<', ';': ',', ':': '.', '_': '-'
 };
+// Zeichen, die man mit Alt Gr (rechts neben der Leertaste) erreicht
+const ALTGR_MAP = CH ? { '@': '2', '#': '3', '€': 'e', '|': '7', '[': 'ü', ']': '¨', '{': 'ä', '}': '$', '\\': '<', '~': '^' }
+  : { '@': 'q', '€': 'e', '{': '7', '[': '8', ']': '9', '}': '0', '\\': 'ß', '~': '+', '|': '<', 'µ': 'm', '²': '2', '³': '3' };
 
 const KB_ROWS = [
-  ['^', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'ß', '´', { k: 'Backspace', l: '⌫', w: 2, f: 'R5' }],
-  [{ k: 'Tab', l: 'Tab', w: 1.5, f: 'L5' }, 'q', 'w', 'e', 'r', 't', 'z', 'u', 'i', 'o', 'p', 'ü', '+', { k: 'Enter', l: '⏎', w: 1.5, f: 'R5' }],
-  [{ k: 'Caps', l: '⇪', w: 1.75, f: 'L5' }, 'a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', 'ö', 'ä', '#', { k: 'Enter2', l: '', w: 1.25, f: 'R5' }],
+  [CH ? '§' : '^', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', CH ? "'" : 'ß', CH ? '^' : '´', { k: 'Backspace', l: '⌫', w: 2, f: 'R5' }],
+  [{ k: 'Tab', l: 'Tab', w: 1.5, f: 'L5' }, 'q', 'w', 'e', 'r', 't', 'z', 'u', 'i', 'o', 'p', 'ü', CH ? '¨' : '+', { k: 'Enter', l: '⏎', w: 1.5, f: 'R5' }],
+  [{ k: 'Caps', l: '⇪', w: 1.75, f: 'L5' }, 'a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', 'ö', 'ä', CH ? '$' : '#', { k: 'Enter2', l: '', w: 1.25, f: 'R5' }],
   [{ k: 'ShiftL', l: '⇧', w: 1.25, f: 'L5' }, '<', 'y', 'x', 'c', 'v', 'b', 'n', 'm', ',', '.', '-', { k: 'ShiftR', l: '⇧', w: 2.75, f: 'R5' }],
-  [{ k: 'spacer1', l: '', w: 4, f: null }, { k: ' ', l: 'Leertaste', w: 7, f: 'TH' }, { k: 'spacer2', l: '', w: 4, f: null }]
+  [{ k: 'spacer1', l: '', w: 4, f: null }, { k: ' ', l: 'Leertaste', w: 7, f: 'TH' }, { k: 'AltGr', l: 'Alt Gr', w: 1.6, f: 'TH' }, { k: 'spacer2', l: '', w: 2.4, f: null }]
 ];
 
 const HOME_KEYS = { L5: 'a', L4: 's', L3: 'd', L2: 'f', R2: 'j', R3: 'k', R4: 'l', R5: 'ö', TH: ' ' };
@@ -47,6 +57,7 @@ function fingerOf(baseKey) {
 
 function keyFor(ch) {
   if (SHIFT_MAP[ch]) return { base: SHIFT_MAP[ch], shift: true };
+  if (ALTGR_MAP[ch]) return { base: ALTGR_MAP[ch], shift: false, altgr: true };
   const lower = ch.toLowerCase();
   if (lower !== ch) return { base: lower, shift: true };
   return { base: ch, shift: false };
@@ -67,7 +78,7 @@ function escapeHTML(t) {
 // "f mit dem linken Zeigefinger" (+ Hinweis zur Umschalttaste)
 function fingerHintHTML(ch) {
   if (ch === undefined || ch === null) return '';
-  const { base, shift } = keyFor(ch);
+  const { base, shift, altgr } = keyFor(ch);
   const f = fingerOf(base);
   if (!f) return '';
   const label = ch === ' ' ? 'Leertaste' : `<kbd>${escapeHTML(ch)}</kbd>`;
@@ -76,6 +87,7 @@ function fingerHintHTML(ch) {
     const otherHand = f.startsWith('L') ? 'rechten' : 'linken';
     html += ` – und <kbd>⇧</kbd> mit dem ${otherHand} kleinen Finger`;
   }
+  if (altgr) html += ` (Taste <kbd>${escapeHTML(upperKey(base))}</kbd>), dabei <kbd>Alt Gr</kbd> mit dem <b>rechten Daumen</b> festhalten`;
   return html;
 }
 
@@ -185,7 +197,8 @@ class ScreenKeyboard {
     for (const el of this.targets) el.classList.remove('target');
     this.targets = [];
     if (ch === undefined || ch === null) return;
-    const { base, shift } = keyFor(ch);
+    const { base, shift, altgr } = keyFor(ch);
+    if (altgr && this.keys.AltGr) this.targets.push(this.keys.AltGr);
     if (this.keys[base]) this.targets.push(this.keys[base]);
     if (shift) {
       const f = fingerOf(base) || '';

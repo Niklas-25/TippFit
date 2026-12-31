@@ -9,7 +9,7 @@
 // =====================================================================
 
 (() => {
-  const PACE = { veryslow: 25, slow: 40, medium: 60, fast: 90 };   // Anschläge/Min im Level 1
+  const PACE = { snail: 12, veryslow: 25, slow: 40, medium: 60, fast: 90 };   // Anschläge/Min im Level 1
   const FONT = '"Atkinson Hyperlegible", "Segoe UI", sans-serif';
   let canvas, ctx, keyboard, W = 0, H = 0;
   let cfg = null, s = null, rafId = null;
@@ -23,12 +23,13 @@
           'Dein Auto gestaltest du in der 🏎️ Garage im Profil.',
     options: [
       { id: 'rival', type: 'seg', label: 'Gegner am Anfang', short: 'Gegner', def: 'slow',
-        choices: [['veryslow', '🐌 25 Anschl./Min'], ['slow', '🐢 40'], ['medium', '🐇 60'], ['fast', '🚀 90'], ['ghost', '👻 mein Rekord']],
+        choices: [['snail', '🐌 12 Anschl./Min'], ['veryslow', '🚶 25'], ['slow', '🐢 40'], ['medium', '🐇 60'], ['fast', '🚀 90'], ['ghost', '👻 mein Rekord']],
         note: '„Mein Rekord“: Der Gegner fährt so schnell wie dein bester Wert aus Tempo-Test und Tipp-Rennen.' },
       { id: 'lives', type: 'seg', label: 'Herzen', def: '3', choices: [['3', '❤️ 3'], ['4', '❤️ 4'], ['5', '❤️ 5']] },
       { id: 'penalty', type: 'seg', label: 'Zeitstrafe bei Tippfehler', short: 'Zeitstrafe', def: '1',
         choices: [['0', 'keine'], ['0.5', '⏱️ 0,5 s'], ['1', '⏱️ 1 s'], ['2', '⏱️ 2 s']],
         note: 'Bei jedem falschen Anschlag fährt der Gegner so viel Zeit nach vorn.' },
+      { id: 'texts', type: 'seg', label: 'Texte', def: 'normal', choices: [['normal', '📖 normal'], ['kids', '🐣 Grundschule']] },
       { id: 'capitals', type: 'check', label: 'Großbuchstaben und Satzzeichen', short: 'Großbuchstaben', def: true },
       { id: 'skin', type: 'select', label: 'Strecke', def: 'standard', choices: () => Cosmetics.choices('race'),
         note: 'Weitere Strecken schaltest du mit guten Ergebnissen in diesem Spiel frei – oder kaufst sie im 🪙 Münz-Shop.' },
@@ -59,7 +60,7 @@
   function startPace() {
     if (cfg.rival !== 'ghost') return PACE[cfg.rival] || 40;
     const best = Math.max(History.best('speed', 'apm') || 0, History.best('race', 'apm') || 0);
-    return best ? Math.max(25, Math.round(best * 0.9)) : 40;
+    return best ? Math.max(12, Math.round(best * 0.9)) : 40;
   }
 
   // Strecke: v17 – ein in sich abgeschlossener Kurztext je Rennen (js/racetexts.js).
@@ -67,8 +68,9 @@
   // Schon gefahrene Texte kommen erst wieder, wenn alle passenden einmal dran waren.
   function makeTrack(level) {
     const target = Math.min(420, 80 + 10 * (level - 1));
-    let pool = RACE_TEXTS.filter(r => Math.abs(r[2].length - target) <= 45);
-    if (pool.length < 8) pool = RACE_TEXTS.slice().sort((x, y) => Math.abs(x[2].length - target) - Math.abs(y[2].length - target)).slice(0, 12);
+    const kids = cfg && cfg.texts === 'kids', ALL = RACE_TEXTS.filter(r => (r[3] === 'kids') === !!kids);
+    let pool = ALL.filter(r => Math.abs(r[2].length - target) <= 45);
+    if (pool.length < 8) pool = ALL.slice().sort((x, y) => Math.abs(x[2].length - target) - Math.abs(y[2].length - target)).slice(0, 12);
     let seen = Store.get('raceSeen', []);
     let fresh = pool.filter(r => !seen.includes(r[1]));
     if (!fresh.length) { seen = seen.filter(t => !pool.some(r => r[1] === t)); fresh = pool; }

@@ -51,6 +51,7 @@ const Results = (() => {
     const MIN_ABORT = 30;
     const tooShort = opts.aborted && session.seconds < MIN_ABORT;
     const saved = session.seconds >= 3 && !tooShort;
+    Level.remember();
     const skinsBefore = Cosmetics.snapshot();
     const newRecords = saved ? History.add(session) : [];
     const lost = saved && History.unsaved;   // Speicher voll: Runde zählt nur bis zum Schließen des Browsers
@@ -72,6 +73,7 @@ const Results = (() => {
       'erscheinen nicht im Fortschritt und haben keinen PDF-Nachweis.';
 
     const box = $('res-notice'), notes = (Array.isArray(opts.notice) ? opts.notice : opts.notice ? [opts.notice] : []).slice();
+    const lv = saved ? Level.changed() : ''; if (lv) notes.push(lv);
     if (lost) notes.unshift('⚠️ <b>Diese Runde konnte nicht dauerhaft gespeichert werden</b>, weil der Speicher des Browsers voll ist. Sichere deinen Fortschritt jetzt als Datei, dort ist sie dabei.');
     box.innerHTML = notes.map(n => `<div>${n}</div>`).join('');
     box.classList.toggle('hidden', !notes.length);
@@ -138,6 +140,12 @@ const Results = (() => {
     extraFn = opts.next ? opts.next.fn : null;
     $('res-extra').classList.toggle('hidden', !opts.next);
     if (opts.next) $('res-extra').textContent = opts.next.label;
+    // Der sinnvollste nächste Schritt ist der farbige Knopf und steht auch oben: weiter, Fehler-Tasten üben oder noch einmal
+    const main = opts.focus === 'next' && opts.next ? 'res-extra' : opts.focus === 'train' && trainKeys.length ? 'res-train' : 'res-again';
+    ['res-again', 'res-extra', 'res-train'].forEach(id => { $(id).classList.toggle('primary', id === main); $(id).classList.toggle('secondary', id !== main); });
+    const top = $('res-top');
+    top.textContent = $(main).textContent; top.onclick = () => $(main).click();
+    top.classList.toggle('hidden', !opts.focus);
     App.show('results');
   }
 

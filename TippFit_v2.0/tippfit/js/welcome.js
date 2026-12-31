@@ -9,32 +9,14 @@ const Welcome = (() => {
 
   const SLIDES = [
     { art: '👋', title: 'Willkommen bei TippFit!',
-      body: `<p>Hier lernst du, <b>mit zehn Fingern</b> zu tippen: Schritt für Schritt in Lektionen und mit vielen Spielen.</p>
-        <p>Diese kurze Einführung zeigt dir in einer Minute, wie alles funktioniert. Du kannst sie jederzeit überspringen.</p>` },
-    { art: '🦊', title: 'Dein Profil',
-      body: `<p>Als Erstes legst du ein <b>Profil</b> an: deinen Namen, wenn du magst deine Klasse, und ein Profilbild.</p>
-        <p>Dein Fortschritt wird in diesem Browser gespeichert. Mit <b>💾 Fortschritt sichern</b> nimmst du ihn auf einen anderen Rechner mit.</p>` },
-    { art: '📘', title: 'Starte mit den Lektionen',
-      body: `<p>In den <b>Lektionen</b> lernst du die Tasten nach und nach kennen. Deine Zeigefinger liegen immer auf <b>F</b> und <b>J</b>. Diese Tasten haben kleine Erhebungen zum Ertasten.</p>
+      body: `<p>Hier lernst du, mit <b>zehn Fingern</b> zu tippen.</p><p>Erst kommt dein Name. Dann zeigen wir dir jeden Schritt.</p>` },
+    { art: '🖐️', title: 'Deine Finger',
+      body: `<p>Die Zeigefinger liegen auf <b>F</b> und <b>J</b>. Dort fühlst du kleine Striche.</p>
         <div class="wl-keys"><span>A</span><span>S</span><span>D</span><span class="home">F</span><span style="visibility:hidden"></span><span class="home">J</span><span>K</span><span>L</span><span>Ö</span></div>
-        <p>Das Wichtigste: <b>Nicht auf die Tasten schauen!</b> Am Anfang bist du langsamer, aber genau so wirst du später richtig schnell.</p>` },
-    { art: '🎮', title: 'Spielen und üben',
-      body: `<div class="wl-list">
-          <div><b>🪐 Planeten-Tanz</b>🎯 Griffwege: Finger von der Grundreihe zur Nachbartaste und zurück – ideal für den Anfang</div>
-          <div><b>🎵 Takt-Tasten</b>🎯 Rhythmus: gleichmäßig im Takt tippen</div>
-          <div><b>🎈 Ballon-Spiel</b>🎯 Treffsicherheit: Buchstaben blind finden</div>
-          <div><b>⚡ Blitz-Reaktion</b>🎯 Reaktion: Tasten blitzschnell finden</div>
-          <div><b>🔤 Wort-Sprint</b>🎯 Tempo: ganze Wörter schnell und richtig</div>
-          <div><b>🏎️ Tipp-Rennen</b>🎯 Ausdauer: ganze Sätze am Stück</div>
-          <div><b>⏱️ Tempo-Test</b>🎯 Messen: wie schnell bist du gerade?</div>
-        </div>
-        <p>Jedes Spiel trainiert etwas anderes. Beim ersten Öffnen erklärt dir eine kleine Karte, worauf es ankommt. Die Spiele werden mit jedem Level schwerer, ganz ohne Ende.</p>` },
-    { art: '🏆', title: 'Erfolge und Belohnungen',
-      body: `<p>Für fast alles gibt es <b>Erfolge</b>: viele leichte für den Anfang und richtig große für echte Profis.</p>
-        <p>Mit Erfolgen schaltest du neue <b>Designs</b> und <b>Soundpakete</b> frei. Mit <b>🪙 Münzen</b> kaufst du Profilbilder und gestaltest im <b>Showroom</b> dein eigenes Rennauto.</p>` },
-    { art: '📈', title: 'Deinen Fortschritt sehen',
-      body: `<p>Unter <b>Mein Fortschritt</b> siehst du, wie du dich verbesserst. Im <b>Profil</b> findest du dein <b>Tagesziel</b>, den <b>Übungskalender</b> und deine <b>Statistik</b>.</p>
-        <p>Nach jeder Runde kannst du einen <b>Lernnachweis als PDF</b> herunterladen, zum Beispiel für deine Lehrkraft.</p>` },
+        <p><b>Schau auf den Bildschirm, nicht auf die Tasten.</b> Am Anfang bist du langsam. Das ist gut so.</p>` },
+    { art: '🎮', title: 'Lernen und spielen',
+      body: `<p>In den <b>Lektionen</b> lernst du neue Tasten. In den <b>Spielen</b> übst du sie.</p>
+        <p>Dafür gibt es Erfolge 🏅 und Münzen 🪙. Damit bekommst du neue Bilder und Farben.</p>` },
     { art: '💌', title: 'Ein Wort zum Schluss', last: true,
       body: `<div class="wl-letter">
         <p>Schön, dass du da bist! Zehn-Finger-Schreiben ist eine Fähigkeit, die dich dein ganzes Leben begleitet: in der Schule, in der Ausbildung und im Beruf.</p>
@@ -51,6 +33,7 @@ const Welcome = (() => {
       <div class="wl-slide" key="${step}"><div class="wl-art">${sl.art}</div><h2>${sl.title}</h2>${sl.body}</div>
       <div class="wl-nav">
         ${step ? '<button class="btn secondary" data-wl="back">◀ Zurück</button>' : '<span></span>'}
+        ${Speak.ok ? '<button class="btn secondary" data-wl="read">🔊 Vorlesen</button>' : ''}
         <small class="muted">${step + 1} von ${SLIDES.length}</small>
         <button class="btn primary" data-wl="next">${sl.last ? "Los geht's! 🚀" : 'Weiter ▶'}</button>
       </div></div>`;
@@ -58,6 +41,8 @@ const Welcome = (() => {
     const nx = box.querySelector('[data-wl=next]'); if (nx) nx.focus({ preventScroll: true });
   }
   function act(a) {
+    if (a === 'read') { const b = box.querySelector('.wl-slide').cloneNode(true); b.querySelectorAll('.wl-art, .wl-keys').forEach(x => x.remove()); Speak.say([...b.children].map(x => x.textContent.trim().replace(/([^.!?:])$/, '$1.')).join(' ')); return; }
+    Speak.stop();
     if (a === 'skip') return finish();
     if (a === 'back') { step = Math.max(0, step - 1); return render(); }
     if (a === 'next') { if (SLIDES[step].last) return finish(); step++; render(); }

@@ -94,7 +94,7 @@ const Stats = (() => {
       orbitStars: Object.values(Store.get('orbit_progress', {})).reduce((a, x) => a + (x.stars || 0), 0), orbitTotal: typeof Orbit !== 'undefined' ? Orbit.levelCount() : 35,
       flightTotal: by('flight').reduce((a, s) => a + (s.metrics.dist || 0), 0), storyEnds: Story.counts().ends, storyAll: Story.counts().all,
       speedTests: by('speed').length,
-      lessons: Object.values(lp).filter(p => p.stars >= 2).length, lessons3: Object.values(lp).filter(p => p.stars >= 3).length, lessonsTotal: LEVELS.length,
+      lessons: BASE_LEVELS.filter(l => lp[l.id] && lp[l.id].stars >= 2).length, lessons3: BASE_LEVELS.filter(l => lp[l.id] && lp[l.id].stars >= 3).length, lessonsTotal: BASE_LEVELS.length,
       ach, achTotal, firstAch: achDates[0] || null, lastAch: achDates[achDates.length - 1] || null,
       coins: typeof Shop !== 'undefined' ? Shop.earned() : 0,
       letterList, letterTotal: letterList.reduce((a, [, v]) => a + v, 0), caps, spaces, digits, letterErr: life.err || 0, letterSince: life.since || null
@@ -113,7 +113,7 @@ const Stats = (() => {
       favHour: 16, favWd: 2, avgAcc: 97.4, perfectRounds: 512,
       best: { apm: 512, wpm: 152, balloonScore: 1084300, balloonLevel: 104, reaction: 288, reactionLevel: 101, rhythmScore: 5230400, rhythmLevel: 103, raceLevel: 102, orbitScore: 912400, orbitLevel: 35, flight: 6214 }, flightTotal: 318400, storyEnds: 141, storyAll: 155,
       orbitStars: 105, orbitTotal: 35,
-      perfects: 1003512, raceWins: 5210, sprintWords: 1004120, speedTests: 2560, lessons: LEVELS.length, lessons3: LEVELS.length, lessonsTotal: LEVELS.length,
+      perfects: 1003512, raceWins: 5210, sprintWords: 1004120, speedTests: 2560, lessons: BASE_LEVELS.length, lessons3: BASE_LEVELS.length, lessonsTotal: BASE_LEVELS.length,
       ach: Achievements.LIST.length, achTotal: Achievements.LIST.length, firstAch: '2026-09-08T10:31:00', lastAch: '2028-06-24T13:52:00', coins: 104500,
       letterList, letterTotal: letterList.reduce((a, [, v]) => a + v, 0), caps: 402113, spaces: 610422, digits: 51230, letterErr: 61200, letterSince: '2026-09-08T10:15:00'
     };

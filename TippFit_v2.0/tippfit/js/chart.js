@@ -3,9 +3,17 @@
 // =====================================================================
 
 // Bereitet die Daten eines Modus für ein Diagramm auf (letzte n Runden)
+// Runden für die Lernkurve: ohne „zählt nicht“-Runden. Bei Lektionen nur der Prüfsatz am Ende, der immer gleich ist –
+// sonst sähe jede schwerere Lektion wie ein Rückschritt aus.
+function chartRounds(mode) {
+  const l = History.forMode(mode).filter(s => !(s.extra && s.extra.noScore));
+  if (mode !== 'lesson') return l;
+  const c = l.filter(s => s.extra && s.extra.checkApm);
+  return c.length ? c.map(s => Object.assign({}, s, { metrics: Object.assign({}, s.metrics, { apm: s.extra.checkApm, acc: s.extra.checkAcc }), detail: (s.detail || '') + ' · Prüfsatz' })) : l;
+}
 function chartData(mode, n = 30) {
   const info = MODES[mode];
-  const list = History.forMode(mode).slice(-n);
+  const list = chartRounds(mode).slice(-n);
   const second = Object.keys(info.metrics).find(m => m !== info.main && info.metrics[m].unit === ' %');
   return {
     mode,

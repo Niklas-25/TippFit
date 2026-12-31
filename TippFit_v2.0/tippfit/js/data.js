@@ -13,30 +13,39 @@
 
 const LEVELS = [
   { id: 'l01', type: 'keys',   name: 'Grundstellung',               add: 'asdfjklö' },
+  { id: 'l02', type: 'keys',   name: 'Mittelfinger oben',           add: 'ei' },
   { id: 'l03', type: 'keys',   name: 'Zeigefinger zur Mitte',       add: 'gh' },
   { id: 'l04', type: 'keys',   name: 'Zeigefinger oben',            add: 'ru' },
-  { id: 'l05', type: 'keys',   name: 'Zeigefinger oben zur Mitte',  add: 'tz' },
   { id: 'w01', type: 'review', name: 'Wiederholung 1',              add: '' },
-  { id: 'l02', type: 'keys',   name: 'Mittelfinger oben',           add: 'ei' },
-  { id: 'l06', type: 'keys',   name: 'Ringfinger oben',             add: 'wo' },
-  { id: 'l10', type: 'keys',   name: 'Kleine Finger oben',          add: 'qp' },
-  { id: 'w02', type: 'review', name: 'Wiederholung 2',              add: '' },
+  { id: 'l05', type: 'keys',   name: 'Zeigefinger oben zur Mitte',  add: 'tz' },
   { id: 'l08', type: 'keys',   name: 'Zeigefinger unten',           add: 'nm' },
+  { id: 'l06', type: 'keys',   name: 'Ringfinger oben',             add: 'wo' },
+  { id: 'w02', type: 'review', name: 'Wiederholung 2',              add: '' },
+  { id: 'l10', type: 'keys',   name: 'Kleine Finger oben',          add: 'qp' },
   { id: 'l09', type: 'keys',   name: 'Zeigefinger unten zur Mitte', add: 'vb' },
   { id: 'l07', type: 'keys',   name: 'Mittelfinger unten',          add: 'c,' },
   { id: 'w03', type: 'review', name: 'Wiederholung 3',              add: '' },
   { id: 'l11', type: 'keys',   name: 'Ringfinger unten',            add: 'x.' },
   { id: 'l12', type: 'keys',   name: 'Kleine Finger unten',         add: 'y-' },
-  { id: 'l13', type: 'keys',   name: 'Umlaute und ß',               add: 'äüß' },
+  { id: 'l13', type: 'keys',   name: KEYBOARD === 'ch' ? 'Umlaute' : 'Umlaute und ß', add: KEYBOARD === 'ch' ? 'äü' : 'äüß' },
   { id: 'w04', type: 'review', name: 'Wiederholung 4 (alle Buchstaben)', add: '' },
   { id: 'g01', type: 'shift',  name: 'Großbuchstaben linke Hand (⇧ rechts)',  add: 'QWERTASDFGYXCVB' },
-  { id: 'g02', type: 'shift',  name: 'Großbuchstaben rechte Hand (⇧ links)',  add: 'ZUIOPÜHJKLÖÄNM' },
+  { id: 'g02', type: 'shift',  name: 'Großbuchstaben rechte Hand (⇧ links)',  add: KEYBOARD === 'ch' ? 'ZUIOPHJKLNM' : 'ZUIOPÜHJKLÖÄNM' },
   { id: 'g03', type: 'text',   name: 'Großschreibung im Satz',      add: '' },
   { id: 's01', type: 'text',   name: 'Satzzeichen ? ! : ;',          add: '?!:;' },
   { id: 'z01', type: 'digits', name: 'Ziffern 1 bis 5',             add: '12345' },
   { id: 'z02', type: 'digits', name: 'Ziffern 6 bis 0',             add: '67890' },
-  { id: 'a01', type: 'text',   name: 'Abschluss: ganze Texte',      add: '' }
+  { id: 'a01', type: 'text',   name: 'Abschluss: ganze Texte',      add: '' },
+  // Für Fortgeschrittene: erscheinen erst, wenn alle Lektionen davor ⭐⭐ haben
+  { id: 'x01', type: 'special', adv: true, name: 'Anführungszeichen und Klammern', add: `"'()` },
+  { id: 'x02', type: 'special', adv: true, name: 'E-Mail und Internet',            add: '@_/' },
+  { id: 'x03', type: 'special', adv: true, name: 'Rechnen',                        add: '+=*%' },
+  { id: 'x04', type: 'special', adv: true, name: 'Geld, Paragraf und Co.',         add: '€$§&#' },
+  { id: 'x05', type: 'special', adv: true, name: 'Zeichen zum Programmieren',      add: '<>{}[]' },
+  { id: 'x06', type: 'special', adv: true, name: 'Meisterprüfung: alles gemischt', add: '' }
 ];
+// Der eigentliche Lehrgang (Lernweg, Erfolge, Lernnachweis) – ohne die Zusatzlektionen
+const BASE_LEVELS = LEVELS.filter(l => !l.adv);
 
 // Alle Zeichen, die bis einschließlich Lektion "levelIndex" bekannt sind.
 function charsUpTo(levelIndex) {
@@ -59,7 +68,7 @@ function levelKeysLabel(i) {
 }
 
 // Tasten, die man in der Tastenauswahl an-/abwählen kann (Kleinbuchstaben-Ebene)
-const PICKABLE = 'qwertzuiopüasdfghjklöäyxcvbnm,.-ß1234567890';
+const PICKABLE = 'qwertzuiopüasdfghjklöäyxcvbnm,.-' + (KEYBOARD === 'ch' ? '' : 'ß') + '1234567890';
 
 // ---------------------------------------------------------------------
 // WÖRTER (für Ballon-Spiel und Lektionen; werden passend zu den gewählten
@@ -68,6 +77,11 @@ const PICKABLE = 'qwertzuiopüasdfghjklöäyxcvbnm,.-ß1234567890';
 const WORDS = [...new Set((
   // nur Grundreihe
   'das als lass fass falls all dass ja salsa saal da alles ' +
+  'fad lad las aal aas kalk skala ala lasso klass ödland falk jaja lass dals öl kajak alaska asas ' +
+  // seltene Buchstaben: x, y, q
+  'hexe hexen extra luxus boxer boxen axt äxte fix max lexikon text texte mix mixer mixen taxi taxis box export import exakt extrem maximal pixel reflex exot praxis experte examen explosion saxofon fax index matrix nixe faxen ' +
+  'typ typen baby babys yoga pony ponys party partys system hobby hobbys handy handys olympia zylinder pyramide gymnastik synchron rhythmus zypresse symbol hydrant dynamo physik yeti curry teddy ' +
+  'quelle quer quark qualle quadrat quiz quatsch quaken quittung bequem aquarium quietschen qualm quartett ' +
   // + e i g h
   'die sie eis seil dies alle fiel elf seife hilf heil sage lege fliege gleis hasel kiel sieg ' +
   'leise eile feile heide hage hai hagel kegel segel igel geld feld held hell fies lied lies liegt ' +
@@ -304,7 +318,8 @@ function shuffle(arr) {
 // ---------- Eigene Texte (in den Einstellungen eingetragen) ----------
 // Werden im Browser gespeichert und sind immer freigeschaltet.
 const CustomTexts = {
-  list() { return Store.get('customTexts', []); },
+  list() { const l = Store.get('customTexts', []); return KEYBOARD === 'ch' ? l.map(t => Object.assign({}, t, { text: swiss(t.text) })) : l; },
+  _raw() { return Store.get('customTexts', []); },
   // Zeichen, die man schwer tippen kann, in einfache umwandeln
   clean(t) {
     return Typeable.tidy(t).replace(/[„“”«»‟]/g, '"').replace(/[‚‘’‛‹›`´]/g, "'").replace(/[‐‑‒–—―−]/g, '-').replace(/…/g, '...').replace(/[•·]/g, '-')
@@ -312,20 +327,20 @@ const CustomTexts = {
   },
   MAX: 20000,   // längste erlaubte Länge eines eigenen Textes (auch in der Sicherungsdatei)
   add(title, text, source, tier) {
-    const l = this.list();
+    const l = this._raw();
     const t = { id: 'c' + Date.now().toString(36), title: this.clean(title), text: this.clean(text), source: this.clean(source || ''), unlock: 0, custom: true };
     if (tier >= 1 && tier <= 4) t.tier = tier;      // sonst automatisch
     l.push(t);
-    Store.set('customTexts', l);
+    return Store.set('customTexts', l) !== false;
   },
   setTier(id, tier) {
-    Store.set('customTexts', this.list().map(t => {
+    Store.set('customTexts', this._raw().map(t => {
       if (t.id !== id) return t;
       const c = Object.assign({}, t); if (tier >= 1 && tier <= 4) c.tier = tier; else delete c.tier;
       return c;
     }));
   },
-  remove(id) { Store.set('customTexts', this.list().filter(t => t.id !== id)); }
+  remove(id) { Store.set('customTexts', this._raw().filter(t => t.id !== id)); }
 };
 // ---------- Schwierigkeit der Texte ----------
 // Punktzahl aus: Wortlänge, Anteil sehr langer Wörter, Großbuchstaben, Ziffern/Sonderzeichen,

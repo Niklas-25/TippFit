@@ -70,7 +70,16 @@ const Games = (() => {
     if (game.defaultPreset) { defaults.preset = game.defaultPreset; defaults.keys = presetChars(game.defaultPreset); }
     if (game.defaultKeys) { defaults.preset = 'custom'; defaults.keys = game.defaultKeys; }
     for (const o of optionDefs(game)) defaults[o.id] = o.def;
-    state = Object.assign(defaults, Store.get('setup_' + id, {}));
+    const old = Store.get('setup_' + id, {});
+    state = Object.assign(defaults, old);
+    // Die Reihenfolge der Lektionen kann sich ändern: Eine Vorlage gilt nur, wenn sie noch zu den Tasten passt
+    if (game.usesKeys && /^(upto|only)-/.test(state.preset)) { const i = +state.preset.split('-')[1]; if (!LEVELS[i] || sortKeys(presetChars(state.preset)) !== sortKeys(state.keys)) state.preset = 'custom'; }
+
+    // Einstellungen an das Niveau anpassen (js/level.js)
+    const lvNote = Level.apply(id, state, optionDefs(game), p => { state.preset = p; state.keys = limitKeys(presetChars(p)); }, !Object.keys(old).length);
+    if (lvNote) state.lvNote = Level.banner(lvNote);
+    $('setup-level').innerHTML = state.lvNote || ''; $('setup-level').classList.toggle('hidden', !state.lvNote);
+    delete state.lvNote;
 
     $('setup-title').textContent = `${game.icon} ${game.title}`;
     $('setup-lead').innerHTML = `<span class="sl-icon">${game.icon}</span><span class="sl-body"><b>So geht's:</b> ${game.lead}</span>`;
@@ -135,6 +144,11 @@ const Games = (() => {
       (o.advanced ? advBox() : box).appendChild(g);
     }
     if (adv) box.appendChild(adv.parentNode);
+    if (Level.kid() && box.children.length) {   // Klasse 1–4: nur „Los geht's“, alles andere eingeklappt
+      const d = document.createElement('details'); d.className = 'opt-adv';
+      d.innerHTML = '<summary>⚙️ Etwas ändern</summary><div class="opt-adv-body"></div>';
+      d.lastElementChild.append(...box.children); box.appendChild(d);
+    }
     refreshVisibility();
     barSummary();   // v2.2: auch Spiele ohne Tastenauswahl zeigen ihren eigenen Namen in der Leiste
 

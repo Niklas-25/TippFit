@@ -15,28 +15,31 @@ const Weak = (() => {
   let sel = null;          // ausgewählte Schwächen (ids)
   let last = null;         // letzte Analyse
 
-  const letters = () => [...PICKABLE].filter(c => /[a-zäöüß]/.test(c));
+  const letters = () => Lessons.knownLetters().filter(c => /[a-zäöüß]/.test(c));   // nur Buchstaben, die man schon kennt
+  const known = w => { const k = _k || (_k = new Set(letters())); return [...w.toLowerCase()].every(c => k.has(c) || _x.includes(c)); };
+  let _k = null, _x = [];
   const base = c => keyFor(c).base;
   const home = c => HOME_KEYS[fingerOf(base(c))] || 'f';
-  const big = c => c === ' ' ? '␣' : c.toUpperCase();
+  const big = c => c === ' ' ? '␣' : upperKey(c);
   const finger = c => (FINGERS[fingerOf(base(c))] || {}).dat || '';
   const rep = (x, n) => Array(n).fill(x);
   function lineOf(arr, max = 105) { let out = ''; for (const w of arr) { if ((out + ' ' + w).length > max) break; out += (out ? ' ' : '') + w; } return out; }
   function wordsWithAll(chars, n, fallbackAny = true) {
-    const all = WORDS.filter(w => /^[a-zäöüß]+$/.test(w) && w.length <= 9);
+    _x = chars; const all = WORDS.filter(w => /^[a-zäöüß]+$/.test(w) && w.length <= 9 && known(w));
     let pool = all.filter(w => chars.every(c => w.includes(c)));
     if (pool.length < 5 && fallbackAny) pool = all.filter(w => chars.some(c => w.includes(c)));
     if (pool.length < 3) return null;
     return shuffle(pool.slice()).concat(shuffle(pool.slice())).slice(0, n);
   }
   function sentencesWith(chars, n) {
-    const p = shuffle(SENTENCES.filter(s => chars.some(c => s.toLowerCase().includes(c)) && !/[0-9]/.test(s))
+    const p = shuffle(SENTENCES.filter(s => known(s.replace(/[^A-Za-zÄÖÜäöüß]/g, '')) && chars.some(c => s.toLowerCase().includes(c)) && !/[0-9]/.test(s))
       .map(s => [s, chars.reduce((a, c) => a + s.toLowerCase().split(c).length - 1, 0)]).sort((a, b) => b[1] - a[1]).slice(0, 12).map(x => x[0]));
     return p.slice(0, n).join(' ');
   }
 
   // ---------- Übungsteile je Schwäche ----------
   function partsFor(w, f) {
+    _k = null; _x = (w.keys || []).map(base);
     const out = [];
     const add = (title, text, tip) => { if (text && text.trim()) out.push({ title, text: text.trim(), tip, wid: w.id, wtitle: w.title }); };
     const ok = c => PICKABLE.includes(c);
@@ -59,7 +62,7 @@ const Weak = (() => {
       });
       if (f >= 2) add('Im Satz', sentencesWith(pairs.map(p => p[0]), f === 3 ? 2 : 1), 'Jetzt im ganzen Satz – ruhig und gleichmäßig.');
     } else if (w.kind === 'shift') {
-      const caps = shuffle(WORDS.filter(w2 => /^[A-ZÄÖÜ][a-zäöüß]+$/.test(w2) && w2.length <= 8)).slice(0, 24);
+      const caps = shuffle(WORDS.filter(w2 => /^[A-ZÄÖÜ][a-zäöüß]+$/.test(w2) && w2.length <= 8 && known(w2))).slice(0, 24);
       const left = caps.filter(x => fingerOf(base(x[0]))[0] === 'L'), right = caps.filter(x => fingerOf(base(x[0]))[0] === 'R');
       add('Großbuchstaben links', lineOf(left.length >= 4 ? left : caps), 'Buchstabe links ➜ rechte Umschalttaste (rechter kleiner Finger).');
       add('Großbuchstaben rechts', lineOf(right.length >= 4 ? right : caps), 'Buchstabe rechts ➜ linke Umschalttaste (linker kleiner Finger).');
@@ -71,11 +74,11 @@ const Weak = (() => {
         const ws = wordsWithAll([b], 14, false) || [];
         add(`Übergang ${b}`, lineOf([...rep(b, 4), ...rep(b + b[1], 2), ...rep(b[0] + b, 2), ...ws]), `Den Übergang ${b} flüssig tippen: beide Finger liegen schon bereit, bevor du anschlägst.`);
       });
-      if (f >= 2) { const ws = shuffle(WORDS.filter(x => /^[a-zäöüß]+$/.test(x) && bis.some(b => x.includes(b)))).slice(0, 16); add('Alle Übergänge gemischt', lineOf(ws)); }
+      if (f >= 2) { const ws = shuffle(WORDS.filter(x => /^[a-zäöüß]+$/.test(x) && known(x) && bis.some(b => x.includes(b)))).slice(0, 16); add('Alle Übergänge gemischt', lineOf(ws)); }
     } else if (w.kind === 'space' || w.kind === 'space2') {
-      const short = shuffle(WORDS.filter(x => /^[a-zäöüß]+$/.test(x) && x.length >= 2 && x.length <= 4)).slice(0, 26);
+      const short = shuffle(WORDS.filter(x => /^[a-zäöüß]+$/.test(x) && x.length >= 2 && x.length <= 4 && known(x))).slice(0, 26);
       add('Wort fertig – dann Leertaste', lineOf(short), 'Erst das Wort ganz zu Ende tippen, dann mit dem Daumen die Leertaste. Gleichmäßiger Takt!');
-      if (f >= 2) add('Längere Wörter', lineOf(shuffle(WORDS.filter(x => /^[a-zäöüß]+$/.test(x) && x.length >= 6 && x.length <= 10)).slice(0, 14)));
+      if (f >= 2) add('Längere Wörter', lineOf(shuffle(WORDS.filter(x => /^[a-zäöüß]+$/.test(x) && x.length >= 6 && x.length <= 10 && known(x))).slice(0, 14)));
       if (f >= 3) add('Im Satz', sentencesWith(['e'], 2));
     } else {
       const keys = (w.keys || []).map(base).filter(ok).slice(0, 5);
@@ -87,8 +90,16 @@ const Weak = (() => {
     return out;
   }
 
+  // Dauer aus dem eigenen Tempo (Mittel der letzten Runden mit freiem Tippen)
+  function timeFor(a, f) {
+    const v = History.all().filter(r => ['lesson', 'speed', 'weak', 'race', 'words'].includes(r.mode)).slice(-10).map(r => (r.metrics && (r.metrics.apm || r.metrics.wpm * 5)) || 0).filter(x => x > 5).sort((x, y) => x - y);
+    const list = a.list.filter(w => sel && sel.includes(w.id)), apm = v.length ? v[Math.floor(v.length / 2)] : 80;
+    const n = list.reduce((x, w) => x + partsFor(w, f).reduce((y, p) => y + p.text.length, 0), 0);
+    return n ? `etwa ${Math.max(1, Math.round(n / apm))} min` : '';
+  }
+
   // ---------- Bildschirm ----------
-  function errColor(r) { return r > 0.12 ? '#e5484d' : r > 0.07 ? '#f5a524' : r > 0.035 ? '#f7d35c' : r > 0 ? '#9ad77b' : '#cfd6e0'; }
+  function errColor(r) { return r === 0 ? '#9ad77b' : r > 0.12 ? '#e5484d' : r > 0.07 ? '#f5a524' : r > 0.035 ? '#f7d35c' : r > 0 ? '#9ad77b' : '#cfd6e0'; }
   function heatmap(a) {
     const rows = KB_ROWS.slice(0, 4).map(row => row.map(k => {
       if (typeof k !== 'string') return `<span class="hm-k wide" style="flex:${k.w}"></span>`;
@@ -96,7 +107,7 @@ const Weak = (() => {
       const n = e.n + e.err + E.n + E.err, err = e.err + E.err, r = n ? err / n : 0;
       return `<span class="hm-k" style="background:${n >= 5 ? errColor(r) : 'var(--panel-2)'}" title="${escapeHTML(k === 'ß' ? 'ß' : k.toUpperCase())}: ${Math.round(n)} Anschläge, ${Math.round(err)} Fehler">${escapeHTML(k === 'ß' ? 'ß' : k.toUpperCase())}${n >= 5 && r > 0.035 ? `<small>${Math.round(r * 100)}%</small>` : ''}</span>`;
     }).join('')).map((r, i) => `<div class="hm-row r${i}">${r}</div>`).join('');
-    return `<div class="heatmap">${rows}</div><div class="hm-legend"><span><i style="background:#9ad77b"></i>sicher</span><span><i style="background:#f7d35c"></i>ab und zu daneben</span><span><i style="background:#f5a524"></i>öfter daneben</span><span><i style="background:#e5484d"></i>oft daneben</span></div>`;
+    return `<div class="heatmap">${rows}</div><div class="hm-legend"><span><i style="background:var(--panel-2);border:1px solid var(--border)"></i>zu wenige Daten</span><span><i style="background:#9ad77b"></i>sicher</span><span><i style="background:#f7d35c"></i>ab und zu daneben</span><span><i style="background:#f5a524"></i>öfter daneben</span><span><i style="background:#e5484d"></i>oft daneben</span></div>`;
   }
   function fingerBars(a) {
     const order = ['L5', 'L4', 'L3', 'L2', 'R2', 'R3', 'R4', 'R5'];
@@ -131,24 +142,25 @@ const Weak = (() => {
       box.innerHTML = `
         <div class="weak-cols">
           <div class="panel"><h3>🗺️ Deine Fehler-Landkarte</h3><p class="muted">Aus ${Math.round(a.total).toLocaleString('de-DE')} Anschlägen in allen Spielen und Tests (neuere zählen mehr).</p>${heatmap(a)}</div>
-          <div class="panel"><h3>🖐️ Fehler je Finger</h3>${fingerBars(a)}</div>
+          <div class="panel"><h3>🖐️ Fehler je Finger</h3>${fingerBars(a)}<p class="muted">Gerechnet wird mit dem Finger, der zur Taste gehört. Ob du wirklich diesen Finger nimmst, kann nur ein Mensch sehen. Lass ab und zu jemanden zuschauen.</p></div>
         </div>
         <div class="panel"><h3>🔎 Das hat die App bei dir erkannt</h3>
           ${a.list.length ? `<p class="muted">Wähle aus, woran du arbeiten willst (die wichtigsten sind schon ausgewählt).</p>
           <div class="weak-list">${a.list.map((w, i) => `<label class="weak-card ${sel.includes(w.id) ? 'on' : ''}">
             <input type="checkbox" data-w="${w.id}" ${sel.includes(w.id) ? 'checked' : ''}>
-            <span class="wc-icon">${w.icon}</span><span class="wc-body"><b>${escapeHTML(w.title)}${i === 0 ? ' <em>größte Baustelle</em>' : ''}</b><small>${escapeHTML(w.detail)}</small></span></label>`).join('')}</div>`
-            : '<p>🎉 Keine deutlichen Schwächen gefunden – stark! Du kannst trotzdem deine langsamsten Tasten trainieren.</p>'}
+            <span class="wc-icon">${w.icon}</span><span class="wc-body"><b>${escapeHTML(w.title)}${i === 0 ? (w.mild ? ' <em>größte Auffälligkeit</em>' : ' <em>größte Baustelle</em>') : ''}</b><small>${escapeHTML(w.detail)}</small></span></label>`).join('')}</div>`
+            : '<p>🎉 Keine Schwächen gefunden – stark! Trotzdem trainieren? Dann übst du deine langsamsten Tasten: <b>' + slowest(a).map(k => escapeHTML(big(k))).join(' ') + '</b></p>'}
         </div>
         <div class="panel weak-start">
-          <div><h3>⏱️ Wie lange?</h3><div class="seg" id="weak-int">${INTENSITY.map(([v, l, d]) => `<button class="${v === inten ? 'sel' : ''}" data-v="${v}">${l}<small>${d}</small></button>`).join('')}</div></div>
-          <button class="btn primary big" id="weak-go" ${a.list.length ? '' : 'disabled'}>🎯 Training starten</button>
+          <div><h3>⏱️ Wie lange?</h3><div class="seg" id="weak-int">${INTENSITY.map(([v, l, d]) => `<button class="${v === inten ? 'sel' : ''}" data-v="${v}">${l}<small>${timeFor(a, +v) || d}</small></button>`).join('')}</div></div>
+          <button class="btn primary big" id="weak-go" ${a.list.length || slowest(a).length ? '' : 'disabled'}>🎯 Training starten</button>
         </div>` + histHTML +
         `<p class="muted center"><button class="btn tiny ghost" id="weak-reset">Tasten-Daten zurücksetzen</button></p>`;
       box.querySelectorAll('[data-w]').forEach(c => c.onchange = () => {
         sel = [...box.querySelectorAll('[data-w]:checked')].map(x => x.dataset.w);
         c.closest('.weak-card').classList.toggle('on', c.checked);
         $('weak-go').disabled = !sel.length;
+        box.querySelectorAll('#weak-int [data-v]').forEach(b => { b.querySelector('small').textContent = timeFor(a, +b.dataset.v) || '–'; });
       });
       box.querySelectorAll('#weak-int [data-v]').forEach(b => b.onclick = () => { Store.set('weak_int', b.dataset.v); render(); });
       $('weak-go').onclick = () => start();
@@ -159,10 +171,12 @@ const Weak = (() => {
     const pdf = $('weak-pdf'); if (pdf) pdf.onclick = () => PDF.weakLog();
   }
 
+  // Die langsamsten Buchstaben (für alle, bei denen sonst nichts auffällt)
+  const slowest = a => Object.entries(a.keys).filter(([k, e]) => /^[a-zäöüß]$/.test(k) && PICKABLE.includes(k) && e.msN >= 5).sort((x, y) => y[1].ms / y[1].msN - x[1].ms / x[1].msN).slice(0, 4).map(x => x[0]);
   function start() {
     const a = last || KeyStats.analyze();
     const f = parseInt(Store.get('weak_int', '2'), 10) || 2;
-    const chosen = a.list.filter(w => sel.includes(w.id));
+    const chosen = a.list.length ? a.list.filter(w => sel.includes(w.id)) : [{ id: 'slow', kind: 'slow', title: 'Langsamste Tasten', keys: slowest(a) }];
     let parts = [];
     chosen.forEach(w => { parts = parts.concat(partsFor(w, f)); });
     if (f === 3 && chosen.length > 1) {

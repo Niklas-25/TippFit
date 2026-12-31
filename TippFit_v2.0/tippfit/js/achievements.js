@@ -58,8 +58,8 @@ const Achievements = (() => {
       minutes: Math.floor((H.reduce((a, s) => a + (s.seconds || 0), 0) + S0.sec) / 60),
       keys: H.reduce((a, s) => a + ex(s, 'keys'), 0) + S0.keys,
       streak: bestStreak(H),
-      lessons2: Object.values(lp).filter(p => p.stars >= 2).length,
-      lessons3: Object.values(lp).filter(p => p.stars >= 3).length,
+      lessons2: BASE_LEVELS.filter(l => lp[l.id] && lp[l.id].stars >= 2).length,
+      lessons3: BASE_LEVELS.filter(l => lp[l.id] && lp[l.id].stars >= 3).length,
       balloonBest: max(balloon.map(s => s.metrics.score || 0)),
       balloonCount: P => balloon.filter(s => (s.metrics.score || 0) >= P).length,
       balloonLevel: max(balloon.map(s => ex(s, 'level'))),
@@ -169,10 +169,10 @@ const Achievements = (() => {
     v => v === 11 ? 'Alles ausprobiert' : v === 8 ? 'Neugierig bis zuletzt' : v === 7 ? 'Weltenbummler' : 'Entdecker', v => `Spiele ${v} verschiedene Spiele/Modi.`, st => st.modesTried);
   tiers('Münzen', '🪙', [10, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000],
     v => `${n(v)} Münzen verdient`, v => `Verdiene insgesamt ${n(v)} Münzen (Ausgeben zählt nicht dagegen).`, st => st.coins);
-  tiers('Lektionen', '📘', [1, 3, 5, 8, 12, 16, 20, LEVELS.length],
-    v => v === LEVELS.length ? 'Alle Lektionen geschafft' : `${v} Lektionen geschafft`, v => `Schaffe ${v} Lektionen mit mindestens ⭐⭐.`, st => st.lessons2);
-  tiers('Sternesammler', '⭐', [3, 8, 15, LEVELS.length],
-    v => v === LEVELS.length ? 'Alle Lektionen mit 3 Sternen' : `${v}× drei Sterne`, v => `Schaffe ${v} Lektionen mit ⭐⭐⭐.`, st => st.lessons3);
+  tiers('Lektionen', '📘', [1, 3, 5, 8, 12, 16, 20, BASE_LEVELS.length],
+    v => v === BASE_LEVELS.length ? 'Alle Lektionen geschafft' : `${v} Lektionen geschafft`, v => `Schaffe ${v} Lektionen mit mindestens ⭐⭐.`, st => st.lessons2);
+  tiers('Sternesammler', '⭐', [3, 8, 15, BASE_LEVELS.length],
+    v => v === BASE_LEVELS.length ? 'Alle Lektionen mit 3 Sternen' : `${v}× drei Sterne`, v => `Schaffe ${v} Lektionen mit ⭐⭐⭐.`, st => st.lessons3);
   tiers('Ballon-Punkte', '🎈', [500, 1000, 2500, 5000, 10000, 20000, 35000, 50000, 75000, 100000, 250000, 500000, 1000000],
     v => `${n(v)} Punkte im Ballon-Spiel`, v => `Erreiche ${n(v)} Punkte in einem Ballon-Spiel.`, st => st.balloonBest);
   [[5, 1000], [10, 2500], [25, 5000], [50, 10000], [100, 20000], [250, 35000], [500, 50000], [1000, 50000]].forEach(([cnt, P], i) => LIST.push({

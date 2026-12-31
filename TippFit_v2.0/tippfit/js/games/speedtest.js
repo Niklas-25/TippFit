@@ -77,7 +77,8 @@
   const dot = t => TEXT_TIERS[textTier(t)].split(' ')[0];
   // freigeschaltete Texte nach Stufe gruppiert
   function tierGroups(out, extra = () => '') {
-    const free = TEXTS.filter(isUnlocked);
+    const kids = TEXTS.filter(t => t.kids), free = TEXTS.filter(t => isUnlocked(t) && !t.kids);
+    out.push(['group', '🐣 Grundschule (ganz leicht)']); kids.forEach(t => out.push([t.id, `🐣 ${t.title}${extra(t)}`]));
     [1, 2, 3, 4].forEach(k => {
       const g = free.filter(t => textTier(t) === k);
       if (!g.length) return;
@@ -89,8 +90,9 @@
     const done = testsDone();
     const free = TEXTS.filter(isUnlocked).length;
     const own = CustomTexts.list();
-    const pool = allTexts().filter(isUnlocked);
-    const out = [['random', `🎲 Zufälliger Text, alle Stufen (${free} von ${TEXTS.length} freigeschaltet${own.length ? ' + ' + own.length + ' eigene' : ''})`]];
+    const kid = Level.kid(), pool = allTexts().filter(isUnlocked).filter(t => !t.kids);
+    const out = kid ? [['random', '🎲 Zufälliger leichter Text (Grundschule)']] : [['random', `🎲 Zufälliger Text, alle Stufen (${free} von ${TEXTS.length} freigeschaltet${own.length ? ' + ' + own.length + ' eigene' : ''})`]];
+    if (!kid) out.push(['random-kids', `🐣 Zufällig: Grundschule (${TEXTS.filter(t => t.kids).length})`]);
     [1, 2, 3, 4].forEach(k => {
       const n = pool.filter(t => textTier(t) === k).length;
       if (n) out.push(['random-' + k, `🎲 Zufällig: nur ${TEXT_TIERS[k]} (${n})`]);
@@ -113,7 +115,7 @@
   function textFeed(duration, capitals, firstId) {
     const first = allTexts().find(t => t.id === firstId);
     // weiter mit Texten derselben Stufe (wenn es davon mindestens 2 gibt)
-    let pool = allTexts().filter(isUnlocked);
+    let pool = allTexts().filter(isUnlocked).filter(t => !!t.kids === !!(first && first.kids));
     const same = pool.filter(t => textTier(t) === textTier(first));
     if (same.length >= 2) pool = same;
     let bag = shuffle(pool.filter(t => t !== first)), last = null, chars = 0;
@@ -206,7 +208,8 @@
     }
     const chosen = cfg.text && !/^random/.test(cfg.text) && allTexts().some(t => t.id === cfg.text && isUnlocked(t)) ? cfg.text : null;
     const wantTier = /^random-[1-4]$/.test(cfg.text || '') ? +cfg.text.slice(-1) : 0;
-    let rpool = allTexts().filter(isUnlocked);
+    let rpool = allTexts().filter(isUnlocked).filter(t => cfg.text === 'random-kids' || Level.kid() ? t.kids || t.custom : !t.kids);
+    if (!rpool.length) rpool = allTexts().filter(isUnlocked);
     if (wantTier && rpool.some(t => textTier(t) === wantTier)) rpool = rpool.filter(t => textTier(t) === wantTier);
     s = {
       duration, text: '', topics: [], spans: [], base: 0, words: [], next: textFeed(duration, cfg.capitals, chosen || shuffle(rpool)[0].id), chosen, readyAt: performance.now() + 300, pos: 0,

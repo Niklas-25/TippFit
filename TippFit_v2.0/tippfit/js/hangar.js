@@ -70,7 +70,7 @@ const Hangar = (() => {
     if (!x.price) return true;
     const it = ITEMS.find(i => i.ref === KIND[cat] + ':' + id); return !!it && Shop.owns(it);
   }
-  const cleanName = n => String(n || '').replace(/[^A-Za-zÄÖÜäöüß0-9 .-]/g, '').slice(0, 14);
+  const cleanName = n => plainLetters(n || '').replace(/[^A-Za-zÄÖÜäöüß0-9 .-]/g, '').slice(0, 14);
   const cleanArt = a => typeof a === 'string' && /^[0-9ab]{160}$/.test(a) ? a : '';
   function get() {
     const g = Object.assign({}, DEFAULT, Store.get('hangar', {}));

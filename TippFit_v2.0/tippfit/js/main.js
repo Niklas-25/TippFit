@@ -35,22 +35,34 @@
     Backup.refresh();
   }
 
-  // Lernweg: ein Kreis pro Lektion (grün = mit 2+ Sternen geschafft)
+  // Lernweg: ein Kreis pro Lektion (grün = mit 2+ Sternen geschafft). Der aktuelle Kreis steht in der Mitte.
   function renderPath() {
-    const prog = Lessons.progress();
-    let next = LEVELS.findIndex(l => !prog[l.id] || prog[l.id].stars < 2);
-    if (next < 0) next = LEVELS.length - 1;
-    const done = LEVELS.filter(l => prog[l.id] && prog[l.id].stars >= 2).length;
-    $('path').innerHTML = LEVELS.map((l, i) => {
+    const prog = Lessons.progress(), adv = Lessons.advUnlocked(), list = adv ? LEVELS : BASE_LEVELS;
+    const ok = l => prog[l.id] && prog[l.id].stars >= 2;
+    const next = list.findIndex(l => !ok(l)), done = list.filter(ok).length;
+    $('path').innerHTML = list.map((l, i) => {
       const st = prog[l.id] ? prog[l.id].stars : 0;
       const cls = `step s${st}${i === next ? ' next' : ''}`;
       return (i ? `<div class="line${st >= 2 ? ' done' : ''}"></div>` : '') +
-        `<button type="button" class="${cls}" data-lesson="${i}" title="Lektion ${i + 1}: ${l.name} (${levelKeysLabel(i)})" aria-label="Lektion ${i + 1}: ${l.name}, ${st >= 2 ? 'geschafft' : i === next ? 'als Nächstes dran' : 'noch offen'}">${st >= 2 ? '✓' : i + 1}</button>`;
+        `<button type="button" class="${cls}" data-lesson="${i}" title="Lektion ${i + 1}: ${l.name} (${escapeHTML(levelKeysLabel(i))})" aria-label="Lektion ${i + 1}: ${l.name}, ${st >= 2 ? 'geschafft' : i === next ? 'als Nächstes dran' : 'noch offen'}">${st >= 2 ? '✓' : i + 1}</button>`;
     }).join('');
     $('path').querySelectorAll('[data-lesson]').forEach(el => el.addEventListener('click', () => Lessons.start(+el.dataset.lesson)));
-    $('path-info').textContent = `${done} von ${LEVELS.length} Lektionen geschafft · als Nächstes: Lektion ${next + 1} (${LEVELS[next].name})`;
+    const cur = $('path').querySelector('.next') || $('path').lastElementChild;
+    const center = () => { const p = $('path'); if (cur && p.scrollWidth > p.clientWidth) p.scrollLeft = cur.offsetLeft - p.offsetLeft - p.clientWidth / 2 + cur.offsetWidth / 2; };
+    center(); requestAnimationFrame(center);
+    const d = Lessons.draft();
+    if (next < 0) {
+      $('path-info').innerHTML = '🎓 <b>Herzlichen Glückwunsch, du hast alle Lektionen geschafft!</b> So bleibst du fit: jede Woche ein Tempo-Test und ab und zu das Schwächentraining.';
+      $('path-next').textContent = '⏱️ Zum Tempo-Test';
+      $('path-next').onclick = () => Games.open('speed');
+      return;
+    }
+    const here = d && d.id === list[next].id;
+    $('path-info').textContent = (adv && done >= BASE_LEVELS.length ? '🎓 Lehrgang geschafft! Jetzt kommen die Zusatzlektionen. ' : '') + `${done} von ${list.length} Lektionen geschafft · als Nächstes: Lektion ${next + 1} (${list[next].name})${here ? `, weiter bei Teil ${d.part + 1}` : ''}`;
+    $('path-next').textContent = PATH_LABEL;
     $('path-next').onclick = () => Lessons.start(next);
   }
+  const PATH_LABEL = $('path-next').textContent;
 
   function updateNameDisplay() {
     Profile.refreshChip();
@@ -314,38 +326,75 @@
       renderTexts();
     });
   }
+  // Textdatei lesen: UTF-8, UTF-16 (Windows-Editor) oder alter Windows-Zeichensatz. null = keine Textdatei
+  function decodeText(buf) {
+    const b = new Uint8Array(buf);
+    const is = (...x) => x.every((v, i) => b[i] === v);
+    if (is(0x50, 0x4B, 3, 4) || is(0xD0, 0xCF, 0x11, 0xE0) || is(0x25, 0x50, 0x44, 0x46)) return null;   // Word, Zip, PDF
+    let enc = is(0xFF, 0xFE) ? 'utf-16le' : is(0xFE, 0xFF) ? 'utf-16be' : '';
+    if (!enc) {   // UTF-16 ohne Kennung: jedes zweite Byte ist 0
+      let even = 0, odd = 0; const n = Math.min(b.length, 2000);
+      for (let i = 0; i < n; i++) if (!b[i]) { if (i % 2) odd++; else even++; }
+      if (odd > n * 0.35 && !even) enc = 'utf-16le'; else if (even > n * 0.35 && !odd) enc = 'utf-16be';
+    }
+    let t = new TextDecoder(enc || 'utf-8').decode(buf);
+    if (!enc && t.includes('\uFFFD')) t = new TextDecoder('windows-1252').decode(buf);
+    t = t.replace(/^\uFEFF/, '');
+    const bad = (t.match(/[\u0000-\u0008\u000E-\u001F\uFFFD]/g) || []).length;
+    return bad > Math.max(2, t.length * 0.002) ? null : t;
+  }
+
   function initTexts() {
-    const autoTier = () => {
-      const body = CustomTexts.clean($('text-body').value);
-      $('text-tier').options[0].textContent = body.length >= 80 ? `automatisch: ${TEXT_TIERS[textTierAuto(body)]}` : 'automatisch (wird berechnet)';
+    const body = $('text-body'), MAX = CustomTexts.MAX, num = n => n.toLocaleString('de-DE');
+    const warn = $('text-warn');
+    // Prüfen beim Eingeben: Länge und Zeichen, die es auf der Tastatur nicht gibt. true = darf gespeichert werden
+    const check = () => {
+      const t = CustomTexts.clean(body.value), odd = Typeable.odd(t), n = t.length;
+      $('text-tier').options[0].textContent = n >= 80 ? `automatisch: ${TEXT_TIERS[textTierAuto(t)]}` : 'automatisch (wird berechnet)';
+      $('text-count').textContent = n ? `· ${num(n)} Zeichen${n < 80 ? ` (noch ${80 - n})` : n > MAX ? ` (${num(n - MAX)} zu viel, höchstens ${num(MAX)})` : ' ✔'}` : '';
+      const parts = [];
+      if (n > MAX) parts.push(`⚠️ Der Text ist zu lang. Erlaubt sind höchstens <b>${num(MAX)} Zeichen</b>. <button type="button" class="btn small secondary" data-fix="cut">✂️ Ende abschneiden</button>`);
+      if (odd.length) parts.push(`⚠️ ${odd.length === 1 ? 'Dieses Zeichen kann' : 'Diese Zeichen kann'} man auf der Tastatur nicht tippen: <b>${odd.slice(0, 20).map(c => escapeHTML(c)).join(' ')}${odd.length > 20 ? ' …' : ''}</b> <button type="button" class="btn small secondary" data-fix="odd">🧹 Zeichen entfernen</button>`);
+      const html = parts.map(x => `<div>${x}</div>`).join('');
+      if (warn.dataset.html !== html) { warn.dataset.html = html; warn.innerHTML = html; warn.classList.toggle('hidden', !html); }
+      $('text-add').disabled = !!parts.length;
+      return !parts.length;
     };
-    $('text-body').addEventListener('input', () => { const n = CustomTexts.clean($('text-body').value).length; $('text-count').textContent = n ? `· ${n} Zeichen${n < 80 ? ' (noch ' + (80 - n) + ')' : ' ✔'}` : ''; autoTier(); });
-    // .txt-Datei laden (nur Text; UTF-8, sonst Windows-Zeichensatz)
+    warn.addEventListener('click', e => {
+      const b = e.target.closest('[data-fix]'); if (!b) return;
+      let t = CustomTexts.clean(body.value);
+      if (b.dataset.fix === 'odd') t = [...t].filter(c => Typeable.RE.test(c)).join('').replace(/ {2,}/g, ' ').trim();
+      else { t = t.slice(0, MAX); const cut = Math.max(t.lastIndexOf('. '), t.lastIndexOf('! '), t.lastIndexOf('? ')); t = (cut > MAX * 0.8 ? t.slice(0, cut + 1) : t.slice(0, t.lastIndexOf(' '))).trim(); }
+      body.value = t; check(); body.focus();
+    });
+    body.addEventListener('input', check);
+    // .txt-Datei laden
     $('text-file-btn').addEventListener('click', () => $('text-file').click());
     $('text-file').addEventListener('change', async e => {
       const f = e.target.files[0]; e.target.value = '';
       if (!f) return;
-      const msg = $('text-file-msg');
-      if (!/\.txt$/i.test(f.name)) { msg.innerHTML = '<b style="color:var(--danger)">Bitte nur .txt-Dateien auswählen.</b>'; Sound.error(); return; }
-      if (f.size > 200000) { msg.innerHTML = '<b style="color:var(--danger)">Die Datei ist zu groß (höchstens 200 KB).</b>'; return; }
-      const buf = await f.arrayBuffer();
-      let txt = new TextDecoder('utf-8').decode(buf);
-      if (txt.includes('\uFFFD')) txt = new TextDecoder('windows-1252').decode(buf);
-      txt = txt.replace(/^\uFEFF/, '');
-      $('text-body').value = txt;
-      $('text-body').dispatchEvent(new Event('input'));
+      const msg = $('text-file-msg'), bad = t => { msg.innerHTML = `<b style="color:var(--danger)">${t}</b>`; Sound.error(); };
+      if (!/\.txt$/i.test(f.name)) { bad('Bitte nur .txt-Dateien auswählen.'); return; }
+      if (f.size > 400000) { bad(`Die Datei ist zu groß. Ein Text darf höchstens ${num(MAX)} Zeichen haben.`); return; }
+      let txt;
+      try { txt = decodeText(await f.arrayBuffer()); } catch (x) { bad('Die Datei konnte nicht gelesen werden.'); return; }
+      if (txt === null) { bad(`„${escapeHTML(f.name)}“ ist keine Textdatei. Öffne sie in Word oder im Editor und speichere sie als „Nur Text (.txt)“.`); return; }
+      body.value = txt;
+      check();
       if (!$('text-title').value.trim()) $('text-title').focus();
       msg.textContent = `✅ „${f.name}“ geladen. Jetzt Überschrift (und Quelle) eintragen und speichern.`;
     });
     $('text-add').addEventListener('click', () => {
-      const title = $('text-title').value.trim(), body = CustomTexts.clean($('text-body').value);
+      const title = CustomTexts.clean($('text-title').value), t = CustomTexts.clean(body.value);
       const msg = $('text-msg');
       if (title.length < 3) { msg.textContent = '❌ Bitte eine Überschrift eintragen.'; Sound.error(); return; }
-      if (body.length < 80) { msg.textContent = `❌ Der Text ist noch zu kurz (${body.length} von mindestens 80 Zeichen).`; Sound.error(); return; }
+      if (t.length < 80) { msg.textContent = `❌ Der Text ist noch zu kurz (${t.length} von mindestens 80 Zeichen).`; Sound.error(); return; }
+      if (!check()) { msg.textContent = '❌ Bitte zuerst den Hinweis über dem Knopf beachten.'; Sound.error(); return; }
       const tier = +$('text-tier').value;
-      CustomTexts.add(title, body, $('text-source').value.trim(), tier);
-      $('text-title').value = ''; $('text-body').value = ''; $('text-source').value = ''; $('text-count').textContent = ''; $('text-tier').value = '0'; autoTier();
-      msg.textContent = `✅ Gespeichert (${TEXT_TIERS[tier || textTierAuto(body)]}) – du findest den Text beim Tempo-Test unter „Eigene Texte“.`;
+      if (!CustomTexts.add(title, t, $('text-source').value.trim(), tier)) { msg.textContent = '❌ Nicht gespeichert: Der Speicher des Browsers ist voll. Dein Text steht noch im Feld. Lösche ältere Texte oder Strecken und versuche es noch einmal.'; Sound.error(); return; }
+      $('text-title').value = ''; body.value = ''; $('text-source').value = ''; $('text-tier').value = '0'; check();
+      const words = new Set(t.toLowerCase().match(/[a-zäöüß]+/g) || []).size;
+      msg.textContent = `✅ Gespeichert (${TEXT_TIERS[tier || textTierAuto(t)]}) – du findest den Text beim Tempo-Test unter „Eigene Texte“.` + (words < 6 ? ' Er hat weniger als 6 verschiedene Wörter und zählt deshalb nicht für Bestwerte, Münzen und Erfolge.' : '');
       renderTexts();
     });
   }
@@ -422,7 +471,7 @@
     App.onEnter('home', renderHome);
     App.onEnter('progress', Progress.enter);
     App.onEnter('achievements', Achievements.renderPage);
-    App.onEnter('settings', () => { openPicker.packs = openPicker.theme = false; renderChoices(); renderSongs(); renderTexts(); Layout.renderSettings($('layout-settings')); NavBar.renderSettings($('nav-settings')); initBgSettings(); });
+    App.onEnter('settings', () => { renderLearn(); openPicker.packs = openPicker.theme = false; renderChoices(); renderSongs(); renderTexts(); Layout.renderSettings($('layout-settings')); NavBar.renderSettings($('nav-settings')); initBgSettings(); });
     initToc();
     initTexts();
     $('song-credit').addEventListener('input', e => { if (e.target.value.trim()) e.target.dataset.touched = '1'; else delete e.target.dataset.touched; });
@@ -438,6 +487,7 @@
     Progress.init();
     Lessons.init();
     Weak.init();
+    initLearn();
     Garage.init();
     Hangar.init();
     Nav.init();
@@ -458,6 +508,23 @@
       if (location.hash === '#finale' || location.hash === '#finale-demo') Finale.open({ preview: true, demo: location.hash === '#finale-demo' });
       else if (location.hash === '#willkommen') Welcome.open();
     });
+  }
+
+  // ---------- Einstellungen „Lernen“ ----------
+  function renderLearn() {
+    const st = Settings.get();
+    $('ln-stage').innerHTML = `Dein Niveau im Moment: <b>${Level.label()}</b>`;
+    document.querySelectorAll('#set-learn input[type=radio]').forEach(i => { i.checked = String(st[i.name.slice(3)]) === i.value; });
+    $('ln-guard').value = st.clickGuard; $('ln-guard-v').textContent = +st.clickGuard ? st.clickGuard + ' ms' : 'aus';
+  }
+  function initLearn() {
+    document.querySelectorAll('#set-learn input[type=radio]').forEach(i => i.addEventListener('change', () => {
+      const k = i.name.slice(3), was = Settings.get()[k];
+      Settings.set({ [k]: i.value });
+      if (k === 'keyboardLayout' && (was === 'ch') !== (i.value === 'ch')) App.modal('<h2>⌨️ Tastatur umstellen</h2><p>Dafür lädt die Seite einmal neu. Dein Fortschritt bleibt erhalten.</p>', [{ label: 'Später' }, { label: 'Jetzt neu laden', cls: 'primary', fn: () => location.reload() }]);
+      renderLearn();
+    }));
+    $('ln-guard').addEventListener('input', e => { Settings.set({ clickGuard: +e.target.value }); renderLearn(); });
   }
 
   init();

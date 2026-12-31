@@ -556,8 +556,10 @@ const PDF = (() => {
   //  Ohne genug vergleichbare Runden (je mindestens 3 Runden und 5 Minuten) gibt es keinen Wert.
   function weekScore() {
     const H = History.all(), now = Date.now(), D = 864e5, age = r => now - new Date(r.date);
-    const good = r => (r.mode === 'speed' || r.mode === 'lesson') && r.seconds >= 30 && r.metrics.apm > 0 && !(r.extra && (r.extra.noScore || r.extra.own));
-    const val = r => r.metrics.apm * (r.metrics.acc || 0) / 100;
+    const checked = H.some(r => r.mode === 'lesson' && r.extra && r.extra.checkApm);
+    const good = r => (r.mode === 'speed' || r.mode === 'lesson') && (r.mode !== 'lesson' || !checked || (r.extra && r.extra.checkApm)) && r.seconds >= 30 && r.metrics.apm > 0 && !(r.extra && (r.extra.noScore || r.extra.own));
+    // Lektionen: verglichen wird nur der Prüfsatz am Ende, der immer gleich ist
+    const val = r => r.extra && r.extra.checkApm ? r.extra.checkApm * (r.extra.checkAcc || 0) / 100 : r.metrics.apm * (r.metrics.acc || 0) / 100;
     const median = a => { const b = a.slice().sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
     const enough = a => a.length >= 3 && a.reduce((x, r) => x + r.seconds, 0) >= 300;
     const week = H.filter(r => age(r) < 7 * D);
@@ -578,10 +580,10 @@ const PDF = (() => {
 
   // Wo steht das Kind bei den Lektionen?
   function lessonLine() {
-    const lp = Store.get('lessonProgress', {}), done = LEVELS.filter(l => lp[l.id] && lp[l.id].stars >= 1), three = done.filter(l => lp[l.id].stars >= 3).length;
-    if (!done.length) return `noch keine von ${LEVELS.length} geschafft`;
-    const next = LEVELS.findIndex(l => !(lp[l.id] && lp[l.id].stars >= 1));
-    return `${done.length} von ${LEVELS.length} geschafft, davon ${three} mit 3 Sternen` + (next >= 0 ? ` · als Nächstes: Lektion ${next + 1}` : '');
+    const lp = Store.get('lessonProgress', {}), done = BASE_LEVELS.filter(l => lp[l.id] && lp[l.id].stars >= 1), three = done.filter(l => lp[l.id].stars >= 3).length;
+    if (!done.length) return `noch keine von ${BASE_LEVELS.length} geschafft`;
+    const next = BASE_LEVELS.findIndex(l => !(lp[l.id] && lp[l.id].stars >= 1));
+    return `${done.length} von ${BASE_LEVELS.length} geschafft, davon ${three} mit 3 Sternen` + (next >= 0 ? ` · als Nächstes: Lektion ${next + 1}` : '');
   }
 
   function report30() {

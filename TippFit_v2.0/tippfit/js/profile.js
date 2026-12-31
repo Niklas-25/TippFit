@@ -41,6 +41,7 @@ const Profile = (() => {
   }
 
   function save() {
+    const first = !has();
     const n = Typeable.name($('prof-name').value).trim();
     const k = Typeable.name($('prof-class').value, 12).trim();
     $('prof-name').value = n; $('prof-class').value = k;
@@ -57,6 +58,13 @@ const Profile = (() => {
     m.className = 'prof-msg ok';
     m.textContent = Store.blocked ? '✅ Übernommen, bis du den Browser schließt (Speichern ist hier gesperrt).' : '✅ Gespeichert!';
     Sound.pop();
+    // Beim ersten Mal gleich den nächsten Schritt zeigen
+    if (first && !pendingStart && !Object.keys(Lessons.progress()).length) {
+      m.insertAdjacentHTML('beforeend', ' <button type="button" class="btn primary" id="prof-first">▶ Lektion 1 starten</button> <button type="button" class="btn secondary" id="prof-tour">🧭 Zeig mir alles Schritt für Schritt</button>');
+      $('prof-first').onclick = () => Lessons.start(0);
+      $('prof-tour').onclick = () => { if (window.Tour) Tour.start('schueler'); else App.show('home'); };
+      $('prof-first').focus();
+    }
     if (pendingStart) { const f = pendingStart; pendingStart = null; setTimeout(f, 400); }
   }
 

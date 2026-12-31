@@ -131,7 +131,7 @@ const KeyStats = (() => {
   }
 
   // ---------- Auswertung ----------
-  const show = c => c === ' ' ? 'Leertaste' : c.toUpperCase();
+  const show = c => c === ' ' ? 'Leertaste' : upperKey(c);
   function analyze() {
     load();
     const out = [];
@@ -145,19 +145,25 @@ const KeyStats = (() => {
 
     // 1) Verwechslungen nach Art gruppieren
     const groups = {};
+    // Eine Verwechslung zählt nur, wenn sie auffällt: mindestens 5 % der Anschläge auf dieser Taste,
+    // deutlich mehr als eine zufällige Verwechslung bei der eigenen Fehlerquote, und mindestens 3-mal.
+    const rare = [];
     for (const [ck, n] of Object.entries(db.conf)) {
-      if (n < 2) continue;
       const [exp, got] = ck.split('→');
-      const rel = relation(exp, got);
-      if (rel === 'same' || rel === 'other') continue;
-      (groups[rel] = groups[rel] || []).push({ exp, got, n });
+      const e0 = db.keys[exp], hitsAll = e0 ? e0.n + e0.err : 0, share = n / Math.max(1, hitsAll), chance = avgErr / 4;
+      const okRel = relation(exp, got);
+      if (okRel === 'same' || okRel === 'other') continue;
+      if (n < 3 || share < 0.05 || share < chance * 2.5) { if (n >= 2 && hitsAll >= 8) rare.push({ exp, got, n, share, rel: okRel }); continue; }
+      const rel = okRel;
+      (groups[rel] = groups[rel] || []).push({ exp, got, n, share });
     }
+    const often = x => x.share >= 0.12 ? 'oft' : 'ab und zu';
     const TXT = {
-      finger: { icon: '🖐️', title: 'Falscher Finger', why: (x) => `Statt ${show(x.exp)} triffst du oft ${show(x.got)} – das ist die Taste des Nachbarfingers. ${show(x.exp)} gehört zum ${FINGERS[fingerOf(keyFor(x.exp).base)].dat}.` },
-      row: { icon: '↕️', title: 'Richtiger Finger, falsche Reihe', why: (x) => `Bei ${show(x.exp)} landest du oft auf ${show(x.got)}: Der Finger stimmt, aber er greift zu weit oder zu kurz.` },
+      finger: { icon: '🖐️', title: 'Nachbarfinger-Taste erwischt', why: (x) => `Statt ${show(x.exp)} triffst du ${often(x)} ${show(x.got)} – das ist die Taste des Nachbarfingers. ${show(x.exp)} gehört zum ${FINGERS[fingerOf(keyFor(x.exp).base)].dat}.` },
+      row: { icon: '↕️', title: 'Richtiger Finger, falsche Reihe', why: (x) => `Bei ${show(x.exp)} landest du ${often(x)} auf ${show(x.got)}: Der Finger stimmt, aber er greift zu weit oder zu kurz.` },
       hand: { icon: '🤝', title: 'Hände verwechselt', why: (x) => `${show(x.exp)} und ${show(x.got)} liegen spiegelbildlich – du nimmst manchmal die falsche Hand.` },
-      neighbor: { icon: '🎯', title: 'Nachbartaste erwischt', why: (x) => `Statt ${show(x.exp)} kommt oft ${show(x.got)} – die Taste daneben. Genauer zielen hilft.` },
-      shift: { icon: '⇧', title: 'Groß und klein', why: (x) => `Bei ${x.exp} kommt oft ${x.got}: die Umschalttaste fehlt oder ist zu viel.` }
+      neighbor: { icon: '🎯', title: 'Nachbartaste erwischt', why: (x) => `Statt ${show(x.exp)} kommt ${often(x)} ${show(x.got)} – die Taste daneben. Genauer zielen hilft.` },
+      shift: { icon: '⇧', title: 'Groß und klein', why: (x) => `Bei ${x.exp} kommt ${often(x)} ${x.got}: die Umschalttaste fehlt oder ist zu viel.` }
     };
     for (const rel in groups) {
       const list = groups[rel].sort((a, b) => b.n - a.n).slice(0, 4);
@@ -205,6 +211,13 @@ const KeyStats = (() => {
     if (sp && sp.err >= 4 && errRate(sp) > 0.04) out.push({ id: 'space2', kind: 'space2', icon: '␣', title: 'Leertaste vergessen', score: sp.err, count: sp.err,
       detail: `Zwischen den Wörtern fehlt öfter die Leertaste (${Math.round(errRate(sp) * 100)} %).`, keys: [] });
 
+    // Fast alles richtig: Dann wird wenigstens die größte Auffälligkeit gezeigt, aber freundlich und ohne „oft“
+    if (!out.length) {
+      const top = keys.filter(([k, e]) => k !== ' ' && e.err >= 2 && e.n + e.err >= 15).sort((a, b) => errRate(b[1]) - errRate(a[1]))[0];
+      const c = rare.sort((a, b) => b.share - a.share)[0];
+      if (top) out.push({ id: 'errkeys', kind: 'errkeys', mild: true, icon: '🌱', title: 'Kleine Auffälligkeit', score: 1, count: Math.round(top[1].err), keys: [top[0].toLowerCase()],
+        detail: `Insgesamt tippst du sehr sicher. Am ehesten hakt es noch bei ${show(top[0])}: ${Math.round(errRate(top[1]) * 1000) / 10} % daneben.`.replace(/(\d)\.(\d) %/, '$1,$2 %') + (c && c.exp !== top[0] ? ` Und statt ${show(c.exp)} kam schon einmal ${show(c.got)}.` : '') });
+    }
     out.sort((a, b) => b.score - a.score);
     // Finger-Übersicht (für die Anzeige)
     const fingers = {};

@@ -165,6 +165,7 @@
     <!-- ===================== EINSTELLUNGEN VOR DEM SPIEL (für alle Spiele gleich) ===================== -->
     <section id="screen-setup" class="screen">
       <div class="setup-head"><h2 id="setup-title">Spiel</h2><p class="lead" id="setup-lead"></p></div>
+      <div id="setup-level" class="lv-note hidden" role="status"></div>
       <div class="setup-grid">
         <div class="panel" id="setup-options"></div>
         <div class="panel" id="setup-keys-panel">
@@ -304,7 +305,10 @@
       <div class="lesson-options panel">
         <label class="check-row"><input type="checkbox" id="lo-kb" checked> Bildschirm-Tastatur zeigen</label>
         <label class="check-row"><input type="checkbox" id="lo-finger" checked> Finger-Hinweis („f mit dem linken Zeigefinger“)</label>
+        <label class="check-row"><input type="checkbox" id="lo-hands" checked> 🖐️ Hände auf der Tastatur zeigen</label>
+        <label class="check-row"><input type="checkbox" id="lo-voice"> 🔊 Vorlesen (Buchstaben und Wörter)</label>
       </div>
+      <div id="lo-note" class="lv-note hidden" role="status"></div>
       <div id="lesson-list" class="lesson-grid"></div>
       <div class="actions"><button class="btn secondary" data-go="home">Zurück</button></div>
     </section>
@@ -315,11 +319,13 @@
         <span id="lh-title">Lektion</span>
         <span>Fortschritt: <b id="lh-progress">0 %</b></span>
         <span>Fehler: <b id="lh-errors">0</b></span>
+        <button class="btn small secondary" id="lh-grip">🖐️ Griff zeigen</button>
         <button class="btn small secondary" id="lh-quit">✖ Abbrechen (Esc)</button>
       </div>
       <div class="progress-bar"><div id="lh-bar"></div></div>
       <p class="lesson-part" id="lesson-part"></p>
       <p class="lesson-tip hidden" id="lesson-tip"></p>
+      <div id="lesson-shift" class="shift-tip hidden" role="alert"></div>
       <div id="lesson-text" class="type-text"></div>
       <div id="lesson-finger" class="finger-hint"></div>
       <div id="lesson-kb"></div>
@@ -416,6 +422,7 @@
       </div>
       <div id="res-hero" class="hidden"></div>
       <div id="res-record" class="new-record hidden"></div>
+      <div class="center"><button class="btn primary hidden" id="res-top"></button></div>
       <div id="res-notice" class="res-notice hidden" role="status"></div>
       <div id="res-short" class="short-note hidden"></div>
       <div id="res-achievements" class="hidden"></div>
@@ -651,6 +658,7 @@
           <a href="#set-sound">🔊 Ton &amp; Musik</a>
           <a href="#set-keys">⌨️ Tastatur-Farben</a>
           <a href="#set-songs">🎵 Eigene Lieder</a>
+          <a href="#set-learn">🎓 Lernen</a>
           <a href="#set-texts">📝 Eigene Texte</a>
           <a href="#set-calib">🎧 Ton-Abgleich</a>
           <a href="#set-data">🗑️ Daten</a>
@@ -761,9 +769,31 @@
             </details>
           </section>
 
+          <section class="panel set-sec" id="set-learn">
+            <h3>🎓 Lernen</h3>
+            <p class="muted" id="ln-stage"></p>
+            <div class="set-row">
+              <div class="opt-row"><b>🎚️ Spiele an mein Niveau anpassen <button type="button" class="info-i" data-info="i-auto" aria-expanded="false" title="Mehr Infos">i</button></b>
+                <div class="seg"><label><input type="radio" name="ln-autoLevel" value="on"> an</label><label><input type="radio" name="ln-autoLevel" value="off"> aus</label></div>
+                <div class="info-txt" id="i-auto">Die App merkt, wie gut du tippst, und stellt die Spiele Schritt für Schritt schwerer oder wieder leichter ein. Jeder beginnt auf Stufe 1. Es geht immer nur eine Stufe weiter und nur nach mehreren guten Runden. Vor dem Spiel siehst du, was geändert wurde, und kannst es zurückstellen.</div></div>
+              <div class="opt-row"><b>🐣 Einfache Texte und Menüs <button type="button" class="info-i" data-info="i-kids" aria-expanded="false" title="Mehr Infos">i</button></b>
+                <div class="seg"><label><input type="radio" name="ln-kids" value="auto"> nach der Klasse</label><label><input type="radio" name="ln-kids" value="on"> an</label><label><input type="radio" name="ln-kids" value="off"> aus</label></div>
+                <div class="info-txt" id="i-kids">Für Klasse 1 bis 4: kurze Sätze ohne Großbuchstaben, und die Spielmenüs zeigen nur das Nötigste. „Nach der Klasse“ richtet sich nach der Klasse in deinem Profil.</div></div>
+              <div class="opt-row"><b>⌨️ Meine Tastatur <button type="button" class="info-i" data-info="i-layout" aria-expanded="false" title="Mehr Infos">i</button></b>
+                <div class="seg"><label><input type="radio" name="ln-keyboardLayout" value="de"> 🇩🇪 Deutschland</label><label><input type="radio" name="ln-keyboardLayout" value="at"> 🇦🇹 Österreich</label><label><input type="radio" name="ln-keyboardLayout" value="ch"> 🇨🇭 Schweiz</label></div>
+                <div class="info-txt" id="i-layout">Österreich hat dieselben Tasten wie Deutschland. In der Schweiz liegen die Sonderzeichen anders und es gibt kein ß: Dann passen sich Tastaturbild, Lektionen und Texte an (ss statt ß).</div></div>
+              <div class="opt-row"><b>🪐 Planeten-Tanz: Tempo-Grenze <button type="button" class="info-i" data-info="i-orbitmax" aria-expanded="false" title="Mehr Infos">i</button></b>
+                <div class="seg"><label><input type="radio" name="ln-orbitMaxSpeed" value="open"> ohne Grenze</label><label><input type="radio" name="ln-orbitMaxSpeed" value="200"> höchstens 200 %</label></div>
+                <div class="info-txt" id="i-orbitmax">Bei eigenen Liedern wird es von Runde zu Runde schneller. Mit der Grenze ist bei 200 % Schluss, danach kommen nur noch mehr Felder dazu.</div></div>
+              <div class="opt-row"><b>🖱️ Schutz vor Doppelklicks <button type="button" class="info-i" data-info="i-guard" aria-expanded="false" title="Mehr Infos">i</button></b>
+                <div class="slider-row"><input type="range" id="ln-guard" aria-label="Klicks nach einem Seitenwechsel ignorieren, in Millisekunden" min="0" max="1500" step="50"><b id="ln-guard-v"></b></div>
+                <div class="info-txt" id="i-guard">So lange wirkt nach einem Seitenwechsel kein Mausklick. Das verhindert, dass ein Doppelklick auf der nächsten Seite aus Versehen etwas startet.</div></div>
+            </div>
+          </section>
+
           <section class="panel set-sec" id="set-texts">
             <h3>📝 Eigene Texte für den Tempo-Test <button type="button" class="info-i" data-info="i-texts" aria-expanded="false" title="Mehr Infos">i</button></h3>
-            <div class="info-txt" id="i-texts">Eigene Texte, z. B. passend zum Unterricht, sind sofort freigeschaltet und erscheinen beim Tempo-Test unter „Eigene Texte“. Die Überschrift ist Pflicht, der Text braucht mindestens 80 Zeichen.</div>
+            <div class="info-txt" id="i-texts">Eigene Texte, z. B. passend zum Unterricht, sind sofort freigeschaltet und erscheinen beim Tempo-Test unter „Eigene Texte“. Die Überschrift ist Pflicht, der Text braucht mindestens 80 und höchstens 20.000 Zeichen. Buchstaben mit Akzent (é, à) werden durch den normalen Buchstaben ersetzt, damit man alles tippen kann.</div>
             <ul class="song-list" id="text-list"></ul>
             <details class="add-box"><summary>➕ Text hinzufügen</summary>
           <div class="text-form">
@@ -773,6 +803,7 @@
             <div class="txt-load"><button type="button" class="btn small secondary" id="text-file-btn">📄 Text aus .txt-Datei laden</button>
               <input type="file" id="text-file" aria-label="Textdatei auswählen" accept=".txt,text/plain" class="hidden"><span class="picker-info" id="text-file-msg">In der Datei steht nur der Text. Überschrift und Quelle trägst du hier extra ein.</span></div>
             <textarea class="field text-big" id="text-body" rows="12" placeholder="Hier den Text eintippen, einfügen oder oben eine .txt-Datei laden …"></textarea>
+            <div id="text-warn" class="text-warn hidden" role="alert"></div>
             <label for="text-source">Quelle <span class="opt">(freiwillig – z. B. bei Texten aus Büchern, Zeitungen oder Webseiten)</span></label>
             <input class="field" id="text-source" maxlength="200" placeholder="z. B. Autor:in, „Titel“, Verlag, Jahr, Seite – oder Link">
             <label for="text-tier">Schwierigkeit <span class="opt">(wird automatisch berechnet – du kannst sie auch selbst festlegen)</span></label>
@@ -853,6 +884,9 @@
   <script src="js/orchestra.js"></script>
   <script src="js/klavier.js"></script>
   <script src="js/keyboard.js"></script>
+  <script src="js/hands.js"></script>
+  <script src="js/speak.js"></script>
+  <script src="js/level.js"></script>
   <script src="js/chart.js"></script>
   <script src="js/scenery.js"></script>
   <script src="js/stories.js"></script>
@@ -891,6 +925,8 @@
   <script src="js/games/speedtest.js"></script>
   <script src="js/racetexts.js"></script>
   <script src="js/racetexts2.js"></script>
+  <script src="js/kids.js"></script>
+  <script src="js/swiss.js"></script>
   <script src="js/games/race.js"></script>
   <script src="js/games/words.js"></script>
   <script src="js/games/flight.js"></script>

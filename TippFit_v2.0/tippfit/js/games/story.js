@@ -9,7 +9,7 @@ const Story = (() => {
   let ctx = null, canvas = null, keyboard = null, W = 0, H = 0, SH = 0, cfg = null, s = null, rafId = null, lastRun = null;
   const $ = id => document.getElementById(id);
   const FRIENDS = ['Mika', 'Toni', 'Robin', 'Luca', 'Sascha', 'Charlie', 'Noa', 'Kim'];
-  const cleanName = n => String(n || '').replace(/[^A-Za-zÄÖÜäöüß-]/g, '').slice(0, 14);
+  const cleanName = n => plainLetters(n || '').replace(/[^A-Za-zÄÖÜäöüß-]/g, '').slice(0, 14);
   const defName = () => { const n = cleanName(String(Store.get('name', '') || '').trim().split(/\s+/)[0]); return n.length > 1 ? n : 'Alex'; };
 
   // ---------- Fortschritt: gefundene Enden, gesehene Szenen, Lesezeichen ----------
