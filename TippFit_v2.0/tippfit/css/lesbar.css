@@ -64,7 +64,8 @@ body:not(.bg-stage) main { padding-bottom: 84px; }
 .keyboard.picker .kb-key.selectable:not(.on) { color: var(--key-off-text); }
 .res-achievements .ach-chip, details .ach-chip, .ach-chip { color: var(--text); }
 :root:not([data-theme="light"], [data-theme="dark"]) #setup-title { padding: 5px 14px; border-radius: 14px; background: var(--panel-glass, var(--panel)); }
-#modal .kb-key { background-image: none !important; color: #1b2433; }
+#modal .kb-key { background-image: none !important; color: #101722; }
+#modal .keyboard.picker .kb-key.selectable:not(.on) { color: var(--key-off-text); }
 
 /* Anleitungen (js/tour.js) */
 .touring, .touring * { cursor: default; } .touring .tour-bubble button { cursor: pointer; }

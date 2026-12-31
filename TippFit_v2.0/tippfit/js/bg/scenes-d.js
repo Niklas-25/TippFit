@@ -477,7 +477,7 @@ void main(){
       Store.set('bgx_dayWx', wx); return wx;
     } catch (e) { return cache || null; }
   }
-  const DAY_VARS = ['--bg', '--panel', '--panel-2', '--text', '--muted', '--border', '--primary', '--primary-2', '--primary-soft', '--kb-bg', '--key-off', '--key-off-text', '--shadow', '--day-top1', '--day-top2'];
+  const DAY_VARS = ['--bg', '--panel', '--panel-2', '--text', '--muted', '--border', '--primary', '--primary-2', '--primary-soft', '--kb-bg', '--key-off', '--key-off-text', '--shadow', '--danger', '--danger-soft', '--ok', '--day-top1', '--day-top2'];
   BG.register('daylight', {
     replace: true, noFX: true, fps: 30,
     init(S) {
@@ -498,17 +498,19 @@ void main(){
       const V = dark ? {
         '--bg': mixc('#060a1c', '#1a2448', day * 2), '--panel': mixc('#121a32', '#1c2646', day * 2), '--panel-2': mixc('#161f3c', '#222c52', day * 2),
         '--text': '#eef2ff', '--muted': '#a4aed0', '--border': '#2c3864', '--primary': mixc('#7aa0ff', '#ff9a5a', warm), '--primary-2': '#ffcf6a', '--primary-soft': '#26305a',
-        '--kb-bg': '#0a0f22', '--key-off': '#222a4a', '--key-off-text': '#8a94bc', '--shadow': '0 6px 22px rgba(0,0,0,.35)'
+        '--kb-bg': '#0a0f22', '--key-off': '#222a4a', '--key-off-text': '#8a94bc', '--shadow': '0 6px 22px rgba(0,0,0,.35)', '--danger': '#ff6b70', '--danger-soft': '#45242a', '--ok': '#3ccf8e'
       } : {
         '--bg': mixc('#ffe8d6', '#eaf4ff', clamp((el - 2) / 12, 0, 1)), '--panel': mixc('#fff6ee', '#ffffff', 1 - warm), '--panel-2': mixc('#fff0e2', '#f4f8ff', 1 - warm),
         '--text': '#1a2a3a', '--muted': '#5a6a7a', '--border': mixc('#f4d4bc', '#cfe0f2', 1 - warm), '--primary': mixc('#e8702a', '#2a8cf0', 1 - warm), '--primary-2': '#ff9a3a', '--primary-soft': mixc('#ffe2cc', '#dcecff', 1 - warm),
-        '--kb-bg': '#1a2a3a', '--key-off': '#dfe8f2', '--key-off-text': '#6a7a8a', '--shadow': '0 6px 20px rgba(20,60,120,.12)'
+        '--kb-bg': '#1a2a3a', '--key-off': '#dfe8f2', '--key-off-text': '#6a7a8a', '--shadow': '0 6px 20px rgba(20,60,120,.12)', '--danger': '#e5484d', '--danger-soft': '#ffe4e5', '--ok': '#22a06b'
       };
       const [top, hor] = skyAt(el); V['--day-top1'] = top; V['--day-top2'] = hor;
+      const sig = JSON.stringify(V); if (S.data.sig === sig) return; S.data.sig = sig;
       for (const k in V) st.setProperty(k, V[k]);
       st.setProperty('color-scheme', dark ? 'dark' : 'light');
       const i = DARK_THEMES.indexOf('daylight');
       if (dark && i < 0) DARK_THEMES.push('daylight'); if (!dark && i >= 0) DARK_THEMES.splice(i, 1);
+      Readable.apply(V);   // Schriftfarben passend zur Uhrzeit
     },
     draw(S) {
       const { ctx, w, h, t, dt } = S, D = S.data, loc = dayLoc(), now = this.now(S), sp = sunPos(now, loc.lat, loc.lon), el = sp.el;

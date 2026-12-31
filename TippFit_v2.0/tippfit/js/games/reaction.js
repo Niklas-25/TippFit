@@ -303,9 +303,7 @@
         e.y -= 30 * dt;
         ctx.globalAlpha = Math.max(0, Math.min(1, e.life * 2));
         ctx.font = `bold 26px ${FONT}`;
-        ctx.lineWidth = 5; ctx.strokeStyle = dark ? '#0d1022' : '#ffffff';
-        ctx.strokeText(e.text, e.x, e.y);
-        ctx.fillStyle = e.color; ctx.fillText(e.text, e.x, e.y);
+        ctx.fillStyle = e.color; edgeText(ctx, e.text, e.x, e.y, 5);
       }
     }
     ctx.globalAlpha = 1;
@@ -484,7 +482,7 @@
     const isUpper = t.ch !== t.ch.toLowerCase();
     if (cfg.capitals) {
       ctx.font = `bold 15px ${FONT}`;
-      ctx.fillStyle = isUpper ? '#e5484d' : '#5d6b80';
+      ctx.fillStyle = isUpper ? '#c0262d' : '#5d6b80';
       ctx.fillText(isUpper ? '⇧ GROSS' : 'klein', 0, -62);
     }
     ctx.restore();

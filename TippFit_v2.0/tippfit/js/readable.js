@@ -57,9 +57,10 @@ const Readable = (() => {
     st.setProperty('--veil', light ? 'rgba(0, 0, 0, .16)' : 'rgba(255, 255, 255, .28)'); st.setProperty('--veil-2', light ? 'rgba(0, 0, 0, .28)' : 'rgba(255, 255, 255, .45)');
   }
 
-  function apply() {
+  // keep: Farben, die das Design gerade selbst gesetzt hat (Tageszeit) – die werden hier nur nachgebessert
+  function apply(keep) {
     const root = document.documentElement, st = root.style;
-    OWN.forEach(k => st.removeProperty(k));
+    OWN.forEach(k => { if (!keep || !(k in keep)) st.removeProperty(k); });
     const cs = getComputedStyle(root), get = (k, d) => parse(cs.getPropertyValue(k)) || d;
     const panel = get('--panel', WHITE), panel2 = get('--panel-2', panel), bg = get('--bg', panel), text = get('--text', DARK);
     const p1 = get('--primary', [58, 111, 247]), p2 = get('--primary-2', p1), pSoft = get('--primary-soft', panel2);

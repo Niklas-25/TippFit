@@ -87,7 +87,7 @@ const Results = (() => {
     const note = $('res-short');
     note.classList.toggle('hidden', !tooShort && !empty && !mashed);
     if (mashed) note.textContent = '🛑 Fast alle Tasten waren falsch. So eine Runde zählt nicht und wird nicht gespeichert. Tippe lieber langsam und richtig.';
-    if (empty) note.textContent = `⏹️ Es wurden weniger als ${least} Tasten richtig getippt. Darum zählt diese Runde nicht und erscheint nicht im Fortschritt.`;
+    if (empty) note.textContent = `⏹️ Es wurde${least === 1 ? ' keine Taste' : `n weniger als ${least} Tasten`} richtig getippt. Darum zählt diese Runde nicht und erscheint nicht im Fortschritt.`;
     if (tooShort) note.textContent = `⏹️ Nach ${session.seconds} s abgebrochen – Runden, die vor ${MIN_ABORT} Sekunden abgebrochen werden, ` +
       'erscheinen nicht im Fortschritt und haben keinen PDF-Nachweis.';
 
