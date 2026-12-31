@@ -57,3 +57,13 @@ h1:focus, h2:focus { outline: none; }
   .screen:has(> [id$="-kb"]:not(.hidden)) .kb-key { height: clamp(26px, 4.7vh, 38px); min-height: 0; }
 }
 @media (max-height: 480px) { .game-canvas, .screen:has(> [id$="-kb"]:not(.hidden)) .game-canvas { height: max(150px, calc(100vh - 130px)) !important; } .hud { padding: 3px 12px; margin-bottom: 4px; } }
+
+/* Eigene Lieder: Meldung, Länge, Ton-Hinweis */
+.song-bad { text-align: left; padding-left: 1.2em; max-height: 40vh; overflow: auto; } .song-bad li { margin: 8px 0; overflow-wrap: anywhere; }
+.song-len { font-size: .9em; white-space: nowrap; } .song-item b { overflow-wrap: anywhere; }
+.sync-hint { padding: 8px 12px; border-radius: 10px; border: 1px solid currentColor; font-size: .95rem; }
+.engine-more { margin: 6px 0; } .engine-more > summary { cursor: pointer; }
+/* Baukasten */
+.ob-info.low { color: #ffd166; font-weight: 700; } .ob-block:disabled, .ob-tools .btn:disabled { opacity: .45; cursor: not-allowed; }
+.ob-room { margin: 8px 0; padding: 10px 14px; border-radius: 12px; border: 2px solid var(--bad, #c0392b); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .ob-room p { flex: 1 1 100%; margin: 0; } .ob-room select { flex: 1 1 220px; min-width: 0; }
+#set-songs .hint { text-align: left; }

@@ -204,9 +204,11 @@
     const job = SongLib.job, el = job && $('song-list').querySelector(`[data-job="${job.id}"]`);
     if (el) el.textContent = jobText(job); else renderSongs();
   }
+  let oldEngines = false;   // „erweitert“: auch die älteren Erkennungen anbieten
   function renderSongs() {
     const list = SongLib.list(), job = SongLib.job, queued = SongLib.queued;
-    const E = SongLib.ENGINES, opts = sel => Object.keys(E).map(e => `<option value="${e}"${e === sel ? ' selected' : ''}>${E[e]}${e === SongLib.DEFAULT_ENGINE ? ' (Standard)' : ''}</option>`).join('');
+    const E = SongLib.ENGINES, opts = sel => { const S = SongLib.SIMPLE, o = e => `<option value="${e}"${e === sel ? ' selected' : ''}>${S[e] || E[e]}${e === SongLib.DEFAULT_ENGINE ? ' (Standard)' : ''}</option>`, old = Object.keys(E).filter(e => !S[e]);
+      return Object.keys(S).map(o).join('') + (oldEngines || !S[sel] ? `<optgroup label="Ältere Erkennungen">${old.map(o).join('')}</optgroup>` : ''); };
     for (const g of ['rhythm', 'orbit']) { const el = $('beat-engine-' + g); if (el) el.innerHTML = opts(SongLib.globalEngine(g)); }
     if ($('engine-info')) $('engine-info').innerHTML = Object.keys(E).map(e => `<li><b>${E[e]}:</b> ${escapeHTML(SongLib.ENGINE_INFO[e])}</li>`).join('');
     const state = m => {
@@ -227,7 +229,7 @@
     const openAdv = new Set([...$('song-list').querySelectorAll('.song-adv[open]')].map(d => d.dataset.adv));   // aufgeklappte bleiben offen
     $('song-list').innerHTML = list.length ? list.map(m => {
       const use = m.use || {}, id = escapeHTML(m.id);
-      return `<li class="song-item${m.missing ? ' missing' : ''}"><div class="song-main"><b>${escapeHTML(m.title || 'Ohne Titel')}</b>${m.artist ? ' – ' + escapeHTML(m.artist) : ''} ${state(m)}
+      return `<li class="song-item${m.missing ? ' missing' : ''}"><div class="song-main"><b>${escapeHTML(m.title || 'Ohne Titel')}</b>${m.artist ? ' – ' + escapeHTML(m.artist) : ''}${m.duration ? ` <span class="song-len">${SongLib.mmss(m.duration)} min${m.cut ? ' (gekürzt)' : ''}</span>` : ''} ${state(m)}
       <small>${escapeHTML(SongLib.creditOf(m))}</small>${best(m)}
       <div class="song-use" role="group" aria-label="Spiele für ${escapeHTML(m.title || 'dieses Lied')}">
         <label class="chip-check"><input type="checkbox" data-use="rhythm" data-id="${id}"${use.rhythm === false ? '' : ' checked'}> 🎵 Takt-Tasten</label>
@@ -236,8 +238,8 @@
       ${m.missing ? `<p class="hint">Dieses Lied kommt aus einer Sicherung. Wähle die Musikdatei noch einmal aus – oder entferne das Lied.</p>` : `<details class="song-adv" data-adv="${id}"${openAdv.has(m.id) ? ' open' : ''}><summary>⚙️ erweitert</summary>
         ${['rhythm', 'orbit'].map(g => { const cur = m.eng && m.eng[g]; return `<label>Takt-Erkennung für ${g === 'rhythm' ? '🎵 Takt-Tasten' : '🪐 Planeten-Tanz'}:
           <select class="field" data-engine="${id}" data-game="${g}">
-            <option value="auto"${!cur ? ' selected' : ''}>wie oben eingestellt (${E[SongLib.globalEngine(g)]})</option>
-            ${Object.keys(E).map(e => `<option value="${e}"${cur === e ? ' selected' : ''}>${E[e]}</option>`).join('')}
+            <option value="auto"${!cur ? ' selected' : ''}>wie oben eingestellt (${SongLib.engineName(SongLib.globalEngine(g))})</option>
+            ${Object.keys(E).sort((a, b) => !!SongLib.SIMPLE[b] - !!SongLib.SIMPLE[a]).map(e => `<option value="${e}"${cur === e ? ' selected' : ''}>${SongLib.engineName(e)}</option>`).join('')}
           </select></label>`; }).join('')}
         <p class="hint">Tipp: Spiel das Lied mit mehreren Versionen und nimm die, bei der es am besten zur Musik passt.</p>
         <div class="slider-row song-off"><label for="off-${id}">⏱️ Feinabgleich nur für dieses Lied</label><input type="range" id="off-${id}" data-off="${id}" min="-150" max="150" step="5" value="${m.offset || 0}" aria-describedby="offh-${id}"><b data-offv="${id}">${off(m)}</b></div>
@@ -272,7 +274,7 @@
       inp.onchange = async () => {
         const f = inp.files[0]; if (!f) return;
         try { await SongLib.attach(b.dataset.attach, f); renderSongs(); }
-        catch (e) { alert('Die Datei konnte nicht gelesen werden (' + e.message + ').'); }
+        catch (e) { alert(e instanceof SongLib.SongError ? e.message : 'Die Datei konnte nicht gespeichert werden.'); }
       };
       inp.click();
     });
@@ -290,6 +292,7 @@
       renderSongs();
     });
     window.addEventListener('songlib-progress', songProgress);
+    $('engine-more').addEventListener('toggle', e => { oldEngines = e.target.open; renderSongs(); });
     $('song-add').addEventListener('click', async () => {
       const f = $('song-file').files[0];
       const msg = $('song-msg');
@@ -297,13 +300,13 @@
       if (!$('song-title').value.trim() || !$('song-artist').value.trim()) { msg.textContent = 'Bitte Titel und Künstler:in angeben (für die Quellenangabe).'; return; }
       msg.textContent = 'Wird gespeichert …';
       try {
-        await SongLib.add(f, { title: $('song-title').value.trim(), artist: $('song-artist').value.trim(), link: $('song-link').value.trim(), credit: $('song-credit').value.trim() });
-        msg.textContent = '✅ Gespeichert. Der Takt wird jetzt im Hintergrund erkannt – du kannst währenddessen weitermachen, auch spielen. Wenn es fertig ist, kommt ein kurzer Hinweis.';
+        const made = await SongLib.add(f, { title: $('song-title').value.trim(), artist: $('song-artist').value.trim(), link: $('song-link').value.trim(), credit: $('song-credit').value.trim() });
+        msg.textContent = (made.cut ? `✂️ Das Lied ist sehr lang, deshalb wurden nur die ersten ${SongLib.mmss(made.duration)} Minuten genommen. ` : '✅ Gespeichert. ') + 'Der Takt wird jetzt im Hintergrund erkannt – du kannst währenddessen weitermachen, auch spielen. Wenn es fertig ist, kommt ein kurzer Hinweis.';
         ['song-file', 'song-title', 'song-artist', 'song-link', 'song-credit'].forEach(id => { $(id).value = ''; });
         delete $('song-credit').dataset.touched;   // beim nächsten Lied wieder automatisch vorschlagen
         renderSongs();
       } catch (e) {
-        msg.textContent = '❌ Die Datei konnte nicht gelesen oder gespeichert werden (' + e.message + ').';
+        msg.textContent = '❌ ' + (e instanceof SongLib.SongError ? e.message : 'Die Datei konnte nicht gespeichert werden. Vielleicht ist der Speicher voll.');
       }
     });
     $('song-title').addEventListener('input', fillCredit);

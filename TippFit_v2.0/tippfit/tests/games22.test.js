@@ -112,7 +112,7 @@ test('Sichern/Einspielen: Planeten-Sterne und eigene Strecken wandern mit, Unsin
   const op = JSON.parse(b.get('JSON.stringify(Store.get("orbit_progress"))'));
   assert.deepStrictEqual(Object.keys(op).sort(), ['1', '2']);
   assert.strictEqual(op['1'].stars, 3); assert.strictEqual(op['2'].stars, 2);
-  const tr = JSON.parse(b.get('JSON.stringify(Store.get("orbit_tracks"))'));
+  const tr = JSON.parse(b.get('JSON.stringify(Orbit.tracks())'));
   assert.deepStrictEqual(tr.map(x => x.id), ['abc']);
   assert.strictEqual(tr[0].steps[2][1], 'swirl');
 });

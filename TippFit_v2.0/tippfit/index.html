@@ -753,16 +753,19 @@
               <label><b>Takt-Erkennung für 🎵 Takt-Tasten:</b> <select class="field" id="beat-engine-rhythm"></select></label>
               <label><b>Takt-Erkennung für 🪐 Planeten-Tanz:</b> <select class="field" id="beat-engine-orbit"></select></label>
             </div>
+            <p class="hint">„Genau“ findet jeden Anschlag im Lied. „Einfacher“ setzt weniger Steine und passt gut für leise Lieder und zum Anfangen.</p>
+            <details class="engine-more" id="engine-more"><summary>⚙️ erweitert: ältere Erkennungen</summary>
             <ul class="hint engine-info" id="engine-info"></ul>
             <p class="hint">Jedes Spiel hat seine eigene Version. Passt bei einem Lied eine andere besser, stellst du das beim Lied unter „⚙️ erweitert“ ein – das wird gemerkt. Schon erkannte Lieder bleiben gespeichert: Zurückschalten geht sofort.</p>
+            </details>
             <ul class="song-list" id="song-list"></ul>
             <details class="add-box"><summary>➕ Lied hinzufügen</summary>
           <div class="field-col">
             <input type="file" id="song-file" accept="audio/*" aria-label="Musikdatei auswählen">
-            <input type="text" id="song-title" placeholder="Titel des Liedes" aria-label="Titel des Liedes">
-            <input type="text" id="song-artist" placeholder="Künstler:in" aria-label="Künstler:in">
-            <input type="url" id="song-link" placeholder="Link (z. B. zum Video oder zur Lizenz)" aria-label="Link zum Video oder zur Lizenz">
-            <textarea id="song-credit" rows="2" placeholder="Quellenangabe, z. B.: Music: [Titel] by [Künstler] provided by NoCopyrightSounds. Watch: [Link]"></textarea>
+            <input type="text" id="song-title" maxlength="120" placeholder="Titel des Liedes" aria-label="Titel des Liedes">
+            <input type="text" id="song-artist" maxlength="120" placeholder="Künstler:in" aria-label="Künstler:in">
+            <input type="url" id="song-link" maxlength="400" placeholder="Link (z. B. zum Video oder zur Lizenz)" aria-label="Link zum Video oder zur Lizenz">
+            <textarea id="song-credit" maxlength="500" rows="2" placeholder="Quellenangabe, z. B.: Music: [Titel] by [Künstler] provided by NoCopyrightSounds. Watch: [Link]"></textarea>
             <div><button class="btn small primary" id="song-add">➕ Lied hinzufügen</button> <span id="song-msg" class="picker-info"></span></div>
           </div>
 
@@ -782,9 +785,9 @@
               <div class="opt-row"><b>⌨️ Meine Tastatur <button type="button" class="info-i" data-info="i-layout" aria-expanded="false" title="Mehr Infos">i</button></b>
                 <div class="seg"><label><input type="radio" name="ln-keyboardLayout" value="de"> 🇩🇪 Deutschland</label><label><input type="radio" name="ln-keyboardLayout" value="at"> 🇦🇹 Österreich</label><label><input type="radio" name="ln-keyboardLayout" value="ch"> 🇨🇭 Schweiz</label></div>
                 <div class="info-txt" id="i-layout">Österreich hat dieselben Tasten wie Deutschland. In der Schweiz liegen die Sonderzeichen anders und es gibt kein ß: Dann passen sich Tastaturbild, Lektionen und Texte an (ss statt ß).</div></div>
-              <div class="opt-row"><b>🪐 Planeten-Tanz: Tempo-Grenze <button type="button" class="info-i" data-info="i-orbitmax" aria-expanded="false" title="Mehr Infos">i</button></b>
-                <div class="seg"><label><input type="radio" name="ln-orbitMaxSpeed" value="open"> ohne Grenze</label><label><input type="radio" name="ln-orbitMaxSpeed" value="200"> höchstens 200 %</label></div>
-                <div class="info-txt" id="i-orbitmax">Bei eigenen Liedern wird es von Runde zu Runde schneller. Mit der Grenze ist bei 200 % Schluss, danach kommen nur noch mehr Felder dazu.</div></div>
+              <div class="opt-row"><b>🎵 Takt-Tasten: Tempo-Grenze <button type="button" class="info-i" data-info="i-orbitmax" aria-expanded="false" title="Mehr Infos">i</button></b>
+                <div class="seg"><label><input type="radio" name="ln-maxTempo" value="open"> ohne Grenze</label><label><input type="radio" name="ln-maxTempo" value="200"> höchstens 200 %</label></div>
+                <div class="info-txt" id="i-orbitmax">Die Musik wird mit jedem Lied schneller und klingt dabei höher. Mit der Grenze ist bei 200 % Schluss: Danach kommen nur noch mehr Steine dazu.</div></div>
               <div class="opt-row"><b>🖱️ Schutz vor Doppelklicks <button type="button" class="info-i" data-info="i-guard" aria-expanded="false" title="Mehr Infos">i</button></b>
                 <div class="slider-row"><input type="range" id="ln-guard" aria-label="Klicks nach einem Seitenwechsel ignorieren, in Millisekunden" min="0" max="1500" step="50"><b id="ln-guard-v"></b></div>
                 <div class="info-txt" id="i-guard">So lange wirkt nach einem Seitenwechsel kein Mausklick. Das verhindert, dass ein Doppelklick auf der nächsten Seite aus Versehen etwas startet.</div></div>

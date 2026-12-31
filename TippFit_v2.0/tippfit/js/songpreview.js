@@ -18,7 +18,7 @@ const SongPreview = (() => {
     if (!m || m.missing) return;
     const engine = SongLib.engineFor(m, 'rhythm');
     App.modal(`<h2>🎧 Vorhören: ${escapeHTML(m.title || 'Eigenes Lied')}</h2>
-      <p class="hint">Eine Stelle, an der in der Musik viel passiert – mit den Steinen von Takt-Tasten (${escapeHTML(SongLib.ENGINES[engine])}, mittlere Stufe). Nur zum Anschauen, hier musst du nichts drücken.</p>
+      <p class="hint">Eine Stelle, an der in der Musik viel passiert – mit den Steinen von Takt-Tasten (${escapeHTML(SongLib.engineName(engine))}, mittlere Stufe). Nur zum Anschauen, hier musst du nichts drücken.</p>
       <canvas id="sp-cv" class="sp-cv" aria-hidden="true"></canvas>
       <p id="sp-msg" class="sp-msg" role="status">Lied wird geladen …</p>`,
       [{ label: '✖ Schließen', esc: true }], () => {});

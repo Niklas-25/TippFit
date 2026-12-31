@@ -4,7 +4,7 @@
 // Kästen aneinanderreihen: Jeder Kasten ist der Abstand bis zum nächsten
 // Feld (¼ bis 1¾ Schläge) – daraus ergibt sich die Form des Weges von
 // selbst. Dazu Sonderfelder (Wirbel, schneller, langsamer, Tausch).
-// Strecken werden im Browser gespeichert (bis zu 30), wandern mit der
+// Strecken werden im Browser gespeichert (bis zu 1.024), wandern mit der
 // Konto-Sicherung mit und lassen sich als Datei herunterladen und wieder
 // einspielen (*.tippfit-strecke.json).
 // =====================================================================
@@ -17,12 +17,21 @@ const OrbitBuilder = (() => {
   ];
   const MODLIST = [['', '○', 'normal'], ['swirl', '↻', 'Wirbel'], ['fast', '🐇', 'schneller'], ['slow', '🐢', 'langsamer'], ['swap', '🔀', 'Tausch']];
   let tr = null, sel = -1, pending = '', raf = 0, listen = null;
+  // Rückgängig: Stand vor jeder Änderung (die letzten 60)
+  let undo = [];
+  const mark = () => { undo.push(JSON.stringify({ steps: tr.steps, sel })); if (undo.length > 60) undo.shift(); };
+  function back() {
+    const x = undo.pop(); if (!x) return msg('Es gibt nichts mehr rückgängig zu machen.');
+    const o = JSON.parse(x); tr.steps = o.steps; sel = Math.min(o.sel, tr.steps.length - 1); refresh(); msg('↩ Letzter Schritt rückgängig gemacht.');
+  }
+  const full = () => tr.steps.length >= Orbit.MAX_STEPS;
+  const sayFull = () => msg(`Die Strecke ist voll: Mehr als ${Orbit.MAX_STEPS} Kästen gehen nicht. Lösche welche, um neue zu setzen.`, true);
 
   const fresh = () => ({ id: null, name: 'Meine Strecke', bpm: 90, style: 'sonne', w: 'jhj hjh', steps: [[1, ''], [1, ''], [0.5, ''], [1.5, ''], [1, ''], [1, ''], [0.5, ''], [1.5, '']] });
 
   function open(edit) {
     tr = edit ? JSON.parse(JSON.stringify(edit)) : (tr || fresh());
-    sel = -1; pending = '';
+    sel = -1; pending = ''; undo = [];
     const O = Orbit;
     App.modal(`<h2>🧱 Strecken-Baukasten</h2>
       <p class="ob-lead">Reihe Kästen aneinander – jeder Kasten ist der Abstand bis zum nächsten Feld. Kurze Abstände werden zu engen Kurven, lange zu weiten. Daraus entsteht der Rhythmus.</p>
@@ -42,6 +51,7 @@ const OrbitBuilder = (() => {
           <div class="ob-tools">
             <button type="button" class="btn small secondary" data-t="left" title="Ausgewählten Kasten nach links">◀</button>
             <button type="button" class="btn small secondary" data-t="right" title="Ausgewählten Kasten nach rechts">▶</button>
+            <button type="button" class="btn small secondary" data-t="undo" title="Letzten Schritt rückgängig machen (Strg + Z)">↩ Rückgängig</button>
             <button type="button" class="btn small secondary" data-t="del">⌫ Löschen</button>
             <button type="button" class="btn small secondary" data-t="rep">⧉ Letzte 4 wiederholen</button>
             <button type="button" class="btn small secondary" data-t="clear">🗑 Alle</button>
@@ -53,7 +63,7 @@ const OrbitBuilder = (() => {
       <div class="ob-strip" id="ob-strip" aria-label="Kästen der Strecke"></div>
       <details class="ob-saved"><summary>📂 Meine Strecken (<span id="ob-count"></span>) · Datei einspielen</summary>
         <ul id="ob-list"></ul>
-        <label class="btn small secondary ob-file">⬆ Strecke aus Datei einspielen <input type="file" id="ob-file" accept=".json,application/json" hidden></label>
+        <button type="button" class="btn small secondary ob-file" id="ob-filebtn">⬆ Strecke aus Datei einspielen</button><input type="file" id="ob-file" accept=".json,application/json" hidden>
         <span class="hint">Dateien kommen aus „⬇ Herunterladen“ – so kannst du Strecken mit anderen tauschen.</span>
       </details>
       <p id="ob-msg" class="ob-msg"></p>`,
@@ -72,35 +82,41 @@ const OrbitBuilder = (() => {
       box.querySelectorAll('.ob-block').forEach(b => b.onclick = () => add(+b.dataset.b));
       box.querySelectorAll('.ob-mod').forEach(b => b.onclick = () => setMod(b.dataset.m));
       box.querySelectorAll('[data-t]').forEach(b => b.onclick = () => tool(b.dataset.t));
-      q('#ob-file').onchange = e => importFile(e.target.files[0]);
-      App.onModalClose(() => { cancelAnimationFrame(raf); listen = null; });
+      q('#ob-filebtn').onclick = () => q('#ob-file').click();
+      q('#ob-file').onchange = e => { importFile(e.target.files[0]); e.target.value = ''; };
+      box.onkeydown = e => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && e.target.id !== 'ob-name') { e.preventDefault(); back(); } };
+      App.onModalClose(() => { cancelAnimationFrame(raf); listen = null; box.onkeydown = null; });
       refresh(); list();
     });
   }
 
   function msg(t, bad) { const el = document.getElementById('ob-msg'); if (el) { el.innerHTML = t; el.classList.toggle('warn', !!bad); } }
   function add(b) {
+    if (full()) return sayFull();
+    mark();
     const st = [b, pending];
     if (sel >= 0) { tr.steps.splice(sel + 1, 0, st); sel++; } else tr.steps.push(st);
-    if (tr.steps.length > 400) tr.steps.length = 400;
     pending = '';
     refresh();
     const strip = document.getElementById('ob-strip'); if (strip && sel < 0) strip.scrollLeft = strip.scrollWidth;
   }
   function setMod(m) {
-    if (sel >= 0) tr.steps[sel][1] = m;
+    if (sel >= 0) { mark(); tr.steps[sel][1] = m; }
     else pending = m;
     refresh();
   }
   function tool(t) {
     const S = tr.steps;
+    if (t === 'undo') return back();
+    if (t === 'rep' && S.length + Math.min(4, S.length) > Orbit.MAX_STEPS) return sayFull();
+    if ((t === 'del' || t === 'rep') && S.length || (t === 'left' && sel > 0) || (t === 'right' && sel >= 0 && sel < S.length - 1)) mark();
     if (t === 'del') { if (sel >= 0) { S.splice(sel, 1); sel = Math.min(sel, S.length - 1); } else S.pop(); }
     if (t === 'left' && sel > 0) { [S[sel - 1], S[sel]] = [S[sel], S[sel - 1]]; sel--; }
     if (t === 'right' && sel >= 0 && sel < S.length - 1) { [S[sel + 1], S[sel]] = [S[sel], S[sel + 1]]; sel++; }
     if (t === 'rep') S.push(...S.slice(-4).map(x => x.slice()));
-    if (t === 'clear') { if (!confirm('Alle Kästen löschen?')) return; S.length = 0; sel = -1; }
+    if (t === 'clear') { if (!S.length) return; mark(); S.length = 0; sel = -1; }
     if (t === 'listen') return play();
-    if (t === 'new') { tr = fresh(); sel = -1; fill(); msg('✨ Neue Strecke angefangen.'); }
+    if (t === 'new') { tr = fresh(); sel = -1; undo = []; fill(); msg('✨ Neue Strecke angefangen.'); }
     refresh();
   }
   function fill() {
@@ -121,7 +137,10 @@ const OrbitBuilder = (() => {
       (tr.steps.length ? '' : '<span class="hint">Noch leer – klick rechts auf einen Kasten.</span>');
     strip.querySelectorAll('.ob-chip').forEach(c => c.onclick = () => { const i = +c.dataset.i; sel = sel === i ? -1 : i; refresh(); });
     const secs = tr.steps.reduce((a, s) => a + s[0], 0) * 60 / tr.bpm;
-    box.querySelector('#ob-info').textContent = `${tr.steps.length} Felder · ca. ${Math.round(secs)} s`;
+    box.querySelector('#ob-info').textContent = `${tr.steps.length} von ${Orbit.MAX_STEPS} Kästen · ca. ${Math.round(secs)} s`;
+    const n = Orbit.MAX_STEPS - tr.steps.length; box.querySelector('#ob-info').classList.toggle('low', n < 20);
+    box.querySelectorAll('.ob-block').forEach(b => { b.disabled = n <= 0; });
+    box.querySelector('[data-t=undo]').disabled = !undo.length;
     draw();
   }
 
@@ -177,7 +196,7 @@ const OrbitBuilder = (() => {
 
   function save() {
     tr.name = (tr.name || '').trim() || 'Meine Strecke';
-    try { const clean = Orbit.cleanTrack(tr); tr.id = clean.id; Orbit.saveTrack(clean); list(); return true; }
+    try { const clean = Orbit.cleanTrack(tr); if (!Orbit.saveTrack(clean)) { makeRoom(clean); return false; } tr.id = clean.id; list(); return true; }
     catch (e) { msg('⚠️ ' + e.message, true); return false; }
   }
   function download() {
@@ -200,24 +219,37 @@ const OrbitBuilder = (() => {
       try {
         const o = JSON.parse(rd.result);
         const clean = Orbit.cleanTrack(Object.assign({}, o, { id: null }));
-        Orbit.saveTrack(clean);
-        tr = JSON.parse(JSON.stringify(clean)); sel = -1;
+        if (!Orbit.saveTrack(clean)) { makeRoom(clean); return; }
+        tr = JSON.parse(JSON.stringify(clean)); sel = -1; undo = [];
         fill(); list();
         msg(`⬆ „${escapeHTML(tr.name)}“ eingespielt und gespeichert (${tr.steps.length} Felder).`);
       } catch (e) { msg('⚠️ Diese Datei ist keine gültige Strecke: ' + escapeHTML(e.message), true); }
     };
     rd.readAsText(f);
   }
+  // Alle Plätze belegt: eine Strecke aussuchen, die gelöscht wird
+  function makeRoom(clean) {
+    const box = document.getElementById('modal-box'), L = Orbit.tracks();
+    let el = box.querySelector('.ob-room'); if (el) el.remove();
+    el = document.createElement('div'); el.className = 'ob-room'; el.setAttribute('role', 'group'); el.setAttribute('aria-label', 'Platz schaffen');
+    el.innerHTML = `<p><b>Alle ${MAX_TRACKS.toLocaleString('de-DE')} Plätze sind belegt.</b> Welche Strecke soll für „${escapeHTML(clean.name)}“ gelöscht werden?</p>
+      <select class="field" aria-label="Strecke, die gelöscht wird">${L.map(t => `<option value="${t.id}">${escapeHTML(t.name)} (${t.steps.length} Felder · ${t.bpm} BPM)</option>`).join('')}</select>
+      <button type="button" class="btn small danger" data-r="ok">🗑 Löschen und neue speichern</button> <button type="button" class="btn small secondary" data-r="no">Abbrechen</button>`;
+    box.querySelector('#ob-msg').after(el);
+    const S = el.querySelector('select'); S.value = L[L.length - 1].id; S.focus();
+    el.querySelector('[data-r=no]').onclick = () => el.remove();
+    el.querySelector('[data-r=ok]').onclick = () => { Orbit.deleteTrack(S.value); el.remove(); if (Orbit.saveTrack(clean)) { tr = JSON.parse(JSON.stringify(clean)); sel = -1; undo = []; fill(); list(); msg(`💾 „${escapeHTML(clean.name)}“ gespeichert.`); } };
+  }
   function list() {
     const ul = document.getElementById('ob-list');
     if (!ul) return;
     const L = Orbit.tracks();
-    document.getElementById('ob-count').textContent = L.length;
+    document.getElementById('ob-count').textContent = `${L.length} von ${MAX_TRACKS.toLocaleString('de-DE')}`;
     ul.innerHTML = L.length ? L.map(t => `<li><span><b>${escapeHTML(t.name)}</b> <small>${t.steps.length} Felder · ${t.bpm} BPM</small></span>
       <span><button type="button" class="btn small secondary" data-e="${t.id}">✏️ Bearbeiten</button>
       <button type="button" class="btn small secondary" data-x="${t.id}" title="Löschen">🗑</button></span></li>`).join('') : '<li class="hint">Noch keine Strecke gespeichert.</li>';
     ul.querySelectorAll('[data-e]').forEach(b => b.onclick = () => {
-      tr = JSON.parse(JSON.stringify(L.find(t => t.id === b.dataset.e))); sel = -1;
+      tr = JSON.parse(JSON.stringify(L.find(t => t.id === b.dataset.e))); sel = -1; undo = [];
       fill(); msg(`✏️ „${escapeHTML(tr.name)}“ geladen.`);
     });
     ul.querySelectorAll('[data-x]').forEach(b => b.onclick = () => {

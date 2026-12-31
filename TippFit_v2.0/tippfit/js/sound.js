@@ -6,7 +6,7 @@
 // für die Lieder mit Original-Vorlage in Takt-Tasten (js/orchestra.js, js/klang/).
 // =====================================================================
 const Sound = (() => {
-  let ctx = null, musicBus = null, sfxBus = null, held = false;
+  let ctx = null, musicBus = null, sfxBus = null, held = false, checking = false;
   // „Solo“: Probehören und Ton-Prüfung laufen über einen eigenen Kanal, der sich sofort stoppen lässt
   let solo = null, route = null;
 
@@ -281,8 +281,26 @@ const Sound = (() => {
   return {
     audio, tone, noise, applyVolumes, later, musicOut: () => { audio(); return musicBus; },
     // Pause: Audio-Uhr komplett anhalten (Musik und Spielzeit stehen still)
-    hold() { held = true; if (ctx) return ctx.suspend(); return Promise.resolve(); },
-    release() { held = false; if (ctx) return ctx.resume(); return Promise.resolve(); },
+    // Kein Ton-Gerät: In manchen Browsern läuft die Ton-Uhr dann nie los. Die Takt-Spiele brauchen sie als Zeitgeber –
+    // also nach 2 Sekunden auf die normale Uhr wechseln und Bescheid sagen.
+    ensureClock() {
+      const ac = audio(); if (!ac || ac.tfClock || checking) return;
+      checking = true;
+      const t0 = ac.currentTime; let n = 0;
+      const look = setInterval(() => {
+        if (ac.currentTime > t0 + 0.02) { clearInterval(look); checking = false; return; }
+        if (held) return;
+        if (ac.state === 'suspended') ac.resume();
+        if (++n < 8) return;
+        clearInterval(look); checking = false;
+        let base = t0, from = performance.now();
+        ac.tfClock = { stop() { if (from !== null) { base += (performance.now() - from) / 1000; from = null; } }, go() { if (from === null) from = performance.now(); } };
+        Object.defineProperty(ac, 'currentTime', { configurable: true, get: () => base + (from === null ? 0 : (performance.now() - from) / 1000) });
+        if (typeof App !== 'undefined' && App.toast) App.toast('🔇 Kein Ton-Gerät gefunden. Das Spiel läuft ohne Musik weiter.');
+      }, 250);
+    },
+    hold() { held = true; if (ctx && ctx.tfClock) ctx.tfClock.stop(); if (ctx) return ctx.suspend(); return Promise.resolve(); },
+    release() { held = false; if (ctx && ctx.tfClock) ctx.tfClock.go(); if (ctx) return ctx.resume(); return Promise.resolve(); },
     isHeld() { return held; },
     // eigener Kanal für ein Lied (kann man komplett stummschalten/stoppen)
     songChannel() { const ac = audio(); if (!ac) return null; const g = ac.createGain(); g.connect(musicBus); return g; },

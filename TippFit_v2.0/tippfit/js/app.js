@@ -257,8 +257,17 @@ const App = (() => {
     return '❤️'.repeat(l) + '🤍'.repeat(Math.max(0, max - l));
   }
 
+  // Kleiner Hinweis unten rechts, verschwindet nach ein paar Sekunden
+  function toast(msg, ms = 7000) {
+    const el = document.createElement('div');
+    el.className = 'bg-toast'; el.setAttribute('role', 'status'); el.textContent = msg;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), ms);
+  }
+
   return {
     setLevel, livesText, press, release, onTap, pauseKeys, openOverlay,
+    toast,
     show, onLeave, onEnter, alsoOnEnter, registerPause, onModalClose, trapTab, refocus, pauseHook: name => pauseHooks[name], modal, closeModal, isModalOpen: () => modalOpen, setKeyHandler, setKeyUpHandler, playerName, playerClass, showOverlay, hideOverlay,
     current: () => currentScreen,
     refreshName: () => {}

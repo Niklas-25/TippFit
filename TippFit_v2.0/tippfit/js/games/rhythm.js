@@ -74,6 +74,7 @@
   }
   // Welches Lied gilt? Das der gewählten Liste. Einstellungen von vor 3.2 kannten nur eine gemeinsame Liste.
   function syncState(st) {
+    if (st.quelle && !SOURCES[st.quelle]) st.quelle = 'tippfit';   // unbekannte Liste: die erste nehmen
     if (st.song && !st.v32) {
       const old = String(st.song), own = old.startsWith('custom:'), pia = old === 'piano' || old.startsWith('piano:');
       st.quelle = own ? 'eigene' : pia ? 'klavier' : 'tippfit'; st[PICK[st.quelle]] = old;
@@ -240,8 +241,12 @@
 
   // v3.2: Fließendes Tempo. T = Tempo am Anfang, k = Zuwachs je Sekunde.
   // Nach t Sekunden ist man im Lied an der Stelle u = T·t + k·t²/2; umgekehrt liefert at(u) die Zeit zur Stelle u.
+  // Höchstes Tempo (Einstellungen → Lernen): Ab da wird es nicht mehr schneller, es kommen nur noch mehr Steine dazu.
+  const topTempo = () => { const v = +Settings.get().maxTempo; return v > 0 ? v / 100 : Infinity; };
   function makeWarp(T, k) {
-    return { k, at: u => k > 0 ? (-T + Math.sqrt(Math.max(0, T * T + 2 * k * u))) / k : u / T, tempo: t => T + k * Math.max(0, t) };
+    const cap = topTempo(); if (T >= cap) k = 0;
+    const tc = k > 0 ? (cap - T) / k : Infinity, uc = tc < Infinity ? T * tc + k * tc * tc / 2 : Infinity;   // ab hier gilt das höchste Tempo
+    return { k, tc, at: u => k > 0 ? (u <= uc ? (-T + Math.sqrt(Math.max(0, T * T + 2 * k * u))) / k : tc + (u - uc) / cap) : u / T, tempo: t => Math.min(cap, T + k * Math.max(0, t)) };
   }
   // v3.3: Starttempo des Levels. Es geht genau dort weiter, wo das letzte Lied aufgehört hat (ohne Runden). War das Lied
   // so kurz, dass weniger als ein normaler Level-Schritt dazukam, gibt es diesen Schritt. Eigene Aufnahmen steigen über
@@ -249,10 +254,31 @@
   function levelTempo(own) {
     if (!s.startT) return tempoFor(s.level);
     const step = tempoFor(s.level) - tempoFor(s.level - 1);
-    return Math.max(s.endT || 0, s.startT + step * (own && s.startT > 1.2 ? 0.5 : 1));
+    return Math.min(topTempo(), Math.max(s.endT || 0, s.startT + step * (own && s.startT > 1.2 ? 0.5 : 1)));
   }
   const pct1 = x => (Math.round(x * 1000) / 10).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' %';
   const driftK = () => cfg.drift ? Math.min(12, Math.max(0, +cfg.driftrate || 4)) / 100 / 60 : 0;
+
+  // Schnelle Töne nie zweimal hintereinander mit demselben Finger: Der spätere Stein rückt auf die nächste Taste
+  // eines anderen Fingers. „Derselbe Ton auf derselben Taste“ bleibt erlaubt, solange dafür Zeit ist.
+  function spreadFingers(tiles) {
+    const F = s.lanes.map(k => fingerOf(k) || k), n = F.length;
+    if (new Set(F).size < 2) return tiles;
+    const L = tiles.filter(t => !t.chord).sort((a, b) => a.time - b.time);
+    for (let i = 1; i < L.length; i++) {
+      const p = L[i - 1], t = L[i], dt = t.time - p.time;
+      if (F[t.lane] !== F[p.lane] || dt >= (t.lane === p.lane ? 0.2 : 0.3)) continue;
+      const nx = L[i + 1], ch = tiles.filter(x => x.chord && Math.abs(x.time - t.time) < 0.01).map(x => F[x.lane]);
+      let best = -1, cost = 1e9;
+      for (let l = 0; l < n; l++) {
+        if (F[l] === F[p.lane] || ch.includes(F[l])) continue;
+        const c = Math.abs(l - t.lane) + (nx && nx.time - t.time < 0.3 && F[nx.lane] === F[l] ? 1.5 : 0);
+        if (c < cost) { cost = c; best = l; }
+      }
+      if (best >= 0) { t.lane = best; if (t.upper && upperKey(s.lanes[best]) === s.lanes[best]) t.upper = false; }
+    }
+    return tiles;
+  }
 
   // when: Schlag → Zeit. Jeder Stein merkt sich mit „b“ seinen Schlag im Lied (für „Selbst spielen“).
   function tilesForSynth(song, when, arr) {
@@ -327,7 +353,7 @@
       // beide Hände zusammen auf der „Eins“ → Doppel-Stein (nur wenn eingestellt)
       if (cfg.chords !== 'off' && !hold && o.both && o.w >= 4) { const l2 = chordPartner(lanes[i]); if (l2 >= 0) out.push(Object.assign(makeTile(time, time, l2), { chord: true, b })); }
     });
-    return out;
+    return cfg.nachnoten ? spreadFingers(out) : out;
   }
 
   // ---------- v3.2: Selbst spielen ----------
@@ -489,7 +515,7 @@
   }
 
   // für automatische Tests (ändert nichts am Spiel)
-  window.TF_RHYTHM_TEST = { tempoFor, levelTempo, playTile, tilesForAudio, travelFor, mergeClose, tilesForSynth, practiceSpan, quasarLanes, tilesForPiano, songChoices, playlist, makeWarp, markMelody, shareNotes, syncState, set(c, st) { cfg = c; s = st; }, get state() { return s; } };
+  window.TF_RHYTHM_TEST = { spreadFingers, tempoFor, levelTempo, playTile, tilesForAudio, travelFor, mergeClose, tilesForSynth, practiceSpan, quasarLanes, tilesForPiano, songChoices, playlist, makeWarp, markMelody, shareNotes, syncState, set(c, st) { cfg = c; s = st; }, get state() { return s; } };
 
   // Zweite Spur für einen Doppel-Stein: nie derselbe Finger, je nach Einstellung andere Hand
   function chordPartner(lane) {
@@ -575,6 +601,7 @@
       problems: {}, paused: false, over: false, running: false, playStart: ac.currentTime, banner: null,
       skin: Cosmetics.get('rhythm', cfg.skin)
     };
+    if (Sound.ensureClock) Sound.ensureClock();
     // v2.9: Instrumente schon laden, während die Lied-Angaben zu sehen sind
     if (s.list[0].song) prepare(ac, s.list[0]).catch(() => {});
     App.show('rhythm');
@@ -586,7 +613,7 @@
     // Quellenangaben VOR dem Start zeigen
     const credits = s.list.map(e => `<div class="attribution">🎵 <b>${escapeHTML(e.title)}</b> <small>${tierBadge(e.tier)}</small><br>${linkify(e.credit)}</div>`).join('');
     App.showOverlay('rhythm', '🎵 Musik in dieser Runde',
-      `<div style="max-height:40vh;overflow:auto">${credits}</div>`,
+      `<div style="max-height:40vh;overflow:auto">${credits}</div>${SyncHint.html(s.list[0].custom ? s.list[0].meta : null)}`,
       () => { App.hideOverlay('rhythm'); s.running = true; App.setKeyHandler(onKey); App.setKeyUpHandler(onKeyUp); nextLevel(); },
       () => App.show('home'), "Los geht's! ▶", 'Zurück');
     cancelAnimationFrame(rafId);
@@ -617,6 +644,51 @@
     return arr;
   }
 
+  // Eigenes Lied laden und untersuchen. Im Speicher bleiben nur das laufende und das nächste Lied.
+  function getSong(entry, progress) {
+    const my = s;
+    if (!my.ready || my.ready.entry !== entry) {
+      const job = my.ready = { entry, say: null };
+      job.p = (async () => {
+        const buffer = await SongLib.loadBuffer(entry.id);
+        if (my.over) return null;
+        const onsets = await SongLib.analyze(entry.id, buffer, { engine: entry.engine, progress: p => { if (job.say) job.say(p); } });
+        if (SongLib.stonesPerMin(onsets, buffer.duration, entry.engine) < 5) throw new Error('zu wenig Steine');
+        return { buffer, onsets };
+      })();
+      job.p.catch(() => {});
+    }
+    my.ready.say = progress || null;
+    return my.ready.p;
+  }
+  // Während ein Lied läuft, das nächste schon vorbereiten
+  function getNextSong(my) {
+    setTimeout(() => {
+      if (s !== my || my.over || my.practice) return;
+      const e = my.list[my.listPos % my.list.length];
+      if (e && e.custom && e !== my.entry) getSong(e);
+    }, 6000);
+  }
+  function stopSong() { if (s && s.src) { try { s.src.stop(); } catch (e) {} try { s.src.disconnect(); } catch (e) {} s.src = null; } }
+
+  // Ein Lied der Liste geht nicht: überspringen. Nach drei Fehlschlägen hintereinander (oder wenn keins übrig ist) aufhören.
+  function skipSong(entry, my, title, why) {
+    const ac = Sound.audio();
+    s.banner = { text: title, sub: entry.title, until: ac.currentTime + 2 };
+    s.list = s.list.filter(x => x !== entry);
+    s.ready = null;
+    my.failed = (my.failed || 0) + 1;
+    if (!s.list.length || my.failed >= 3) {
+      const none = !s.playedOne;
+      if (none) { s.over = true; cancelAnimationFrame(rafId); stopMusic(); App.setKeyHandler(null); App.setKeyUpHandler(null); App.show('home'); } else gameOver(true);
+      if (why) App.modal(why, [{ label: 'OK', cls: 'primary', esc: true }]);
+      return;
+    }
+    s.listPos = Math.max(0, s.listPos - 1); s.level--;
+    setTimeout(() => { if (s === my && !my.over) nextLevel(); }, 1500);
+  }
+  const NO_NET = '<h2>📡 Keine Verbindung zum Server</h2><p>Die Musikstücke konnten nicht geladen werden. Prüfe die Internet-Verbindung und lade die Seite neu. Alles, was keine Klavierstücke braucht, geht weiter.</p>';
+
   async function nextLevel() {
     const ac = Sound.audio();
     // Wird während des Ladens ein anderes Spiel gestartet, gehört „s“ schon zur neuen Runde: dann hier aufhören
@@ -626,7 +698,7 @@
     const entry = s.list[s.listPos % s.list.length];
     if (s.warp && !s.practice) s.tempo = s.endT = s.warp.tempo(s.levelEnd - s.levelStart);
     s.listPos++;
-    stopOrchestra();
+    stopOrchestra(); stopSong();
     if (s.channel) { try { s.channel.disconnect(); } catch (e) {} }
     s.channel = Sound.songChannel();
     s.travel = travelFor(s.level);
@@ -635,30 +707,29 @@
     s.tiles = s.tiles.filter(t => t.state === 'holding');
     const pause = s.level === 1 ? 0.5 : 2.2;
     if (entry.custom) {
-      s.banner = { text: `Level ${s.level}`, sub: 'Lied wird vorbereitet … (frei tippen zum Einspielen, zählt nicht)', until: ac.currentTime + 60 };
-      try {
-        if (!entry.buffer) entry.buffer = await SongLib.loadBuffer(entry.id);
-      } catch (e) {
+      const SAY = '(frei tippen zum Einspielen, zählt nicht)';
+      s.banner = { text: `Level ${s.level}`, sub: `Lied wird vorbereitet … ${SAY}`, until: ac.currentTime + 60 };
+      let song;
+      try { song = await getSong(entry, p => { if (my.banner && !gone()) my.banner.sub = `Takt wird erkannt … ${Math.round(p * 100)} % ${SAY}`; }); }
+      catch (e) {
         if (gone()) return;
-        s.banner = { text: 'Lied konnte nicht geladen werden', sub: entry.title, until: ac.currentTime + 2 };
-        s.list = s.list.filter(x => x !== entry);
-        if (!s.list.length) { gameOver(true); return; }
-        s.level--; setTimeout(() => { if (!gone()) nextLevel(); }, 1500); return;
+        // Das Lied fliegt aus allen Listen, die große Meldung kommt nach dem Spiel
+        if (!(e && e.name === 'StoreError')) SongLib.reject(entry.id, e instanceof SongLib.SongError ? e.message : 'In diesem Lied wurde kein Takt gefunden.');
+        skipSong(entry, my, 'Dieses Lied geht nicht – es wird übersprungen'); return;
       }
-      if (gone()) return;
-      s.banner = { text: `Level ${s.level}`, sub: 'Takt wird erkannt … (frei tippen zum Einspielen, zählt nicht)', until: ac.currentTime + 60 };
-      const onsets = await SongLib.analyze(entry.id, entry.buffer, { engine: entry.engine, progress: p => { if (my.banner) my.banner.sub = `Takt wird erkannt … ${Math.round(p * 100)} % (frei tippen zum Einspielen, zählt nicht)`; } });
-      if (gone()) return;
+      if (gone() || !song) return;
+      const { buffer, onsets } = song;
+      if (!s.practice && s.list.length > 1) s.ready = null;   // nach dem Lied nicht mehr gebraucht
       // Tempo wie bei den eingebauten Liedern (45 % … 100 %, danach bis 120 %).
       // v12: Die Aufnahme wird einfach langsamer abgespielt (wie eine langsamere Platte) – ohne Bearbeitung, also ohne Störgeräusche.
       const P = s.practice;
       if (P) { const tp = tempoFor(1) * (cfg.pfaster ? Math.pow(1.05, P.loop) : 1); s.tempo = Math.round((tp <= 1.2 ? tp : 1.2 + (tp - 1.2) * 0.5) * 100) / 100; }
       else s.tempo = s.startT = levelTempo(true);
       const t0 = Sound.now() + pause + 1.5;   // (Übungsabschnitt: eigener Start, siehe unten)
-      const src = ac.createBufferSource();
-      src.buffer = entry.buffer;
-      const songDur = entry.buffer.duration, W = s.warp = makeWarp(s.tempo, P ? 0 : driftK() * (s.tempo > 1.2 ? 0.5 : 1));
-      if (W.k) { const end = W.at(songDur); src.playbackRate.setValueAtTime(s.tempo, t0); src.playbackRate.linearRampToValueAtTime(W.tempo(end), t0 + end); }
+      const src = s.src = ac.createBufferSource();
+      src.buffer = buffer;
+      const songDur = buffer.duration, W = s.warp = makeWarp(s.tempo, P ? 0 : driftK() * (s.tempo > 1.2 ? 0.5 : 1));
+      if (W.k) { const end = Math.min(W.tc, W.at(songDur)); src.playbackRate.setValueAtTime(s.tempo, t0); src.playbackRate.linearRampToValueAtTime(W.tempo(end), t0 + end); }
       else src.playbackRate.value = s.tempo;
       src.connect(s.channel);
       s.levelStart = t0;
@@ -668,7 +739,7 @@
       if (P) {
         // v2.6: Übungsabschnitt überarbeitet – beginnt und endet auf einem Taktanfang, ein Takt wird eingezählt,
         // die Steine sind in jedem Durchgang dieselben (auch wenn es schneller wird)
-        const dur = entry.buffer.duration;
+        const dur = buffer.duration;
         if (P.a === undefined) Object.assign(P, practiceSpan(onsets, dur, P.part));
         if (!P.evTempo) P.evTempo = s.tempo;
         P.loop++;
@@ -709,10 +780,7 @@
       if (gone()) return;
       if (entry.piano && !arr) {
         // Noten oder Flügel fehlen: Stück überspringen
-        s.banner = { text: 'Stück konnte nicht geladen werden', sub: entry.title, until: ac.currentTime + 2 };
-        s.list = s.list.filter(x => x !== entry);
-        if (!s.list.length) { gameOver(true); return; }
-        s.listPos = Math.max(0, s.listPos - 1); s.level--; setTimeout(() => { if (!gone()) nextLevel(); }, 1500); return;
+        skipSong(entry, my, 'Stück konnte nicht geladen werden', NO_NET); return;
       }
       s.beatLines = null;
       s.tempo = s.startT = levelTempo(false);
@@ -722,7 +790,7 @@
       if (entry.piano) { while (countIn < 3) countIn += song.beatsPerBar; while (countIn > Math.max(3, song.beatsPerBar) && countIn * s.spb > 6.5) countIn -= song.beatsPerBar; if (countIn * s.spb > 6.5) countIn = Math.max(2, Math.floor(6.5 / s.spb)); }
       const t0 = ac.currentTime + pause + countIn * s.spb;
       const W = s.warp = makeWarp(s.tempo, driftK()), when = b => t0 + W.at(b * 60 / song.bpm);
-      const newTiles = mergeClose(entry.piano ? tilesForPiano(song, t0, s.level, W.at) : tilesForSynth(song, when, arr));
+      const newTiles = mergeClose(entry.piano ? tilesForPiano(song, t0, s.level, W.at) : spreadFingers(tilesForSynth(song, when, arr)));
       countTicks(song, s.spb, t0, countIn, s.channel);
       if (arr) {
         const eps = entry.piano ? 0.046 * song.bpm / 60 : 0.06;   // was zusammen als ein Anschlag gilt (in Schlägen)
@@ -745,6 +813,8 @@
       if (entry.piano) s.levelEnd = Math.max(s.levelEnd, when(arr.end) + 0.6);   // das Stück darf ausklingen
     }
     s.levelNotes = s.tiles.filter(t => t.time >= s.levelStart).length;
+    my.failed = 0; my.playedOne = true;
+    if (entry.custom) getNextSong(my);
     s.banner = s.practice && entry.custom
       ? { text: `🧪 Übung · ${s.practice.loop}. Durchgang`, sub: `${entry.title} · Abschnitt ${fmtT(s.practice.a)}–${fmtT(s.practice.b)} · Tempo ${pct1(s.tempo)}`, until: s.levelStart }
       : { text: `Level ${s.level}`, sub: `${entry.title} (${entry.tier ? entry.tier.label : '?'}) · Tempo ${pct1(s.tempo)}`, until: s.levelStart };
@@ -1520,7 +1590,8 @@
   }
 
   function stopMusic() {
-    stopOrchestra();
+    stopOrchestra(); stopSong();
+    if (s) s.ready = null;   // Lieder aus dem Speicher
     if (s && s.channel) { try { s.channel.disconnect(); } catch (e) {} s.channel = null; }
     if (s) clearInterval(s.cdTimer);
     Sound.release();

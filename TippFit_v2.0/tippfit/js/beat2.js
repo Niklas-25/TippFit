@@ -289,6 +289,7 @@ const BEAT2_SRC = function () {
       const tri = bar && byK(bar.k * 3);
       if (tri && tri.bpm <= 200 && bar.sh / (bar.sb + 1e-9) < 0.3 && bar.s3 / (bar.sb + 1e-9) >= 0.35) pick = tri;
     }
+    if (!pick) throw new Error('kein Takt gefunden');   // stille oder viel zu kurze Aufnahme
     const dbg = { tc: Array.from(tcurve.filter((v, i) => i % 20 === 0), v => Math.round(v)), tMed, constant, fam: results.map(r => ({ k: +r.k.toFixed(2), bpm: r.bpm, sb: +r.sb.toFixed(2), sh: +r.sh.toFixed(2), s3: +r.s3.toFixed(2), bb: +r.bb.toFixed(2), bh: +r.bh.toFixed(2), reg: +r.reg.toFixed(2) })) };
     for (let guard = 0; guard < 4; guard++) {
       const bassR = pick.bh / (pick.bb + 1e-9), allR = pick.sh / (pick.sb + 1e-9);

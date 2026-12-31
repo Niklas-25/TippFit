@@ -97,7 +97,7 @@ const SongLib = (() => {
   const anaOf = e => e === 'pulsar' ? 'v1' : e.startsWith('quasar') ? 'v3' : 'v2';
   const engOfAna = a => a === 'v1' ? 'pulsar' : a === 'v3' ? 'quasar53' : 'nova42';
   const RATE_V = 5;   // Version der Bewertung für Pulsar
-  const RV = e => e === 'pulsar' ? RATE_V : e === 'quasar54' ? 'q5-4-1' : e.startsWith('quasar') ? 'q5-3-' + e : 'b2-2-' + e;   // … für Nova und Quasar
+  const RV = e => (e === 'pulsar' ? RATE_V : e === 'quasar54' ? 'q5-4-1' : e.startsWith('quasar') ? 'q5-3-' + e : 'b2-2-' + e) + '|p1';   // … für Nova und Quasar
   const norm = e => e === 'v1' ? 'pulsar' : e === 'v2' ? 'nova41' : e === 'quasar51' || e === 'quasar52' ? 'quasar53' : ENGINES[e] ? e : null;   // 2.7: Quasar 5.1/5.2 → 5.3
   function globalEngine(game = 'rhythm') {
     const st = typeof Settings !== 'undefined' ? Settings.get() : {};
@@ -131,7 +131,11 @@ const SongLib = (() => {
   function tier(meta, game, override) { const r = rate(meta, game, override); return r ? tierOf(r.nps) : null; }
   function uses(meta, game) { return !meta.missing && (!meta.use || meta.use[game] !== false); }
   // Auswahl fürs Spielmenü
-  const engineChoices = game => [['auto', `wie eingestellt (${ENGINES[globalEngine(game)]})`]].concat(Object.keys(ENGINES).map(e => [e, ENGINES[e]]));
+  // Im Alltag reichen zwei: „genau“ und „einfacher“. Die älteren Erkennungen stehen unter „erweitert“.
+  const SIMPLE = { quasar53: '🎯 genau', quasar54: '🙂 einfacher (weniger Steine)' };
+  const engineName = e => SIMPLE[e] || ENGINES[e];
+  const engineChoices = game => [['auto', `wie eingestellt (${engineName(globalEngine(game))})`]].concat(Object.keys(SIMPLE).map(e => [e, SIMPLE[e]]),
+    [['group', 'Ältere Erkennungen']], Object.keys(ENGINES).filter(e => !SIMPLE[e]).map(e => [e, ENGINES[e]]));
   // Welche Versionen braucht ein Lied (je Spiel die eingestellte)?
   const needed = m => [...new Set(GAMES_E.map(g => engineFor(m, g)))];
   const missingRates = m => needed(m).filter(e => !(m.rates && m.rates[e] && m.rates[e].rv === RV(e)));
@@ -148,16 +152,28 @@ const SongLib = (() => {
     if (!m || m.missing) { runQueue(); return; }
     const want = missingRates(m), anas = [...new Set(want.map(anaOf))];
     if (!anas.length) { runQueue(); return; }
+    if (m.duration > MAX_SEC + 60) { await reject(id, TOO_LONG); runQueue(); return; }
     job = { id, title: m.title || 'Eigenes Lied', p: 0, engine: want[0] };
     const tell = () => window.dispatchEvent(new CustomEvent('songlib-progress', { detail: job }));
     tell();
     try {
       const buf = await loadBuffer(id);
-      const got = {};
+      const bad = soundCheck(buf); if (bad) throw new SongError(bad);
+      const got = {}; let noTrack = '';
       for (let k = 0; k < anas.length; k++) {
         const an = await analyze(id, buf, { engine: engOfAna(anas[k]), progress: p => { if (job) { job.p = (k + p) / anas.length; tell(); } } });
         // alle Versionen, die diese Analyse nutzen, gleich mit bewerten (dann geht Umschalten sofort)
-        for (const e of Object.keys(ENGINES).filter(x => anaOf(x) === anas[k])) got[e] = Object.assign(rateInfo(an, buf.duration, e), { rv: RV(e) });
+        for (const e of Object.keys(ENGINES).filter(x => anaOf(x) === anas[k])) {
+          got[e] = Object.assign(rateInfo(an, buf.duration, e), { rv: RV(e) });
+          // Planeten-Tanz: Die Stufe kommt aus den Tasten pro Sekunde der fertigen Strecke
+          try { const t = trackRate(m, an, buf.duration, e); if (t) { got[e].orbit = t.stage; got[e].kps = t.kps; } else got[e].orbit = 0; }
+          catch (err) { got[e].orbit = 0; }
+          await new Promise(r => setTimeout(r, 0));   // Seite bleibt bedienbar
+        }
+        // Reichen die Steine für ein Spiel? (gemessen im dichtesten Level)
+        const own = engineFor(m, 'rhythm'), e0 = anaOf(own) === anas[k] ? own : null;
+        if (e0 && stonesPerMin(an, buf.duration, e0) < MIN_STONES) throw new SongError(FEW_STONES);
+        const eo = engineFor(m, 'orbit'); if (got[eo] && !got[eo].orbit) noTrack = eo;
       }
       // v2.5: in die aktuelle Angabe schreiben – wurde inzwischen ein anderes Lied hinzugefügt, ist die Liste neu geladen
       // (sonst ging die Bewertung verloren); wurde das Lied entfernt, nichts mehr speichern
@@ -165,12 +181,14 @@ const SongLib = (() => {
       if (!live) await dropAnalyses(id);   // Lied inzwischen gelöscht: auch keine Reste behalten, kein „ist bereit“
       else {
         live.rates = Object.assign({}, live.rates, got);
+        if (noTrack) live.use = Object.assign({ rhythm: true }, live.use, { orbit: false });
         await tx('meta', 'readwrite', st => st.put(live));
       }
       if (live) window.dispatchEvent(new CustomEvent('songlib-done', { detail: { meta: live, engine: job.engine } }));
       window.dispatchEvent(new Event('songlib-rated'));
     } catch (e) {
-      if (metas.some(x => x.id === id)) window.dispatchEvent(new CustomEvent('songlib-done', { detail: { meta: m, error: String(e.message || e) } }));
+      // Lied lässt sich nicht erkennen: ganz entfernen und groß Bescheid sagen
+      if (metas.some(x => x.id === id) && !(e && e.name === 'StoreError')) await reject(id, e instanceof SongError ? e.message : NO_BEAT);
     }
     job = null; tell();
     runQueue();
@@ -178,13 +196,85 @@ const SongLib = (() => {
   // Lieder ohne (passende) Bewertung im Hintergrund neu bewerten
   function rateMissing() { metas.filter(x => !x.missing && missingRates(x).length).forEach(x => enqueue(x.id)); }
 
+  // ---------- Nur brauchbare Lieder annehmen ----------
+  class SongError extends Error {}
+  const MIN_SEC = 15, MAX_SEC = 15 * 60, MIN_STONES = 20;   // kürzestes und längstes Lied, Steine pro Minute
+  const TOO_LONG = 'Das Lied ist länger als 15 Minuten. Schneide es kürzer oder nimm ein anderes.';
+  const NO_BEAT = 'In diesem Lied wurde kein Takt gefunden.';
+  const FEW_STONES = 'In diesem Lied gibt es zu wenig Töne im Takt. Es kämen kaum Steine zum Tippen.';
+  const mmss = x => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, '0')}`;
+
+  // Länge laut Datei, ohne alles einzulesen (0 = unbekannt)
+  function headerLength(blob) {
+    return new Promise(resolve => {
+      const a = document.createElement('audio'), url = URL.createObjectURL(blob);
+      let t = 0;
+      const end = v => { clearTimeout(t); a.onloadedmetadata = a.onerror = null; a.removeAttribute('src'); URL.revokeObjectURL(url); resolve(isFinite(v) && v > 0 ? v : 0); };
+      t = setTimeout(() => end(0), 6000);
+      a.preload = 'metadata'; a.onloadedmetadata = () => end(a.duration); a.onerror = () => end(0);
+      a.src = url;
+    });
+  }
+  // Stille oder zu kurz? Gibt den Grund zurück (oder '')
+  function soundCheck(audio) {
+    if (audio.duration < MIN_SEC) return `Das Lied ist mit ${Math.max(1, Math.round(audio.duration))} Sekunden zu kurz. Es muss mindestens ${MIN_SEC} Sekunden lang sein.`;
+    const d = audio.getChannelData(0), d2 = audio.numberOfChannels > 1 ? audio.getChannelData(1) : d, step = Math.max(1, Math.floor(d.length / 400000));
+    let loud = 0, n = 0;
+    for (let i = 0; i < d.length; i += step) { n++; if (Math.abs(d[i]) > 0.004 || Math.abs(d2[i]) > 0.004) loud++; }
+    return loud < n * 0.02 ? 'In dieser Datei ist fast nichts zu hören.' : '';
+  }
+  // Steine pro Minute im dichtesten Level
+  function stonesPerMin(an, duration, render) {
+    if (!an || !an.beats || an.beats.length < 4) return 0;
+    return events(render === 'quasar54' ? refined(an) : an, 8, duration, { holds: false, render }).length / Math.max(0.25, duration / 60);
+  }
+  // Strecke für den Planeten-Tanz probeweise bauen: Tasten pro Sekunde → Stufe 1 bis 5
+  const STAGES = [1.5, 2, 2.6, 3.3];
+  function trackRate(m, an, duration, render) {
+    if (typeof Orbit === 'undefined' || !Orbit.songLevel) return null;
+    const cfg = Object.assign({ keys: 'jhfg' }, typeof Store !== 'undefined' ? Store.get('setup_orbit', {}) : {}, { diff: 'normal' });
+    const lv = Orbit.songLevel(m, render === 'quasar54' ? refined(an) : an, duration, cfg, { render, rate: 1 }), t = Orbit.build(lv, cfg);
+    if (!t || t.length < 12) return null;
+    const kps = (t.length - 1) / Math.max(1, t[t.length - 1].T - t[0].T);
+    return { kps: Math.round(kps * 100) / 100, stage: 1 + STAGES.filter(x => kps >= x).length };
+  }
+  // Datei einlesen und prüfen. Lange MP3s werden nach 15 Minuten abgeschnitten.
+  async function readSong(file) {
+    if (!file.size) throw new SongError('Die Datei ist leer.');
+    let blob = file, cut = false;
+    const len = await headerLength(file);
+    if (len > MAX_SEC + 1) {
+      if (!/\.mp3$/i.test(file.name || '') && !/mpeg|mp3/i.test(file.type || '')) throw new SongError(TOO_LONG);
+      blob = file.slice(0, Math.floor(file.size * MAX_SEC / len), file.type || 'audio/mpeg'); cut = true;
+    } else if (!len && file.size > 60e6) throw new SongError(TOO_LONG);
+    const buf = await blob.arrayBuffer();
+    let audio;
+    try { audio = await Sound.audio().decodeAudioData(buf.slice(0)); }
+    catch (e) { throw new SongError('Das ist keine Musikdatei. Nimm MP3, OGG oder WAV.'); }
+    if (audio.duration > MAX_SEC + 60) throw new SongError(TOO_LONG);
+    if (!cut && len && audio.duration < len * 0.85 - 1) throw new SongError(`Die Datei ist beschädigt: Von ${mmss(len)} Minuten lassen sich nur ${mmss(audio.duration)} abspielen.`);
+    const bad = soundCheck(audio); if (bad) throw new SongError(bad);
+    // Kurzer Fingerabdruck der Datei, um doppelte Lieder zu erkennen
+    const b = new Uint8Array(buf), st = Math.max(1, Math.floor(b.length / 20000)); let h = 2166136261;
+    for (let i = 0; i < b.length; i += st) h = Math.imul(h ^ b[i], 16777619) >>> 0;
+    return { buf, audio, cut, fp: `${b.length}-${h.toString(36)}` };
+  }
+  // Lied wieder aus allen Listen nehmen und Bescheid sagen (die Meldung wartet, bis kein Spiel läuft)
+  async function reject(id, reason) {
+    const m = metas.find(x => x.id === id);
+    try { await remove(id); } catch (e) { metas = metas.filter(x => x.id !== id); }
+    window.dispatchEvent(new CustomEvent('songlib-done', { detail: { meta: m || {}, rejected: reason } }));
+    window.dispatchEvent(new Event('songlib-rated'));
+  }
+
   async function add(file, info) {
-    const ac = Sound.audio();
-    const buf = await file.arrayBuffer();
-    // prüfen, ob die Datei abspielbar ist (geht schnell) – die Takt-Erkennung läuft danach im Hintergrund
-    const audio = await ac.decodeAudioData(buf.slice(0));
+    // prüfen, ob die Datei brauchbar ist – die Takt-Erkennung läuft danach im Hintergrund
+    const { buf, audio, cut, fp } = await readSong(file);
+    const twin = metas.find(m => !m.missing && (m.fp ? m.fp === fp : m.size === buf.byteLength && m.duration === Math.round(audio.duration)));
+    if (twin) throw new SongError(`Dieses Lied hast du schon: „${twin.title || 'Ohne Titel'}“.`);
     const id = 'c' + Date.now().toString(36);
-    const meta = Object.assign({ id, created: new Date().toISOString(), duration: Math.round(audio.duration), size: file.size, use: { rhythm: true, orbit: true } }, info);
+    info = Object.assign({}, info); for (const k of ['title', 'artist']) if (info[k]) info[k] = String(info[k]).slice(0, 120);
+    const meta = Object.assign({ id, created: new Date().toISOString(), duration: Math.round(audio.duration), size: buf.byteLength, fp, use: { rhythm: true, orbit: true } }, cut ? { cut: true } : {}, info);
     await tx('files', 'readwrite', s => s.put(new Blob([buf], { type: file.type || 'audio/mpeg' }), id));
     await tx('meta', 'readwrite', s => s.put(meta));
     await refresh();
@@ -193,11 +283,10 @@ const SongLib = (() => {
   // Datei zu einem Lied neu wählen (z. B. nach dem Einspielen einer Sicherung)
   async function attach(id, file) {
     const m = metas.find(x => x.id === id); if (!m) throw new Error('Lied nicht gefunden');
-    const buf = await file.arrayBuffer();
-    const audio = await Sound.audio().decodeAudioData(buf.slice(0));
+    const { buf, audio, fp } = await readSong(file);
     await tx('files', 'readwrite', s => s.put(new Blob([buf], { type: file.type || 'audio/mpeg' }), id));
     await dropAnalyses(id);
-    delete m.missing; m.duration = Math.round(audio.duration); m.size = file.size; m.rates = {};
+    delete m.missing; m.duration = Math.round(audio.duration); m.size = buf.byteLength; m.fp = fp; m.rates = {};
     await tx('meta', 'readwrite', s => s.put(m));
     await refresh();
     return m;
@@ -340,8 +429,9 @@ const SongLib = (() => {
   }
 
   async function loadBuffer(id) {
-    const blob = await tx('files', 'readonly', s => s.get(id));
-    if (!blob) throw new Error('Datei nicht gefunden');
+    let blob;
+    try { blob = await tx('files', 'readonly', s => s.get(id)); } catch (e) { throw Object.assign(new Error('Der Speicher ist gerade nicht erreichbar.'), { name: 'StoreError' }); }
+    if (!blob) throw new SongError('Die Musikdatei ist nicht mehr da.');
     return Sound.audio().decodeAudioData(await blob.arrayBuffer());
   }
 
@@ -1177,7 +1267,7 @@ const SongLib = (() => {
     return `Music: ${meta.title || 'Unbekannt'} by ${meta.artist || 'Unbekannt'}` + (meta.link ? `. Quelle: ${meta.link}` : '');
   }
 
-  return { close, dropAt, findDrop, findDrops, recordBest, bestOf, refresh, add, attach, update, remove, loadBuffer, analyze, events, rateInfo, stretch, creditOf, tier, rate, uses, engineFor, globalEngine, engineChanged, ENGINES, ENGINE_INFO, DEFAULT_ENGINE, engineChoices,
+  return { close, dropAt, findDrop, findDrops, recordBest, bestOf, refresh, add, attach, update, remove, loadBuffer, analyze, events, rateInfo, stretch, creditOf, tier, rate, uses, engineFor, globalEngine, engineChanged, ENGINES, ENGINE_INFO, SIMPLE, engineName, DEFAULT_ENGINE, engineChoices, reject, SongError, stonesPerMin, trackRate, mmss,
     exportMetas, importMetas, keepOnly, enqueue, get job() { return job; }, get queued() { return queue.slice(); },
     list: () => metas, playable: game => metas.filter(m => uses(m, game)), get: id => metas.find(m => m.id === id) };
 })();

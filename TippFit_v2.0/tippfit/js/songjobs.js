@@ -6,6 +6,19 @@
 //    bis man wieder im Menü ist – er stört also nie beim Tippen.
 // =====================================================================
 
+// Ist der Ton-Abgleich stark verstellt, passen Steine und Musik nicht mehr zusammen: vor dem Spiel darauf hinweisen
+const SyncHint = {
+  html(meta) {
+    const st = Settings.get(), a = Math.abs(st.latency || 0) > 100, b = meta && Math.abs(st.syncSong || 0) > 60;
+    return a || b ? `<p class="sync-hint" role="status">🎧 Der Ton-Abgleich ist verstellt (${a ? st.latency : st.syncSong} ms). Passen Musik und Spiel nicht zusammen? <button type="button" class="btn small secondary" data-syncreset>Zurücksetzen</button></p>` : '';
+  }
+};
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-syncreset]'); if (!b) return;
+  Settings.set({ latency: 0, syncSong: 0 });
+  b.parentElement.textContent = '✅ Zurückgesetzt. Einstellen kannst du ihn unter Einstellungen → Ton-Abgleich.';
+});
+
 (() => {
   const GAMES = ['balloon', 'reaction', 'rhythm', 'speed', 'lesson', 'race', 'words', 'orbit', 'flight', 'story', 'results'];
   const pending = [];
@@ -58,9 +71,18 @@
     });
     const tt = toast; setTimeout(() => { if (toast === tt) closeToast(); }, 15000);
   }
+  // Lieder, aus denen sich keine Steine machen lassen: große Meldung, das Lied ist schon aus allen Listen entfernt
+  function showRejected(list) {
+    App.modal(`<h2>🎵 ${list.length > 1 ? `${list.length} Lieder gehen` : 'Dieses Lied geht'} leider nicht</h2>
+      <ul class="song-bad">${list.map(x => `<li><b>„${escapeHTML(x.meta.title || 'Eigenes Lied')}“</b><br>${escapeHTML(x.rejected)}</li>`).join('')}</ul>
+      <p>${list.length > 1 ? 'Sie wurden' : 'Es wurde'} aus deiner Liste entfernt. Nimm am besten ein Lied mit deutlichem Schlagzeug oder klarer Melodie.</p>`,
+    [{ label: 'OK', cls: 'primary', esc: true }]);
+  }
   function closeToast() { if (toast) { toast.remove(); toast = null; } flush(); }
   function flush() {
     if (toast || inGame() || !pending.length || (App.isModalOpen && App.isModalOpen())) return;
+    const bad = pending.filter(x => x.rejected);
+    if (bad.length) { bad.forEach(x => pending.splice(pending.indexOf(x), 1)); showRejected(bad); return; }
     showToast(pending.shift());
   }
 

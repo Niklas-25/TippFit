@@ -241,13 +241,14 @@ const Orbit = (() => {
   // ---------- Eigene Strecken (Baukasten) ----------
   // Format: {id, name, bpm, style, w, steps: [[Schläge, Sonderfeld], …]}
   // Schläge = Abstand bis zum nächsten Feld (¼ bis 1¾), Sonderfeld gilt für das erreichte Feld.
+  const MAX_STEPS = 400;
   const BEATS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75];
   const PATTERNS = { 'jhj hjh': 'reiner + umgekehrter Griff (1-2-1 2-1-2)', 'jhj': 'reiner Griff (1-2-1)', 'hjh': 'umgekehrter Griff (2-1-2)', 'jh': 'abwechselnd (1-2)', 'jjhh': 'doppelt (1-1-2-2)', 'jjh hhj': 'Galopp (1-1-2 2-2-1)' };
   function cleanTrack(o) {
     if (!o || typeof o !== 'object') throw new Error('Das ist keine Strecke.');
     let steps;
     if (Array.isArray(o.steps)) {
-      steps = o.steps.slice(0, 400).map((st, i) => {
+      steps = o.steps.slice(0, MAX_STEPS).map((st, i) => {
         const b = +(Array.isArray(st) ? st[0] : st && st.b), m = Array.isArray(st) ? st[1] : st && st.m;
         if (!BEATS.includes(b)) throw new Error(`Kasten ${i + 1}: Abstand ${b} gibt es nicht.`);
         return [b, MODS[m] ? m : ''];
@@ -271,22 +272,36 @@ const Orbit = (() => {
     return { name: tr.name, bpm: tr.bpm, w: tr.w, r: tr.steps.map(st => st[0]), n: tr.steps.length, at, own: tr.id,
       world: { id: 'own', icon: '✏️', name: 'Eigene Strecke', style: tr.style }, no: 0 };
   }
+  // Gespeichert wird platzsparend: je Kasten eine Ziffer (Viertel-Schläge) und ein Buchstabe fürs Sonderfeld.
+  // So passen auch 1.024 lange Strecken in den Browser-Speicher.
+  const MOD_CH = { swirl: 'w', fast: 'f', slow: 's', swap: 't' }, CH_MOD = { w: 'swirl', f: 'fast', s: 'slow', t: 'swap' };
+  const pack = t => ({ id: t.id, name: t.name, bpm: t.bpm, style: t.style, w: t.w, p: t.steps.map(st => Math.round(st[0] * 4) + (MOD_CH[st[1]] || '')).join('') });
+  function unpack(t) {
+    if (!t || typeof t !== 'object') return null;
+    if (Array.isArray(t.steps)) return t;
+    if (typeof t.p !== 'string') return null;
+    return { id: t.id, name: t.name, bpm: t.bpm, style: t.style, w: t.w, steps: (t.p.match(/[1-7][wfst]?/g) || []).map(x => [+x[0] / 4, CH_MOD[x[1]] || '']) };
+  }
+  const storeTracks = list => Store.set('orbit_tracks', list.slice(0, MAX_TRACKS).map(pack));
   function tracks() {
     let list = Store.get('orbit_tracks', null);
-    if (!Array.isArray(list)) {
+    if (Array.isArray(list)) return list.map(unpack).filter(Boolean);
+    {
       list = [];
       const old = Store.get('orbit_custom', null);   // v22: eine Winkel-Strecke → in die Liste übernehmen
       if (old && Array.isArray(old.raw)) try { list.push(cleanTrack({ name: old.name, bpm: old.bpm, style: old.style, path: old.raw })); } catch (e) {}
-      Store.set('orbit_tracks', list);
+      storeTracks(list);
     }
     return list;
   }
   function saveTrack(tr) {
     const list = tracks().filter(x => x.id !== tr.id);
+    if (list.length >= MAX_TRACKS) return false;   // voll: Der Baukasten fragt, welche Strecke weg soll
     list.unshift(tr);
-    Store.set('orbit_tracks', list.slice(0, 30));
+    storeTracks(list);
+    return true;
   }
-  function deleteTrack(id) { Store.set('orbit_tracks', tracks().filter(x => x.id !== id)); }
+  function deleteTrack(id) { storeTracks(tracks().filter(x => x.id !== id)); }
 
   // Alte Winkel-Liste (Version 22) lesen: {"bpm":90,"path":[0,0,90,90,0,45,0]}
   function parseCustom(text) {
@@ -736,12 +751,14 @@ const Orbit = (() => {
   }
 
   // ---------- Spiel-Einstellungen ----------
+  // Level, in denen die 3. und 4. Taste drankommen (Tausch-Felder)
+  const hasSwap = l => !!(l.every && l.every.swap) || Object.values(l.at || {}).includes('swap');
   const OPT_LEVEL = () => {
     const prog = Store.get('orbit_progress', {});
     const out = [];
     WORLDS.forEach(w => {
       out.push(['group', `${w.icon} ${w.name}`]);
-      w.levels.forEach(l => { const p = prog[l.no], open = unlocked(l.no); out.push([String(l.no), `${open ? '' : '🔒 '}${l.no}. ${l.name} · ${l.bpm} BPM${p ? ' · ' + '⭐'.repeat(p.stars) : ''}`, !open]); });
+      w.levels.forEach(l => { const p = prog[l.no], open = unlocked(l.no); out.push([String(l.no), `${open ? '' : '🔒 '}${l.no}. ${l.name}${hasSwap(l) ? ' 🔀' : ''} · ${l.bpm} BPM${p ? ' · ' + '⭐'.repeat(p.stars) : ''}`, !open]); });
     });
     const own = tracks();
     if (own.length) { out.push(['group', '✏️ Eigene Strecken']); own.forEach(t => out.push(['own:' + t.id, `✏️ ${t.name} (${t.steps.length} Felder · ${t.bpm} BPM)`])); }
@@ -815,16 +832,16 @@ const Orbit = (() => {
   if (typeof Games !== 'undefined') Games.register('orbit', {
     title: 'Planeten-Tanz', icon: '🪐', usesKeys: true, minKeys: 2, maxKeys: 4, noRandom: true,
     defaultPreset: 'orb-jh', presets: PRESETS, afterToggle, decorate, syncState,
-    pickerInfo: 'Klicke 2 Tasten an (oder drück sie auf deiner Tastatur). Bei einer Taste aus der oberen oder unteren Reihe wird die passende Grundreihen-Taste vorgeschlagen. Eine 3. und 4. Taste kommen auf den 🔀-Feldern. Die Felder im Spiel haben dieselbe Farbe wie die Taste.',
+    pickerInfo: 'Klicke 2 Tasten an (oder drück sie auf deiner Tastatur). Bei einer Taste aus der oberen oder unteren Reihe wird die passende Grundreihen-Taste vorgeschlagen. Eine 3. und 4. Taste kommen auf den 🔀-Feldern: Level mit solchen Feldern haben in der Level-Liste ein 🔀. Die Felder im Spiel haben dieselbe Farbe wie die Taste.',
     hintKeys: st => keyList(st).join(''),
     validate,
     lead: 'Zwei Planeten tanzen umeinander. Kommt der kreisende Planet über dem nächsten Feld an, drückst du die Taste, die darauf steht. ' +
       'Der <b>schrumpfende Ring</b> zeigt dir, wann es so weit ist, die gestrichelte Linie, wohin der Planet fliegt. ' +
       'Kurven machen den Rhythmus: geradeaus = 1 Schlag, enge Kurve = ½ Schlag, weite Kurve = 1½ Schläge. ' +
-      'Verpasst? Das kostet ein Herz. Der Planet dreht eine Extra-Runde und du versuchst es nochmal.',
+      '<b>Zu früh, falsch oder verpasst kostet ein Herz.</b> Der Planet dreht eine Extra-Runde und du versuchst es nochmal.',
     options: [
       { id: 'level', type: 'select', label: 'Level', def: '1', choices: OPT_LEVEL,
-        note: '35 Level in 6 Welten. Die Level bauen aufeinander auf: Ein Level wird frei, sobald du das davor einmal geschafft hast – egal mit welchen Tasten. Jedes Level ist eine eigene Runde mit eigener Auswertung. Eigene Strecken baust du im Baukasten. Ganz unten stehen deine eigenen Lieder (hinzufügen unter Einstellungen → Eigene Lieder): Dort drückst du immer auf dem Bass, der Planet folgt dem Tempo des Lieds.' },
+        note: '35 Level in 6 Welten. 🔀 heißt: Hier wechselst du die Finger, die 3. und 4. Taste kommen dran. Die Level bauen aufeinander auf: Ein Level wird frei, sobald du das davor einmal geschafft hast – egal mit welchen Tasten. Jedes Level ist eine eigene Runde mit eigener Auswertung. Eigene Strecken baust du im Baukasten. Ganz unten stehen deine eigenen Lieder (hinzufügen unter Einstellungen → Eigene Lieder): Dort drückst du immer auf dem Bass, der Planet folgt dem Tempo des Lieds.' },
       { id: 'engine', type: 'select', label: '🎧 Takt-Erkennung für eigene Lieder', short: 'Erkennung', def: 'auto', showIf: st => String(st.level).startsWith('song:'),
         choices: () => typeof SongLib !== 'undefined' ? SongLib.engineChoices('orbit') : [['auto', 'wie eingestellt']],
         note: 'Gilt nur für Planeten-Tanz (Takt-Tasten stellst du getrennt ein). „Wie eingestellt“ nimmt, was unter Einstellungen → Eigene Lieder gewählt ist (dort auch je Lied). Pulsar und Nova 4.1 bauen die Strecke wie bisher. Nova 4.2 wechselt zwischen schnellen Abschnitten (viele Felder hintereinander) und ruhigen Phasen mit mehr Kurven. Nova 4.3 ist noch verspielter: auch schräge Schritte, die Strecke schlängelt sich. 🌀 Quasar 5.3 (Standard): Felder nur auf echten Tönen, schnelle Stellen schnell (Zickzack mit Wirbeln statt Kreisen), ruhige Stellen ruhig, bei kräftigen Drops wackelt es kurz. Schon erkannte Lieder bleiben gespeichert – Umschalten geht sofort.' },
@@ -837,7 +854,7 @@ const Orbit = (() => {
         note: 'So stark ändern die Hasen- und Schildkröten-Felder das Tempo. „Turbo“ wird frei, wenn du alle Level der Welt „Hase und Schildkröte“ geschafft hast.' },
       { id: 'diff', type: 'seg', label: 'Wie streng?', short: 'Strenge', def: 'normal',
         choices: [['easy', '🌱 locker – Herzen gehen nie aus'], ['normal', '🙂 normal – 5 Herzen'], ['hard', '🔥 Profi – 1 Herz, enges Zeitfenster']],
-        note: 'Ein verpasstes Feld kostet ein Herz – der Planet dreht eine Extra-Runde und du bekommst eine neue Chance. Sind alle Herzen weg, beginnt das Level von vorn. Eine falsche Taste zählt als Fehler, du darfst sie aber noch im Zeitfenster verbessern. Alle 16 Treffer in Folge gibt es ein Herz zurück.' },
+        note: 'Zu früh, falsch oder verpasst kostet ein Herz (bei „locker“ nicht). Bei einem verpassten Feld dreht der Planet eine Extra-Runde und du bekommst eine neue Chance. Sind alle Herzen weg, beginnt das Level von vorn. Eine falsche Taste zählt als Fehler, du darfst sie aber noch im Zeitfenster verbessern. Alle 16 Treffer in Folge gibt es ein Herz zurück.' },
       { id: 'p1', type: 'custom', label: 'Planet 1', def: 'c-blue', render: (g, st, sv) => OrbitPlanets.picker(g, st, sv, 'p1', 'Planet 1', 'c-blue'),
         note: 'Mische frei: Planet 1 und Planet 2 kannst du beliebig kombinieren – alle sind gleich groß. Weitere Planeten, Sonnen und Spaß-Designs gibt es im 🪙 Shop (Bereich „Planeten“), einige nur als Belohnung im Spiel.' },
       { id: 'p2', type: 'custom', label: 'Planet 2', def: 'c-red', render: (g, st, sv) => OrbitPlanets.picker(g, st, sv, 'p2', 'Planet 2', 'c-red') },
@@ -956,7 +973,10 @@ const Orbit = (() => {
       App.setKeyHandler(null);
       start(Object.assign({}, c, { level: lv }));
     } catch (e) {
-      say('🎧 Das hat nicht geklappt', `<p>${escapeHTML(e && e.message || 'Das Lied konnte nicht geladen werden.')}</p>`, true);
+      if (loadTok !== tok) return;
+      if (e instanceof SongLib.SongError) SongLib.reject(id, e.message);   // Datei fehlt oder ist unbrauchbar: aus der Liste nehmen
+      else if (e && e.name !== 'StoreError' && SongLib.get(id)) SongLib.update(id, { use: Object.assign({ rhythm: true }, meta.use, { orbit: false }) });
+      say('🎧 Das hat nicht geklappt', `<p>${escapeHTML(e && e.message || 'Das Lied konnte nicht geladen werden.')}</p><p>Das Lied wird im Planeten-Tanz nicht mehr angeboten.</p>`, true);
     }
   }
 
@@ -965,6 +985,7 @@ const Orbit = (() => {
     if (typeof cfg.level === 'string' && cfg.level.startsWith('song:')) { startSong(cfg); return; }
     loadTok = null;
     setupCanvas();
+    if (Sound.ensureClock) Sound.ensureClock();
     const lv = levelByNo(cfg.level) || LEVELS[0];
     const maxLives = cfg.diff === 'hard' ? 1 : 5;
     s = {
@@ -988,7 +1009,7 @@ const Orbit = (() => {
     App.showOverlay('orbit', `${lv.world.icon} ${lv.no ? 'Level ' + lv.no : lv.songId ? 'Eigenes Lied' : 'Eigene Strecke'}: ${escapeHTML(lv.name)}`,
       `<p>Drück die Taste auf dem nächsten Feld (${chips}), sobald der kreisende Planet darüber ist. Jedes Feld hat die Farbe seiner Taste.</p>
        <p class="orb-how"><span>⭕ Der Ring schrumpft – ist er so groß wie das Feld: <b>jetzt!</b></span><span>┅ Die gestrichelte Linie zeigt, wohin der Planet fliegt.</span><span>${lv.songId ? (String(lv.render).startsWith('quasar') ? '🎧 Die Felder liegen auf echten Tönen des Lieds – schnelle Stellen sind schnell.' : '🎧 Die Felder liegen auf dem Bass.') + ' Verpasst? Das Lied wartet nicht – weiter geht es mit dem nächsten Feld.' : '↻ Verpasst? Der Planet dreht eine Extra-Runde.'}</span></p>
-       <p class="muted">${lv.songId ? 'Der Planet wird mit dem Lied schneller und langsamer (🐇/🐢).' : 'Erst zählen 4 Klicks ein.'} ${cfg.diff === 'easy' ? 'Locker-Modus: Herzen gehen nie aus.' : ''}</p>`,
+       <p class="muted">${lv.songId ? 'Der Planet wird mit dem Lied schneller und langsamer (🐇/🐢).' : 'Erst zählen 4 Klicks ein.'} ${cfg.diff === 'easy' ? 'Locker-Modus: Herzen gehen nie aus.' : cfg.diff === 'hard' ? '<b>Du hast 1 Herz. Zu früh, falsch oder verpasst: Das Level beginnt von vorn.</b>' : '<b>Du hast 5 Herzen. Zu früh, falsch oder verpasst kostet eins.</b>'}</p>${SyncHint.html(lv.songId ? lv.meta || {} : null)}`,
       () => { App.hideOverlay('orbit'); go(); }, () => { finish(true, 'menu'); }, "Los geht's! ▶", '◀ Spielmenü');
     cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
   }
@@ -1090,6 +1111,7 @@ const Orbit = (() => {
     const { win, early } = windows(k);
     const want = tile.key;
     KeyStats.key('orbit', want, key);
+    if (dt < -early && s.cur === 0) { float(s.tiles[k], 'gleich geht es los', '#8fd3ff', 0.8); return; }   // Mitklopfen beim Einzählen zählt nicht
     if (dt < -early) { // viel zu früh
       s.counts.stray++; s.attempt.stray++;
       if (Play.hit(false)) return;
@@ -1546,6 +1568,6 @@ const Orbit = (() => {
   // nur für automatische Tests
   window.__orbitState = () => s;
 
-  return { songLevel, LEVELS, WORLDS, MODS, STYLES, BEATS, PATTERNS, build, timeAtBeat, parseCustom, cleanTrack, trackLevel, tracks, saveTrack, deleteTrack, keySet, play,
+  return { songLevel, LEVELS, WORLDS, MODS, STYLES, BEATS, PATTERNS, build, timeAtBeat, parseCustom, cleanTrack, trackLevel, tracks, storeTracks, saveTrack, deleteTrack, MAX_STEPS, keySet, play,
     drawBg, palette, roundRect, levelCount: () => LEVELS.length, SKIN_IDS: Object.keys(SK) };
 })();
