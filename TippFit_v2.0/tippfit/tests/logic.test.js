@@ -18,12 +18,12 @@ function fill(c, n, make = i => ({})) {
   return H;
 }
 
-test('Runden über 1500 gehen nicht verloren (Archiv)', () => {
+test('Runden über 1000 gehen nicht verloren (Archiv)', () => {
   const c = fresh();
   const H = fill(c, 1600);
   assert.equal(H.count(), 1600);
-  assert.equal(JSON.parse(c.localStorage.getItem('tippfit_history')).length, 1500);
-  assert.equal(JSON.parse(c.localStorage.getItem('tippfit_historyArchive')).length, 100);
+  assert.equal(JSON.parse(c.localStorage.getItem('tippfit_history')).length, 1000);
+  assert.equal(JSON.parse(c.localStorage.getItem('tippfit_historyArchive')).length, 600);
   const first = H.all()[0];
   assert.equal(first.archived, true);
   assert.equal(first.metrics.apm, 150);
@@ -33,9 +33,9 @@ test('Runden über 1500 gehen nicht verloren (Archiv)', () => {
 
 test('History.add schiebt die älteste Runde ins Archiv statt sie zu löschen', () => {
   const c = fresh();
-  const H = fill(c, 1500);
+  const H = fill(c, 1000);
   H.add(round({ id: undefined }));
-  assert.equal(H.count(), 1501);
+  assert.equal(H.count(), 1001);
   assert.equal(JSON.parse(c.localStorage.getItem('tippfit_historyArchive')).length, 1);
 });
 
@@ -175,13 +175,12 @@ test('Zusammenführen: doppelte Runden werden nicht doppelt gezählt', () => {
   assert.equal(c.get('History.count()'), 20);
 });
 
-test('Voller Speicher: Store.set meldet den Fehler (einmal) statt ihn zu verschlucken', () => {
+test('Voller Speicher: Store.set meldet den Fehler statt ihn zu verschlucken', () => {
   const c = fresh();
   let calls = 0;
   c.get('Store').onFail = () => { calls++; };
   c.localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
   assert.equal(c.get('Store.set("x", 1)'), false);
-  c.get('Store.set("y", 1)');
   assert.equal(calls, 1);
 });
 

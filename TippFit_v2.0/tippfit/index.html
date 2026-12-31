@@ -29,6 +29,7 @@
   <link rel="stylesheet" href="css/v26.css">
   <link rel="stylesheet" href="css/v30.css">
   <link rel="stylesheet" href="css/v31.css">
+  <link rel="stylesheet" href="css/v101.css">
 </head>
 <body data-screen="home">
   <div id="theme-fx" aria-hidden="true"></div>
@@ -415,9 +416,11 @@
       </div>
       <div id="res-hero" class="hidden"></div>
       <div id="res-record" class="new-record hidden"></div>
+      <div id="res-notice" class="res-notice hidden" role="status"></div>
       <div id="res-short" class="short-note hidden"></div>
       <div id="res-achievements" class="hidden"></div>
       <div id="res-coins" class="res-coins hidden"></div>
+      <p id="res-backup" class="res-backup hidden"></p>
       <div id="res-stats" class="stats"></div>
       <div id="res-review" class="panel review-panel hidden"><h3>📝 Korrektur</h3><div id="res-review-body"></div></div>
       <div class="result-cols">
@@ -535,7 +538,7 @@
         <div class="profile-form">
           <h2 id="prof-hello">Mein Profil</h2>
           <label>Dein Name <span class="req">(Pflicht)</span>
-            <input id="prof-name" class="field" maxlength="40" placeholder="Vor- und Nachname" autocomplete="off"></label>
+            <input id="prof-name" class="field" maxlength="40" placeholder="Vorname oder Spitzname" autocomplete="off"></label>
           <label>Deine Klasse <span class="opt">(freiwillig)</span>
             <input id="prof-class" class="field" maxlength="12" placeholder="z. B. 6b" autocomplete="off"></label>
           <div class="profile-actions"><button class="btn primary" id="prof-save">💾 Speichern</button></div>
@@ -563,7 +566,9 @@
           <div class="btn-row">
             <button class="btn primary" id="prof-export">💾 Fortschritt sichern</button>
             <button class="btn secondary" id="prof-import">📂 Fortschritt einspielen</button>
+            <button class="btn secondary" id="prof-logout">🚪 Sichern und abmelden</button>
           </div>
+          <p class="muted small-note"><button class="link-btn" id="prof-paste">Sicherung als Text einfügen</button> <button class="link-btn hidden" id="prof-rounds-file">📥 Ältere Runden als Datei herunterladen</button></p>
         </div>
         <div class="panel">
           <h3>📊 Lernstand (letzte 30 Tage)</h3>
@@ -614,6 +619,7 @@
           <div class="coin-tile"><span>⌨️</span><b>300 Anschläge</b><em>= 🪙 1</em><small>richtige Anschläge in jeder Runde, in jedem Spiel</small></div>
           <div class="coin-tile"><span>🏆</span><b>Neuer Rekord</b><em>+ 🪙 1</em><small>dein persönlicher Bestwert</small></div>
           <div class="coin-tile"><span>🏅</span><b>Jeder Erfolg</b><em>+ 🪙 1</em><small>siehe 🏅 Erfolge</small></div>
+          <div class="coin-tile"><span>📘</span><b>Lektion geschafft</b><em>+ 🪙 3</em><small>beim ersten Mal, für jede Lektion</small></div>
           <div class="coin-tile"><span>📅</span><b>20 Min. am Tag</b><em>+ 🪙 2</em><small>für jeden Übungstag</small></div>
         </div>
         <h4>🎯 Genau tippen zählt:</h4>
@@ -625,7 +631,7 @@
           <div class="l4"><b>ab 98 %</b><span>× 1,2 ⭐</span></div>
         </div>
         <p class="coin-example">📝 <b>Beispiel:</b> Eine Ballon-Runde mit 900 richtigen Anschlägen und 96 % Genauigkeit bringt 900 ÷ 300 × 1 = <b>3 Münzen</b>. Mit 98 % wären es 3,6.</p>
-        <p class="muted">⚡ Bei der Blitz-Reaktion zählt jeder Treffer 4-fach (dort tippt man weniger Buchstaben pro Minute). So sind alle Spiele gleich viel wert – der einzige Trick ist gutes, regelmäßiges Üben. Designs, Sounds und Hintergründe aus den Erfolgen gibt es weiterhin durch Leistung.</p>
+        <p class="muted">⚡ Bei der Blitz-Reaktion zählt jeder Treffer doppelt (dort tippt man weniger Buchstaben pro Minute), auch Planeten-Tanz, Takt-Tasten und Lektionen haben einen kleinen Ausgleich. So sind alle Spiele gleich viel wert – der einzige Trick ist gutes, regelmäßiges Üben. Designs, Sounds und Hintergründe aus den Erfolgen gibt es weiterhin durch Leistung.</p>
       </details>
       <div id="shop-tabs" class="shop-cats" role="tablist" aria-label="Bereiche im Shop"></div>
       <div class="panel shop-panel">
@@ -834,6 +840,7 @@
   <script src="lib/pdf-fonts.js"></script>
   <!-- Grundlagen -->
   <script src="js/storage.js"></script>
+  <script src="js/tools.js"></script>
   <script src="js/sound.js"></script>
   <script src="js/soundpacks.js"></script>
   <script src="js/app.js"></script>

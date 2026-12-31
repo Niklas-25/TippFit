@@ -14,7 +14,9 @@
 const Shop = (() => {
   const $ = id => document.getElementById(id);
   const COIN_KEYS = 300, DAY_BONUS = 2, DAY_MINUTES = 20;
-  const MODE_FACTOR = { reaction: 4, orbit: 4 };
+  // Ausgleich, damit eine Minute Üben überall ungefähr gleich viel bringt (gemessen: 0,3 bis 0,4 Münzen je Minute)
+  const MODE_FACTOR = { reaction: 2, orbit: 1.4, rhythm: 1.3, lesson: 1.3, weak: 1.3 };
+  const LESSON_FIRST = 3;   // jede Lektion, die zum ersten Mal geschafft ist
 
   // ---------- Artikel ----------
   const AVATAR_LIST = ['🦊', '🐼', '🐸', '🐱', '🐶', '🐧', '🦁', '🐯', '🐨', '🐵', '🦉', '🐢', '🦄', '🐙', '🐝', '🦋', '🐳', '🦩',
@@ -133,25 +135,43 @@ const Shop = (() => {
 
   // ---------- Münzen ----------
   function accFactor(acc) { return acc >= 98 ? 1.2 : acc >= 95 ? 1 : acc >= 90 ? 0.8 : acc >= 80 ? 0.5 : 0; }
-  function forRound(r) {
+  function coinsOf(r) {
+    if (r.extra && r.extra.noScore) return 0;
     const keys = (r.extra && r.extra.keys) || 0;
     const acc = typeof r.metrics.acc === 'number' ? r.metrics.acc : typeof r.metrics.hitRate === 'number' ? r.metrics.hitRate : 100;
     let c = keys * (MODE_FACTOR[r.mode] || 1) * accFactor(acc) / COIN_KEYS;
     if (r.newRecords && r.newRecords.length) c += 1;
     return Math.round(c * 10) / 10;
   }
+  const forRound = coinsOf;
+  // Einmal ausrechnen und merken, bis eine Runde dazukommt (vorher rechnete jede Karte im Shop alles neu)
   function dayBonusDays() {
-    const per = {};
-    for (const r of History.all()) { const d = new Date(r.date).toDateString(); per[d] = (per[d] || 0) + (r.seconds || 0); }
-    return Object.values(per).filter(sec => sec >= DAY_MINUTES * 60).length;
+    return History.sum().days + History.memo('coinDays', list => {
+      const per = {};
+      for (const r of list) { const d = new Date(r.date).toDateString(); per[d] = (per[d] || 0) + (r.seconds || 0); }
+      return Object.values(per).filter(sec => sec >= DAY_MINUTES * 60).length;
+    });
   }
+  function lessonBonus() { return LESSON_FIRST * Object.entries(Store.get('lessonProgress', {})).filter(([k, p]) => k !== 'training' && p && p.stars >= 1).length; }
   function earned() {
-    const rounds = History.all().reduce((a, r) => a + forRound(r), 0);
-    return rounds + Achievements.count() + dayBonusDays() * DAY_BONUS;
+    const rounds = History.memo('coins', list => list.reduce((a, r) => a + coinsOf(r), 0)) + History.sum().coins;
+    return Math.round((rounds + Achievements.count() + dayBonusDays() * DAY_BONUS + lessonBonus()) * 10) / 10;
   }
   function purchases() { return Store.get('purchases', {}); }
   function spent() { const p = purchases(); return ITEMS.filter(i => p[i.id]).reduce((a, i) => a + i.price, 0); }
   function balance() { return Math.max(0, Math.floor(earned() - spent())); }
+
+  // Beim Zusammenführen: Käufe aus der Datei nur übernehmen, solange die gemeinsamen Münzen dafür reichen –
+  // so kann niemand dieselben Münzen auf zwei Rechnern ausgeben. Gibt die Artikel zurück, die nicht passten.
+  function mergePurchases(incoming) {
+    const p = Object.assign({}, purchases()), left = [];
+    for (const k in incoming) if (p[k] && incoming[k] < p[k]) p[k] = incoming[k];
+    const cost = q => ITEMS.filter(i => q[i.id]).reduce((a, i) => a + i.price, 0), have = earned();
+    const fresh = Object.keys(incoming).filter(k => !p[k]).sort((a, b) => (incoming[a] < incoming[b] ? -1 : 1));
+    for (const k of fresh) { const q = Object.assign({}, p, { [k]: incoming[k] }), it = ITEMS.find(i => i.id === k); if (!it) continue; if (it.price && cost(q) > have) left.push(it); else p[k] = incoming[k]; }
+    Store.set('purchases', p);
+    return left;
+  }
 
   // ---------- Besitz ----------
   function itemFor(type, ref, game) { return ITEMS.find(i => i.type === type && i.ref === ref && (!game || i.game === game)); }
@@ -353,6 +373,6 @@ const Shop = (() => {
     refreshChip();
   }
 
-  return { init, ITEMS, openPreview, forRound, earned, balance, owns, ownsRef, isShopItem, itemFor, buy, use, refreshChip, render,
-    RULES: { COIN_KEYS, DAY_BONUS, DAY_MINUTES } };
+  return { init, ITEMS, openPreview, forRound, coinsOf, mergePurchases, earned, balance, owns, ownsRef, isShopItem, itemFor, buy, use, refreshChip, render,
+    RULES: { COIN_KEYS, DAY_BONUS, DAY_MINUTES, LESSON_FIRST } };
 })();

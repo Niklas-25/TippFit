@@ -20,6 +20,8 @@ function fakeStorage() {
 }
 
 function load(files) {
+  // tools.js wird fast überall gebraucht (Genauigkeit, erlaubte Zeichen)
+  if (files.includes('js/storage.js') && !files.includes('js/tools.js')) { files = files.slice(); files.splice(files.indexOf('js/storage.js') + 1, 0, 'js/tools.js'); }
   const noop = () => {};
   const el = () => ({ style: {}, classList: { add: noop, remove: noop, toggle: noop, contains: () => false }, dataset: {}, appendChild: noop,
     addEventListener: noop, setAttribute: noop, querySelector: () => null, querySelectorAll: () => [], getContext: () => null, remove: noop });

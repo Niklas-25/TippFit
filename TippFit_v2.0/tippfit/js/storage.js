@@ -15,38 +15,86 @@ const PREVIEW = (() => {
 })();
 const PREVIEW_MEM = new Map();
 
+// Darf diese Seite überhaupt speichern? (Cookies/Website-Daten gesperrt → nur im Arbeitsspeicher weiterarbeiten)
+const STORE_BLOCKED = (() => {
+  if (PREVIEW) return false;
+  try {
+    const L = window.localStorage; if (!L) return true;
+    try { L.setItem('tippfit_probe', '1'); L.removeItem('tippfit_probe'); return false; }
+    catch (e) { return L.length === 0; }   // leer und trotzdem nicht beschreibbar = gesperrt; sonst ist er nur voll
+  } catch (e) { return true; }
+})();
+
 const Store = {
+  mem: PREVIEW || STORE_BLOCKED ? PREVIEW_MEM : null,
+  blocked: STORE_BLOCKED,
+  raw(key) { try { return localStorage.getItem('tippfit_' + key); } catch (e) { return null; } },
+  // fallback bestimmt auch die Art: Steht statt einer Liste oder eines Objekts etwas anderes im Speicher, ist der
+  // Eintrag kaputt. Er wird dann einmal als Kopie („kaputt_…“) aufgehoben und der Ersatzwert benutzt.
   get(key, fallback) {
-    if (PREVIEW && PREVIEW_MEM.has(key)) return JSON.parse(PREVIEW_MEM.get(key));
-    try {
-      const v = localStorage.getItem('tippfit_' + key);
-      return v === null ? fallback : JSON.parse(v);
-    } catch (e) {
-      return fallback;
+    let v = null;
+    if (Store.mem && Store.mem.has(key)) { try { v = JSON.parse(Store.mem.get(key)); } catch (e) { v = null; } }
+    else if (!Store.blocked) {
+      const t = Store.raw(key);
+      if (t === null) return fallback;
+      try { v = JSON.parse(t); } catch (e) { Store.broken(key, t); return fallback; }
+      if (v === null) return fallback;
+      if (Array.isArray(fallback) ? !Array.isArray(v) : fallback && typeof fallback === 'object' && (typeof v !== 'object' || Array.isArray(v))) { Store.broken(key, t); return fallback; }
+      return v;
     }
+    return v === null || v === undefined ? fallback : v;
   },
-  // Gibt true zurück, wenn gespeichert wurde. Ist der Speicher voll, wird Store.onFail einmal aufgerufen
-  // (main.js zeigt dann einen Hinweis), statt den Fehler still zu verschlucken.
-  set(key, value) {
+  broken(key, text) {
+    if (Store.mem || Store.raw('kaputt_' + key) !== null) return;
+    try { localStorage.setItem('tippfit_kaputt_' + key, text); } catch (e) { /* kein Platz für die Kopie */ }
+  },
+  // Emojis und andere besondere Zeichen umschreiben (\uXXXX): Sonst braucht der ganze Text in manchen Browsern doppelt so viel Platz
+  text: v => JSON.stringify(v).replace(/[\u0100-\uffff]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')),
+  // Schreibt ohne Rückfragen. false = passt nicht hinein
+  write(key, value) {
     if (key === 'history' || key === 'historyArchive') History.forget();
-    if (PREVIEW) { PREVIEW_MEM.set(key, JSON.stringify(value)); return true; }
-    try { localStorage.setItem('tippfit_' + key, JSON.stringify(value)); return true; }
-    catch (e) {
-      if (!Store._failed && typeof Store.onFail === 'function') { Store._failed = true; try { Store.onFail(key, e); } catch (x) {} }
-      return false;
-    }
+    if (Store.mem) { Store.mem.set(key, JSON.stringify(value)); return true; }
+    try { localStorage.setItem('tippfit_' + key, Store.text(value)); return true; } catch (e) { return false; }
+  },
+  // Gibt true zurück, wenn gespeichert wurde. Ist der Speicher voll, werden zuerst alte Runden platzsparender
+  // abgelegt und es wird noch einmal versucht. Hilft das nicht, meldet Store.onFail das Problem.
+  set(key, value) {
+    if (Store.write(key, value)) return true;
+    if (typeof History !== 'undefined' && key !== 'history' && key !== 'historyArchive' && History.makeRoom() && Store.write(key, value)) return true;
+    Store.full = true;
+    if (typeof Store.onFail === 'function') { try { Store.onFail(key); } catch (x) {} }
+    return false;
   },
   remove(key) {
     if (key === 'history' || key === 'historyArchive') History.forget();
-    if (PREVIEW) { PREVIEW_MEM.set(key, 'null'); return; }
+    if (Store.mem) { Store.mem.set(key, 'null'); return; }
     try { localStorage.removeItem('tippfit_' + key); } catch (e) {}
   },
-  onFail: null, _failed: false
+  // Alle TippFit-Einträge (für Rücksicherung vor dem Einspielen und fürs Abmelden)
+  keys() {
+    if (Store.mem) return [...Store.mem.keys()];
+    const out = [];
+    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('tippfit_')) out.push(k.slice(8)); } } catch (e) {}
+    return out;
+  },
+  snapshot() { const o = {}; Store.keys().forEach(k => { o[k] = Store.mem ? Store.mem.get(k) : Store.raw(k); }); return o; },
+  restore(snap) {
+    Store.keys().forEach(k => { if (!(k in snap)) Store.remove(k); });
+    let ok = true;
+    if (Store.mem) for (const k in snap) Store.mem.set(k, snap[k]);
+    else {
+      for (const k of ['history', 'historyArchive']) try { localStorage.removeItem('tippfit_' + k); } catch (e) {}   // erst Platz schaffen
+      for (const k in snap) try { localStorage.setItem('tippfit_' + k, snap[k]); } catch (e) { ok = false; }
+    }
+    History.forget();
+    return ok;
+  },
+  onFail: null, full: false
 };
 
 // ---------- Einstellungen ----------
 const Settings = {
-  defaults: { theme: 'system', music: 50, sfx: 70, sfxPack: 'classic', latency: 0, dailyGoal: 20, bgm: 'off', motion: 'on', perf: 'off', perfDetail: 50, perfFps: 30, bgInGame: 'off', liveSky: 'off', beatEngine: 'quasar53', beatEngineOrbit: 'quasar53', syncSong: 0 },
+  defaults: { theme: 'system', music: 50, sfx: 70, sfxPack: 'classic', latency: 0, dailyGoal: 20, bgm: 'off', motion: 'on', perf: 'off', perfDetail: 50, perfFps: 30, bgInGame: 'off', liveSky: 'off', beatEngine: 'quasar53', beatEngineOrbit: 'quasar53', syncSong: 0, clickGuard: 400, autoLevel: 'on', keyboardLayout: 'de', orbitMaxSpeed: 'open' },
   // Animationen im Menü: 'on' (Standard), 'off' oder 'system' (wie „Bewegung reduzieren“ im Betriebssystem)
   motionOff() { const m = this.get().motion; return m === 'off' || (m === 'system' && matchMedia('(prefers-reduced-motion: reduce)').matches); },
   get() {
@@ -132,6 +180,12 @@ const MODES = {
 };
 // Grenzen je Messwert: was ein Mensch überhaupt schaffen kann (Weltrekord ≈ 1000 Anschläge/Min)
 const METRIC_LIMITS = { acc: 100, hitRate: 100, apm: 1500, wpm: 300, reaction: 60000, score: 1e8, level: 100000, dist: 1e6 };
+// Messwert als Text: Prozente immer mit 2 Nachkommastellen, große Zahlen mit Punkt
+function metricText(mode, key, v) {
+  if (typeof v !== 'number' || !isFinite(v)) return '–';
+  const d = MODES[mode].metrics[key] || {};
+  return d.unit === ' %' ? Genau.text(v) : v.toLocaleString('de-DE') + (d.unit || '');
+}
 const GAME_SCREENS = Object.values(MODES).filter(m => m.screen).map(m => m.screen);
 
 // ---------- Prüfen von Daten aus einer Sicherungsdatei ----------
@@ -199,7 +253,24 @@ const Sanitize = (() => {
     return o;
   }
 
-  return { num, str, plain, obj, round, dates, validDate };
+  // Flaches Objekt: nur Zahlen, Ja/Nein und kurze Texte ohne HTML-Zeichen
+  function flat(v) {
+    const o = {}, src = obj(v) || {};
+    for (const k of Object.keys(src).slice(0, 200)) { const x = src[k]; if (/^[\w-]{1,40}$/.test(k) && !BAD_KEYS.has(k) && (typeof x === 'boolean' || num(x, -1e9, 1e9) || (typeof x === 'string' && x.length <= 100 && !/[<>&"']/.test(x)))) o[k] = x; }
+    return o;
+  }
+  // Einstellungen: wie plain, aber Texte mit HTML-Zeichen fallen weg
+  function safe(v) {
+    const f = x => {
+      if (typeof x === 'string') return x.length > 1 && /[<>&"]/.test(x) ? undefined : x;
+      if (Array.isArray(x)) return x.map(f).filter(y => y !== undefined);
+      if (obj(x)) { const o = {}; for (const k in x) { const y = f(x[k]); if (y !== undefined && !/[<>&]./.test(k)) o[k] = y; } return o; }
+      return x;
+    };
+    return f(plain(v));
+  }
+
+  return { num, str, plain, obj, round, dates, validDate, flat, safe };
 })();
 
 // ---------- Prüfsumme für Sicherungsdateien ----------
@@ -232,10 +303,15 @@ const Checksum = (() => {
 
 // ---------- Verlauf ----------
 // Die neuesten HISTORY_DETAIL Runden werden mit allen Einzelheiten gespeichert (Problem-Tasten, Einstellungen, PDF).
-// Ältere Runden kommen platzsparend ins Archiv ('historyArchive'): ohne diese Einzelheiten, aber mit allen
-// Werten, die für Rekorde, Erfolge, Münzen, Kalender und Freischaltungen gebraucht werden.
-// Bis Version 17 wurden alte Runden gelöscht – dadurch sanken Münzen und große Erfolge waren unerreichbar.
-const HISTORY_DETAIL = 1500;
+// Ältere Runden kommen platzsparend ins Archiv ('historyArchive'): Name, Datum, Dauer und alle Messwerte bleiben,
+// also alles, was für Rekorde, Erfolge, Münzen, Kalender und Freischaltungen gebraucht wird.
+// Wird der Speicher voll, geht es stufenweise weiter (siehe _save): weniger Runden mit Einzelheiten, und erst
+// ganz zuletzt fallen die ältesten Runden heraus. Ihre Übungszeit, Anschläge, Münzen und Tage stehen dann in 'historySum'.
+const HISTORY_DETAIL = 1000;
+const MAX_TRACKS = 1024;   // eigene Strecken im Planeten-Tanz
+// Einstellungen und Anzeigen, die nicht in „settings“ stehen, aber mit in die Sicherung gehören
+const PREF_KEYS = /^(navbar|layout|keycolors|lessonOptions|profile_(widgets|open|box)|chart_range|weak_int|perfHint|welcomeDone|introSeen|tourDone|raceSeen|flightSeen|finaleShown|tutorDone|autoLevel|scan_\w+|bgx_(?!dayOffset_tmp$|dayWx$)\w+)$/;
+const HISTORY_STEPS = [HISTORY_DETAIL, 500, 200, 50];
 
 // v3.0: Tipp-Abenteuer, Geheimnisse und Wörter am Himmel aus einer Sicherungsdatei (geprüft, beim Zusammenführen vereinigt)
 function importV30(data, mode) {
@@ -284,14 +360,28 @@ function importV30(data, mode) {
 
 const History = {
   _cache: null,
-  forget() { this._cache = null; },
+  _memo: {}, unsaved: false, dropped: null,
+  forget() { if (!this.unsaved) { this._cache = null; this._memo = {}; } },
 
-  // Archiv-Format: [id, Modus, Datum (Sekunden), Dauer, Messwerte, Extras, Sterne, Rekorde, Detail, ungeprüft]
+  // Namen und Klassen der Runden (im Archiv steht nur die Nummer)
+  _names: null,
+  _nameId(s) {
+    if (!s.name && !s.klasse) return -1;
+    if (!this._names) this._names = Store.get('roundNames', []);
+    const t = (s.name || '') + '\t' + (s.klasse || '');
+    let i = this._names.indexOf(t);
+    if (i < 0) { i = this._names.length; this._names.push(t); Store.write('roundNames', this._names); }
+    return i;
+  },
+
+  // Archiv-Format: [id, Modus, Datum (Sekunden), Dauer, Messwerte, Extras, Sterne, Rekorde, Detail, ungeprüft, Name]
   pack(s) {
+    if (s._p) return s._p;   // schon im Archiv-Format gelesen
     const ex = {};
     for (const k in (s.extra || {})) { const v = s.extra[k]; if (typeof v === 'number' || typeof v === 'boolean' || (typeof v === 'string' && v.length <= 40)) ex[k] = v; }
+    if (s.extra && Array.isArray(s.extra.weak)) ex.weak = s.extra.weak.slice(0, 12).map(w => ({ title: String(w.title || '').slice(0, 60), secs: w.secs || 0, errors: w.errors || 0 }));   // für den Bericht des Schwächentrainings
     return [s.id, s.mode, Math.round(Date.parse(s.date) / 1000), s.seconds || 0, s.metrics || {}, ex,
-      s.stars === undefined ? null : s.stars, (s.newRecords && s.newRecords.length) ? s.newRecords : 0, s.detail || '', s.unverified ? 1 : 0];
+      s.stars === undefined ? null : s.stars, (s.newRecords && s.newRecords.length) ? s.newRecords : 0, s.detail || '', s.unverified ? 1 : 0, this._nameId(s)];
   },
   unpack(a) {
     if (!Array.isArray(a) || !MODES[a[1]]) return null;
@@ -299,43 +389,141 @@ const History = {
       newRecords: Array.isArray(a[7]) ? a[7] : [], detail: a[8] || '', stats: [], settings: [], problems: [], archived: true };
     if (a[6] !== null && a[6] !== undefined) s.stars = a[6];
     if (a[9]) s.unverified = true;
+    if (a[10] >= 0) { if (!this._names) this._names = Store.get('roundNames', []); const n = (this._names[a[10]] || '').split('\t'); s.name = n[0] || ''; s.klasse = n[1] || ''; }
+    Object.defineProperty(s, '_p', { value: a, enumerable: false });
     return s;
   },
   _load() {
     if (!this._cache) {
       const arch = Store.get('historyArchive', []), rec = Store.get('history', []);
-      this._cache = (Array.isArray(arch) ? arch.map(a => this.unpack(a)).filter(Boolean) : []).concat(Array.isArray(rec) ? rec : []);
+      this._cache = arch.map(a => this.unpack(a)).filter(Boolean).concat(rec.filter(r => r && MODES[r.mode] && r.metrics && typeof r.metrics === 'object'));
+      this._memo = {};
     }
     return this._cache;
   },
-  // Speichert die ganze Liste (sortiert, alt → neu): ältere Runden ins Archiv, die neuesten mit Einzelheiten
+  // Ergebnis einer Berechnung über alle Runden merken, bis sich der Verlauf ändert
+  memo(key, fn) { this._load(); if (!(key in this._memo)) this._memo[key] = fn(this._cache); return this._memo[key]; },
+
+  // Speichert die ganze Liste (sortiert, alt → neu). Reihenfolge, wenn der Platz nicht reicht:
+  //  1. weniger Runden mit allen Einzelheiten  2. getippte Texte älterer Runden weg  3. die ältesten Runden zusammenfassen
+  // Zwischendurch geht nichts verloren: Klappt ein Schritt nicht, bleibt der alte Stand stehen.
   _save(list) {
-    const cut = Math.max(0, list.length - HISTORY_DETAIL);
-    const ok = Store.set('historyArchive', list.slice(0, cut).map(s => this.pack(s))) & Store.set('history', list.slice(cut));
-    this._cache = null;
-    return !!ok;
+    this.dropped = null; this.unsaved = false;
+    const packed = new Map(), pk = s => { let p = packed.get(s); if (!p) packed.set(s, p = this.pack(s)); return p; };
+    const put = (l, detail) => {
+      const cut = Math.max(0, l.length - detail), A = l.slice(0, cut).map(pk), H = l.slice(cut);
+      if (Store.mem) { Store.write('historyArchive', A); Store.write('history', H); return true; }
+      const oldA = Store.raw('historyArchive'), oldH = Store.raw('history'), back = (k, t) => { try { if (t === null) localStorage.removeItem('tippfit_' + k); else localStorage.setItem('tippfit_' + k, t); } catch (e) {} };
+      if (Store.write('historyArchive', A)) { if (Store.write('history', H)) return true; back('historyArchive', oldA); }
+      if (Store.write('history', H)) { if (Store.write('historyArchive', A)) return true; back('history', oldH); }
+      return false;
+    };
+    let ok = HISTORY_STEPS.some(d => put(list, d));
+    if (!ok) { Store.remove('typedLogs'); ok = put(list, 50); }
+    if (!ok) {
+      // älteste Runden zusammenfassen – immer ganze Tage, damit Tagesziele und Tages-Münzen stimmen
+      const before = this.batches();
+      for (const part of [0.1, 0.25, 0.45, 0.7, 0.9]) {
+        let n = Math.floor(list.length * part);
+        if (n < 1 || n >= list.length) continue;
+        const day = s => new Date(s.date).toDateString();
+        const d = day(list[n]); while (n > 0 && day(list[n - 1]) === d) n--;
+        if (n < 1) continue;
+        const gone = list.slice(0, n), batch = this._batch(gone);
+        if (!this._setBatches(before.concat(batch))) continue;
+        if (put(list.slice(n), 50)) { ok = true; this.dropped = { batch, rounds: gone }; Store.full = true; break; }
+        this._setBatches(before);
+      }
+    }
+    this._cache = null; this._memo = {};
+    if (!ok) { this._cache = list; this.unsaved = true; Store.full = true; }   // bis zum Schließen im Arbeitsspeicher weiterführen
+    return ok;
+  },
+  // Zusammenfassung von Runden, die herausfallen. h = kurze Prüfwerte ihrer Nummern (damit sie nie doppelt zählen)
+  _hash: id => (parseInt(Checksum.hash(String(id)).slice(0, 8), 16) % 60466176).toString(36).padStart(5, '0'),
+  _batch(rounds) {
+    const per = {}, b = { id: 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), from: rounds[0].date, to: rounds[rounds.length - 1].date, n: rounds.length, sec: 0, keys: 0, coins: 0, days: 0, best: {}, h: '' };
+    for (const r of rounds) {
+      if (!(r.extra && r.extra.noScore)) for (const m in r.metrics) { const v = r.metrics[m], k = r.mode + '.' + m, def = MODES[r.mode].metrics[m]; if (def && v > 0 && (b.best[k] === undefined || (def.better === 'low' ? v < b.best[k] : v > b.best[k]))) b.best[k] = v; }
+      b.sec += r.seconds || 0; b.keys += (r.extra && r.extra.keys) || 0; b.coins += typeof Shop !== 'undefined' ? Shop.coinsOf(r) : 0;
+      const d = new Date(r.date).toDateString(); per[d] = (per[d] || 0) + (r.seconds || 0);
+      b.h += this._hash(r.id);
+    }
+    b.coins = Math.round(b.coins * 10) / 10;
+    b.days = Object.values(per).filter(x => x >= (typeof Shop !== 'undefined' ? Shop.RULES.DAY_MINUTES : 20) * 60).length;
+    return b;
+  },
+  _sig: batches => Checksum.hash('Summe|' + JSON.stringify(batches)),
+  batches() { const S = Store.get('historySum', {}); return Array.isArray(S.batches) && S.sig === this._sig(S.batches) ? S.batches : []; },
+  _setBatches(b) { return b.length ? Store.write('historySum', { batches: b, sig: this._sig(b) }) : (Store.remove('historySum'), true); },
+  sum() {
+    return this.memo('sum', () => {
+      const o = { n: 0, sec: 0, keys: 0, coins: 0, days: 0, best: {} };
+      this.batches().forEach(b => {
+        for (const k of ['n', 'sec', 'keys', 'coins', 'days']) o[k] += +b[k] || 0;
+        for (const k in (b.best || {})) { const [m, x] = k.split('.'), def = MODES[m] && MODES[m].metrics[x]; if (def && (o.best[k] === undefined || (def.better === 'low' ? b.best[k] < o.best[k] : b.best[k] > o.best[k]))) o.best[k] = b.best[k]; }
+      });
+      return o;
+    });
+  },
+  // Runden, die wieder einzeln da sind (Datei eingespielt), aus der Zusammenfassung herausrechnen – so zählt nichts doppelt
+  _dedupe(list) {
+    const B = this.batches().map(b => Object.assign({}, b));
+    if (!B.length) return;
+    const seen = new Set();
+    B.forEach((b, n) => {      // dieselben Runden in zwei Zusammenfassungen (von zwei Rechnern): nur anteilig zählen
+      const all = String(b.h || '').match(/.{5}/g) || [], fresh = all.filter(x => !seen.has(x));
+      if (n && fresh.length < all.length) { const f = all.length ? fresh.length / all.length : 0; ['sec', 'keys', 'coins', 'days'].forEach(k => { b[k] = Math.round(b[k] * f * 10) / 10; }); b.n = fresh.length; b.h = fresh.join(''); }
+      fresh.forEach(x => seen.add(x));
+    });
+    const by = new Map(list.map(r => [this._hash(r.id), r]));
+    const out = B.filter(b => {
+      const hs = String(b.h || '').match(/.{5}/g) || [], here = hs.filter(x => by.has(x)).map(x => by.get(x));
+      if (!here.length) return b.n > 0;
+      const g = this._batch(here), rest = hs.filter(x => !by.has(x));
+      ['sec', 'keys', 'coins', 'days'].forEach(k => { b[k] = Math.max(0, Math.round((b[k] - g[k]) * 10) / 10); });
+      b.n = rest.length; b.h = rest.join('');
+      return b.n > 0;
+    });
+    this._setBatches(out); this._memo = {};
+  },
+  // Platz schaffen (von Store.set aufgerufen, wenn etwas anderes nicht mehr hineinpasst)
+  makeRoom() {
+    if (this._making || this.unsaved) return false;
+    const rec = Store.get('history', []), step = HISTORY_STEPS.find(d => d < rec.length);
+    if (!step) return false;
+    this._making = true;
+    const list = this.all(), cut = Math.max(0, list.length - step), oldA = Store.raw('historyArchive');
+    let ok = Store.write('historyArchive', list.slice(0, cut).map(s => this.pack(s)));
+    if (ok && !Store.write('history', list.slice(cut))) { ok = false; try { localStorage.setItem('tippfit_historyArchive', oldA || '[]'); } catch (e) {} }
+    this._making = false; this._cache = null;
+    return ok;
   },
 
   // Alle Runden (auch archivierte), alt → neu. Archivierte haben archived: true und keine Einzelheiten.
   all() { return this._load().slice(); },
   // Anzahl ohne Kopie (schnell)
   count() { return this._load().length; },
+  // Anzahl aller je gespielten Runden (auch die, die wegen vollem Speicher nur noch zusammengefasst sind)
+  total() { return this.count() + this.sum().n; },
   forMode(mode) { return this._load().filter(s => s.mode === mode); },
 
   // Bestwert eines Messwerts in einem Modus (oder null)
   best(mode, metric, list) {
     const better = MODES[mode].metrics[metric].better;
-    const vals = (list || this.forMode(mode)).map(s => s.metrics[metric]).filter(v => typeof v === 'number' && v > 0);
+    const vals = (list || this.forMode(mode)).filter(s => !(s.extra && s.extra.noScore)).map(s => s.metrics[metric]).filter(v => typeof v === 'number' && v > 0);
+    const old = this.sum().best[mode + '.' + metric];
+    if (old > 0) vals.push(old);
     if (!vals.length) return null;
     return better === 'low' ? Math.min(...vals) : Math.max(...vals);
   },
 
   // Durchschnitt der letzten n Runden (Standard 100) – wächst mit dem Üben, alte Runden fallen heraus
   avg(mode, metric, list, n = 100) {
-    const vals = (list || this.forMode(mode)).map(s => s.metrics[metric]).filter(v => typeof v === 'number' && v > 0).slice(-n);
+    const vals = (list || this.forMode(mode)).filter(s => !(s.extra && s.extra.noScore)).map(s => s.metrics[metric]).filter(v => typeof v === 'number' && v > 0).slice(-n);
     if (!vals.length) return null;
     const a = vals.reduce((x, y) => x + y, 0) / vals.length;
-    return { v: a >= 100 ? Math.round(a) : Math.round(a * 10) / 10, n: vals.length };
+    return { v: MODES[mode].metrics[metric].unit === ' %' ? Math.floor(a * 100 + 1e-6) / 100 : a >= 100 ? Math.round(a) : Math.round(a * 10) / 10, n: vals.length };
   },
 
   // Speichert eine Runde. Gibt die Messwerte zurück, die ein neuer persönlicher Rekord sind.
@@ -343,7 +531,7 @@ const History = {
     const list = this.all();
     const before = list.filter(s => s.mode === session.mode);
     const newRecords = [];
-    for (const m in MODES[session.mode].metrics) {
+    if (!(session.extra && session.extra.noScore)) for (const m in MODES[session.mode].metrics) {
       const v = session.metrics[m];
       if (typeof v !== 'number' || v <= 0) continue;
       const old = this.best(session.mode, m, before);
@@ -353,13 +541,25 @@ const History = {
     session.id = Date.now() + '-' + Math.random().toString(36).slice(2, 7);
     session.newRecords = newRecords;
     list.push(session);
+    this._goalDay(session, list);
     this._save(list);
     return newRecords;
   },
 
+  // Tagesziel des Tages merken: Wer sich später ein höheres Ziel setzt, verliert geschaffte Tage nicht
+  _goalDay(session, list) {
+    const d = new Date(session.date), k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const goals = Store.get('goalDays', {}), now = Math.max(10, Math.min(120, Settings.get().dailyGoal || 20)), day = d.toDateString();
+    let sec = 0;
+    for (let i = list.length - 1; i >= 0 && new Date(list[i].date).toDateString() === day; i--) if (list[i] !== session) sec += list[i].seconds || 0;
+    if (goals[k] && sec >= goals[k] * 60) return;   // schon geschafft: dabei bleibt es
+    if (goals[k] !== now) { goals[k] = now; Store.set('goalDays', goals); }
+  },
+
   // Übungszeit in Sekunden (optional ab einem Zeitpunkt)
   practiceSeconds(since) {
-    return this._load().filter(s => !since || new Date(s.date) >= since).reduce((a, s) => a + (s.seconds || 0), 0);
+    if (!since) return this.memo('sec', l => l.reduce((a, s) => a + (s.seconds || 0), 0)) + this.sum().sec;
+    return this._load().filter(s => new Date(s.date) >= since).reduce((a, s) => a + (s.seconds || 0), 0);
   },
 
   // Wie viele Tage in Folge (bis heute oder gestern) wurde geübt?
@@ -372,9 +572,16 @@ const History = {
     return n;
   },
 
+  // Nur Runden (für die Datei „Ältere Runden“, wenn der Speicher voll ist)
+  exportRounds(rounds) {
+    const data = { app: 'TippFit', kind: 'runden', version: 5, exported: new Date().toISOString(), name: Store.get('name', ''), klasse: Store.get('klasse', ''), history: rounds };
+    data.check = Checksum.sign(data);
+    return data;
+  },
+
   exportData() {
     const data = {
-      app: 'TippFit', version: 4, exported: new Date().toISOString(),
+      app: 'TippFit', version: 5, exported: new Date().toISOString(),
       name: Store.get('name', ''), klasse: Store.get('klasse', ''), avatar: Store.get('avatar', '🦊'),
       history: this.all(), lessons: Store.get('lessonProgress', {}), achievements: Store.get('achievements', {}),
       customTexts: Store.get('customTexts', []), typedLogs: Store.get('typedLogs', {}),
@@ -385,8 +592,10 @@ const History = {
       orbitSongs: Store.get('orbit_songprog', {}),
       songBest: Store.get('song_best', {}), pianoBest: Store.get('piano_best', {}),
       purchases: Store.get('purchases', {}), seenAch: Store.get('seenAch', ''), garage: Store.get('garage', null), hangar: Store.get('hangar', null), keystats: Store.get('keystats', null), letterCount: (typeof KeyStats !== 'undefined' ? (KeyStats.save(), Store.get('letterCount', null)) : null),
-      // Einstellungen (ohne Ton-Verzögerung – die hängt vom Gerät ab)
-      settings: (() => { const st = Settings.get(); return { theme: st.theme, sfxPack: st.sfxPack, music: st.music, sfx: st.sfx, dailyGoal: st.dailyGoal, beatEngine: st.beatEngine, beatEngineOrbit: st.beatEngineOrbit, syncSong: st.syncSong }; })(),
+      // alle Einstellungen (nur die Ton-Verzögerung nicht – die hängt vom Gerät ab)
+      settings: (() => { const st = Object.assign({}, Settings.get()); delete st.latency; return st; })(),
+      prefs: Object.fromEntries(Store.keys().filter(k => PREF_KEYS.test(k)).map(k => [k, Store.get(k, null)]).filter(x => x[1] !== null)),
+      goalDays: Store.get('goalDays', {}), mergeLog: Store.get('mergeLog', []), historySum: this.batches(),
       // v22: Sterne im Planeten-Tanz und eigene Strecken
       orbitProgress: Store.get('orbit_progress', {}), storyProgress: Store.get('story_progress', {}), storySaves: Store.get('story_saves', {}), storyOwn: Store.get('story_own', []), secrets: Store.get('secrets', {}), flightWish: Store.get('flight_wish', []), orbitTracks: typeof Orbit !== 'undefined' ? Orbit.tracks() : Store.get('orbit_tracks', []),
       // v23: eigenes Buch aus der Bibliothek
@@ -399,27 +608,59 @@ const History = {
 
   // mode = 'merge' (Runden zusammenführen) oder 'replace' (dieser Browser bekommt genau den Stand der Datei)
   // Alles aus der Datei wird geprüft: falsche oder unmögliche Werte werden nicht übernommen.
-  // Gibt { added, rejected } zurück.
+  // Klappt das Speichern nicht, wird der alte Stand zurückgeholt und ein Fehler gemeldet (err.code = 'full').
+  // Gibt { added, rejected, wrongDate, dropped, tracksLeft } zurück.
   importData(data, mode = 'merge', opts = {}) {
     if (!data || data.app !== 'TippFit' || !Array.isArray(data.history)) throw new Error('Keine TippFit-Datei');
+    if (typeof KeyStats !== 'undefined') KeyStats.save();   // Beim Zusammenführen auch die letzten Anschläge behalten
+    const snap = Store.snapshot(), fail = Store.onFail;
+    let lost = null;
+    Store.onFail = k => { lost = k; };
+    try {
+      const res = this._import(data, mode, opts);
+      if (this.unsaved || lost) { const e = new Error('Speicher voll'); e.code = 'full'; throw e; }
+      return res;
+    } catch (e) {
+      this.unsaved = false;
+      Store.restore(snap);
+      if (typeof KeyStats !== 'undefined') KeyStats.reload();
+      throw e;
+    } finally { Store.onFail = fail; }
+  },
+  _import(data, mode, opts) {
     const S = Sanitize;
     // Erst alles prüfen, dann erst etwas im Browser ändern
     const incoming = [];
-    let rejected = 0;
+    let rejected = 0, wrongDate = 0;
     for (const raw of data.history) {
       const s = S.round(raw);
-      if (!s) { rejected++; continue; }
+      if (!s) { if (S.obj(raw) && !S.validDate(raw.date) && S.round(Object.assign({}, raw, { date: new Date().toISOString() }))) wrongDate++; else rejected++; continue; }
       if (opts.unverified) s.unverified = true;
       incoming.push(s);
     }
-    if (typeof KeyStats !== 'undefined') KeyStats.save();   // Beim Zusammenführen auch die letzten Anschläge behalten
+    const mineName = Store.get('name', ''), mineClass = Store.get('klasse', ''), mineRounds = this.count();
     if (mode === 'replace') this.clear(true);
     const list = this.all();
     const ids = new Set(list.map(s => s.id));
     let added = 0;
     for (const s of incoming) if (!ids.has(s.id)) { list.push(s); ids.add(s.id); added++; }
-    list.sort((a, b) => new Date(a.date) - new Date(b.date));
+    list.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    // Zusammengefasste alte Runden der Datei
+    const inB = (Array.isArray(data.historySum) ? data.historySum : []).slice(0, 200).filter(b => S.obj(b) && typeof b.id === 'string' && /^[\w-]{1,30}$/.test(b.id) && S.num(b.n, 0, 1e6) && S.num(b.sec, 0, 1e9) && S.num(b.keys, 0, 1e9) && S.num(b.coins, 0, 1e7) && S.num(b.days, 0, 1e5) && typeof b.h === 'string' && /^[0-9a-z]*$/.test(b.h))
+      .map(b => ({ id: b.id, from: S.validDate(b.from) ? b.from : data.exported, to: S.validDate(b.to) ? b.to : data.exported, n: b.n, sec: b.sec, keys: b.keys, coins: b.coins, days: b.days, h: b.h,
+        best: Object.fromEntries(Object.entries(S.obj(b.best) || {}).filter(([k, v]) => { const [m, x] = k.split('.'); return MODES[m] && MODES[m].metrics[x] && S.num(v, 0, METRIC_LIMITS[x] || 1e8); })) }));
+    const oldB = this.batches(), have = new Set(oldB.map(b => b.id));
+    if (inB.length) this._setBatches(oldB.concat(inB.filter(b => !have.has(b.id))));
+    this._memo = {};
+    this._dedupe(list);
     this._save(list);
+    const dropped = this.dropped ? this.dropped.rounds.length : 0;
+    if (data.kind === 'runden') return { added, rejected, wrongDate, dropped, tracksLeft: 0 };
+    // Wer wurde wann eingespielt? Steht im Lernstandsbericht.
+    const cleanLog = l => (Array.isArray(l) ? l : []).filter(x => S.obj(x) && S.validDate(x.date)).slice(-100).map(x => ({ date: x.date, mode: x.mode === 'replace' ? 'replace' : 'merge', name: S.str(x.name, 60), klasse: S.str(x.klasse, 30), rounds: S.num(x.rounds, 0, 1e6) ? x.rounds : 0, into: S.str(x.into, 60), intoClass: S.str(x.intoClass, 30), had: S.num(x.had, 0, 1e6) ? x.had : 0 }));
+    const log = cleanLog(Store.get('mergeLog', [])).concat(cleanLog(data.mergeLog)).filter((x, i, a) => a.findIndex(y => y.date === x.date && y.name === x.name) === i).sort((a, b) => (a.date < b.date ? -1 : 1));
+    log.push({ date: new Date().toISOString(), mode, name: S.str(data.name, 60), klasse: S.str(data.klasse, 30), rounds: added, into: mode === 'merge' ? mineName : '', intoClass: mode === 'merge' ? mineClass : '', had: mode === 'merge' ? mineRounds : 0 });
+    Store.set('mergeLog', log.slice(-100));
 
     const lessonIds = new Set(typeof LEVELS !== 'undefined' ? LEVELS.map(l => l.id) : []);
     const lessons = Store.get('lessonProgress', {});
@@ -427,9 +668,9 @@ const History = {
     for (const k in inLessons) {
       if (!lessonIds.has(k) && k !== 'training') continue;    // altes Format (Version 2) oder unbekannt
       const n = S.obj(inLessons[k]);
-      if (!n || !Number.isInteger(n.stars) || n.stars < 0 || n.stars > 3 || (n.apm !== undefined && !S.num(n.apm, 0, METRIC_LIMITS.apm))) continue;
+      if (!n || !Number.isInteger(n.stars) || n.stars < 0 || n.stars > 3 || (n.apm !== undefined && !S.num(n.apm, 0, METRIC_LIMITS.apm)) || (n.acc !== undefined && !S.num(n.acc, 0, 100))) continue;
       const o = lessons[k];
-      if (!o || n.stars > o.stars || (n.stars === o.stars && n.apm > o.apm)) lessons[k] = S.plain(n);
+      if (!o || n.stars > o.stars || (n.stars === o.stars && n.apm > o.apm)) lessons[k] = S.flat(n);
     }
     Store.set('lessonProgress', lessons);
     // bei Erfolgen und Käufen zählt das frühere Datum; nur Erfolge und Artikel, die es wirklich gibt
@@ -437,7 +678,6 @@ const History = {
     const achIds = new Set(typeof Achievements !== 'undefined' ? Achievements.LIST.map(a => a.id) : []);
     Store.set('achievements', minDate(Store.get('achievements', {}), S.dates(data.achievements, k => achIds.has(k))));
     const shopIds = new Set(typeof Shop !== 'undefined' ? Shop.ITEMS.map(i => i.id) : []);
-    if (data.purchases) Store.set('purchases', minDate(Store.get('purchases', {}), S.dates(data.purchases, k => shopIds.has(k))));
     // v22: Planeten-Tanz (Sterne je Level: höchster Wert zählt)
     importV30(data, mode);
     const op = S.obj(data.orbitProgress);
@@ -481,17 +721,20 @@ const History = {
       Store.set('song_best', here);
     }
     // v23: eigene Strecken aus dem Baukasten (alte Winkel-Strecke aus Version 22 wird umgewandelt)
-    const inTracks = (Array.isArray(data.orbitTracks) ? data.orbitTracks.slice(0, 30) : []).concat(S.obj(data.orbitCustom) ? [data.orbitCustom] : []);
+    const inTracks = (Array.isArray(data.orbitTracks) ? data.orbitTracks.slice(0, 5000) : []).concat(S.obj(data.orbitCustom) ? [data.orbitCustom] : []);
+    let tracksLeft = 0;
     if (inTracks.length && typeof Orbit !== 'undefined') {
-      const list = mode === 'replace' ? [] : Orbit.tracks().slice();
+      const list = mode === 'replace' ? [] : Orbit.tracks().slice(), keys = new Set(list.map(x => x.id)), same = new Set(list.map(x => x.name + JSON.stringify(x.steps)));
       for (const raw of inTracks) {
         const o = S.obj(raw);
         if (!o) continue;
         let t; try { t = Orbit.cleanTrack(o); } catch (e) { continue; }
-        if (list.some(x => x.id === t.id || (x.name === t.name && JSON.stringify(x.steps) === JSON.stringify(t.steps)))) continue;
-        list.push(t);
+        const sk = t.name + JSON.stringify(t.steps);
+        if (keys.has(t.id) || same.has(sk)) continue;
+        if (list.length >= MAX_TRACKS) { tracksLeft++; continue; }
+        keys.add(t.id); same.add(sk); list.push(t);
       }
-      Store.set('orbit_tracks', list.slice(0, 30));
+      Store.set('orbit_tracks', list);
     }
     // v23: eigenes Buch der Bibliothek (beim Zusammenführen werden neue Seiten hinten angehängt)
     const lj = S.obj(data.libraryJournal);
@@ -500,7 +743,12 @@ const History = {
       const here = Store.get('library_journal', null), mine = here && Array.isArray(here.pages) ? here.pages : [];
       let out;
       if (mode === 'replace' || !mine.some(x => x.trim())) out = pages;
-      else { out = mine.slice(); const have = new Set(mine.filter(x => x.trim())); pages.forEach(x => { if (x.trim() && !have.has(x)) out.push(x); }); }
+      else { out = mine.slice(); const have = new Set(mine.filter(x => x.trim())); // dieselbe Seite, auf einem Rechner weitergeschrieben: die längere Fassung behalten statt sie doppelt anzuhängen
+        pages.forEach((x, i) => {
+          if (!x.trim() || have.has(x)) return;
+          const near = [i, ...out.keys()].find(n => { const a = (out[n] || '').trim(), b = x.trim(); return a.length > 12 && (b.startsWith(a) || a.startsWith(b)); });
+          if (near !== undefined) { if (x.length > out[near].length) out[near] = x; } else out.push(x);
+        }); }
       if (out.length % 2) out.push('');
       Store.set('library_journal', { pages: out.slice(0, 200), updated: S.validDate(lj.updated) ? lj.updated : new Date().toISOString() });
     }
@@ -522,20 +770,22 @@ const History = {
       if (avatars.includes(data.avatar)) Store.set('avatar', data.avatar);
       const st = S.obj(data.settings);
       if (st) {
-        const ok = {};
-        if (THEMES.some(t => t[0] === st.theme)) ok.theme = st.theme;
+        const ok = {}, one = (k, list) => { if (list.includes(st[k])) ok[k] = st[k]; }, num = (k, lo, hi) => { if (S.num(st[k], lo, hi)) ok[k] = st[k]; };
+        one('theme', THEMES.map(t => t[0]));
         if (typeof st.sfxPack === 'string' && typeof Sound !== 'undefined' && Sound.PACKS()[st.sfxPack]) ok.sfxPack = st.sfxPack;
-        if (S.num(st.music, 0, 100)) ok.music = st.music;
-        if (S.num(st.sfx, 0, 100)) ok.sfx = st.sfx;
-        if (S.num(st.dailyGoal, 10, 120)) ok.dailyGoal = st.dailyGoal;
+        num('music', 0, 100); num('sfx', 0, 100); num('dailyGoal', 10, 120); num('perfDetail', 0, 100); num('perfFps', 5, 120); num('clickGuard', 0, 2000);
         const ENG = ['v1', 'v2', 'pulsar', 'nova41', 'nova42', 'nova43', 'quasar53', 'quasar54'], up = e => e === 'quasar51' || e === 'quasar52' ? 'quasar53' : e;
         if (ENG.includes(up(st.beatEngine))) ok.beatEngine = up(st.beatEngine);
         if (ENG.includes(up(st.beatEngineOrbit))) ok.beatEngineOrbit = up(st.beatEngineOrbit);
         if (Number.isFinite(st.syncSong) && Math.abs(st.syncSong) <= 150) ok.syncSong = Math.round(st.syncSong);
+        // alle übrigen Schalter: kurze Wörter, Zahlen, Ja/Nein
+        for (const k in S.flat(st)) if (!(k in ok) && k !== 'latency' && !['theme', 'sfxPack', 'beatEngine', 'beatEngineOrbit', 'syncSong', 'music', 'sfx', 'dailyGoal', 'perfDetail', 'perfFps', 'clickGuard'].includes(k) && (!(k in Settings.defaults) || typeof Settings.defaults[k] === typeof st[k])) ok[k] = st[k];
         Settings.set(ok);
       }
+      const pf = S.obj(data.prefs);
+      if (pf) for (const k in pf) if (PREF_KEYS.test(k)) { const v = S.safe(pf[k]); if (v !== undefined && v !== null) Store.set(k, v); }
       const gs = S.obj(data.gameSettings);
-      if (gs) for (const m in gs) if (Object.prototype.hasOwnProperty.call(MODES, m) && S.obj(gs[m])) Store.set('setup_' + m, S.plain(gs[m]));
+      if (gs) for (const m in gs) if (Object.prototype.hasOwnProperty.call(MODES, m) && S.obj(gs[m])) Store.set('setup_' + m, S.safe(gs[m]));
       if (typeof data.seenAch === 'string') Store.set('seenAch', S.str(data.seenAch, 200));
       const g = S.obj(data.garage);
       if (g) {
@@ -555,11 +805,13 @@ const History = {
       const ks = S.obj(data.keystats);
       if (ks) Store.set('keystats', S.plain(ks));
     }
+    const gd = S.obj(data.goalDays);
+    if (gd) { const here = Store.get('goalDays', {}); for (const k of Object.keys(gd).slice(-4000)) if (/^\d{4}-\d\d-\d\d$/.test(k) && S.num(gd[k], 10, 120) && !(here[k] <= gd[k])) here[k] = gd[k]; Store.set('goalDays', here); }
     if (Array.isArray(data.customTexts)) {
       const own = Store.get('customTexts', []);
       data.customTexts.forEach(t => {
-        if (!S.obj(t) || typeof t.id !== 'string' || !/^[\w-]{1,30}$/.test(t.id) || typeof t.text !== 'string' || own.some(o => o.id === t.id)) return;
-        const c = { id: t.id, title: CustomTexts.clean(S.str(t.title, 100)) || 'Eigener Text', text: CustomTexts.clean(S.str(t.text, 20000)), source: CustomTexts.clean(S.str(t.source, 300)), unlock: 0, custom: true };
+        if (!S.obj(t) || typeof t.id !== 'string' || !/^[\w-]{1,30}$/.test(t.id) || typeof t.text !== 'string' || own.some(o => o.id === t.id || o.text === CustomTexts.clean(S.str(t.text, CustomTexts.MAX)))) return;
+        const c = { id: t.id, title: CustomTexts.clean(S.str(t.title, 100)) || 'Eigener Text', text: CustomTexts.clean(S.str(t.text, CustomTexts.MAX)), source: CustomTexts.clean(S.str(t.source, 300)), unlock: 0, custom: true };
         if (Number.isInteger(t.tier) && t.tier >= 1 && t.tier <= 4) c.tier = t.tier;
         if (c.text.length >= 20) own.push(c);
       });
@@ -574,20 +826,28 @@ const History = {
       while (keys.length > 25) delete merged[keys.shift()];   // wie beim Speichern: nur die letzten 25
       Store.set('typedLogs', merged);
     }
+    // Käufe ganz am Ende: Erst jetzt steht fest, wie viele Münzen da sind
+    let unpaid = [];
+    if (data.purchases) {
+      const inc = S.dates(data.purchases, k => shopIds.has(k));
+      if (mode === 'replace' || typeof Shop === 'undefined') Store.set('purchases', minDate(Store.get('purchases', {}), inc)); else unpaid = Shop.mergePurchases(inc);
+    }
     if (typeof KeyStats !== 'undefined') KeyStats.reload();
-    return { added, rejected };
+    return { unpaid, added, rejected, wrongDate, dropped, tracksLeft };
   },
 
-  // all = true: auch Profil, Käufe und Einstellungen (beim „Ersetzen“ eines Kontos)
+  // all = true: wirklich alles, auch Profil, Käufe und jede Einstellung (beim „Ersetzen“ eines Kontos)
   clear(all) {
-    ['history', 'historyArchive', 'lessons', 'lessonProgress', 'achievements', 'typedLogs', 'keystats', 'letterCount', 'finaleShown', 'raceSeen', 'orbit_progress', 'orbit_songprog', 'song_best', 'piano_best', 'story_progress', 'story_saves', 'secrets', 'flight_wish'].forEach(k => Store.remove(k));
-    if (all) ['purchases', 'name', 'klasse', 'avatar', 'seenAch', 'garage', 'hangar', 'story_own', 'orbit_custom', 'orbit_tracks', 'library_journal', 'customTexts', 'weak_int', 'lessonOptions', 'bgx_dayLoc']
-      .concat(Object.keys(MODES).map(m => 'setup_' + m)).forEach(k => Store.remove(k));
-    this._cache = null;
+    if (all) Store.keys().forEach(k => Store.remove(k));
+    else ['history', 'historyArchive', 'historySum', 'roundNames', 'lessons', 'lessonProgress', 'achievements', 'typedLogs', 'keystats', 'letterCount', 'finaleShown', 'raceSeen', 'orbit_progress', 'orbit_songprog', 'song_best', 'piano_best', 'story_progress', 'story_saves', 'secrets', 'flight_wish', 'goalDays', 'mergeLog', 'examDraft'].forEach(k => Store.remove(k));
+    this.unsaved = false; this.dropped = null; this._names = null; this._cache = null; this._memo = {};
   }
 };
 // Änderungen aus einem anderen Tab übernehmen
-window.addEventListener('storage', e => { if (!e.key || e.key.startsWith('tippfit_history')) History.forget(); });
+window.addEventListener('storage', e => { if (!e.key || e.key.startsWith('tippfit_history') || e.key === 'tippfit_roundNames') { History._names = null; History.forget(); }
+  // Anderes Konto in einem anderen Tab (gelöscht, ersetzt, abgemeldet): hier neu laden, sonst landen Runden beim falschen Kind
+  if (!PREVIEW && ((e.key === null) || (e.key === 'tippfit_name' && e.oldValue && e.newValue !== e.oldValue))) { window.TF_LEAVE = true; clearTimeout(History._reload); History._reload = setTimeout(() => location.reload(), 600); }
+});
 
 function formatMinutes(sec) {
   const m = Math.round(sec / 60);

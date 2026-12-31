@@ -761,7 +761,7 @@
     App.setKeyHandler(null);
     App.hideOverlay('balloon');
     const total = s.correctKeys + s.wrongKeys;
-    const accuracy = total ? Math.round((s.correctKeys / total) * 100) : 0;
+    const accuracy = Genau.of(s.correctKeys, total);
     const apm = Math.round(s.correctKeys / (Math.max(s.playTime, 1) / 60));
     Results.show({
       aborted: quit,
@@ -769,7 +769,7 @@
       title: quit ? 'Spiel beendet' : 'Alle Herzen weg! 🎈',
       stats: [
         ['Punkte', s.score, 'score'], ['Level erreicht', s.level], ['Ballons geplatzt', s.popped],
-        ['Genauigkeit', accuracy + ' %', 'acc'], ['Anschläge/Min', apm, 'apm'], ['Beste Serie', s.bestCombo]
+        ['Genauigkeit', Genau.text(accuracy), 'acc'], ['Anschläge/Min', apm, 'apm'], ['Beste Serie', s.bestCombo]
       ],
       metrics: { score: s.score, apm, acc: accuracy },
       extra: { level: s.level, keys: s.correctKeys },

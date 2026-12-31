@@ -21,10 +21,13 @@ const SongLib = (() => {
         if (!have('meta')) d.createObjectStore('meta', { keyPath: 'id' });
         if (!have('ana')) d.createObjectStore('ana');   // v2.4: fertige Takt-Analysen (Spiele starten sofort)
       };
-      req.onsuccess = () => { db = req.result; resolve(db); };
+      // Ein anderer Tab will die Datenbank löschen: hier schließen, sonst hängt er
+      req.onsuccess = () => { db = req.result; db.onversionchange = () => { db.close(); db = null; }; resolve(db); };
       req.onerror = () => reject(req.error);
     });
   }
+
+  function close() { if (db) { db.close(); db = null; } }
 
   function tx(store, mode, fn) {
     return open().then(d => new Promise((resolve, reject) => {
@@ -1174,7 +1177,7 @@ const SongLib = (() => {
     return `Music: ${meta.title || 'Unbekannt'} by ${meta.artist || 'Unbekannt'}` + (meta.link ? `. Quelle: ${meta.link}` : '');
   }
 
-  return { dropAt, findDrop, findDrops, recordBest, bestOf, refresh, add, attach, update, remove, loadBuffer, analyze, events, rateInfo, stretch, creditOf, tier, rate, uses, engineFor, globalEngine, engineChanged, ENGINES, ENGINE_INFO, DEFAULT_ENGINE, engineChoices,
+  return { close, dropAt, findDrop, findDrops, recordBest, bestOf, refresh, add, attach, update, remove, loadBuffer, analyze, events, rateInfo, stretch, creditOf, tier, rate, uses, engineFor, globalEngine, engineChanged, ENGINES, ENGINE_INFO, DEFAULT_ENGINE, engineChoices,
     exportMetas, importMetas, keepOnly, enqueue, get job() { return job; }, get queued() { return queue.slice(); },
     list: () => metas, playable: game => metas.filter(m => uses(m, game)), get: id => metas.find(m => m.id === id) };
 })();

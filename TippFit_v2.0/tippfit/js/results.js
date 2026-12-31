@@ -53,6 +53,8 @@ const Results = (() => {
     const saved = session.seconds >= 3 && !tooShort;
     const skinsBefore = Cosmetics.snapshot();
     const newRecords = saved ? History.add(session) : [];
+    const lost = saved && History.unsaved;   // Speicher voll: Runde zählt nur bis zum Schließen des Browsers
+    if (saved) Backup.afterRound();
     const newSkins = saved ? Cosmetics.newSince(skinsBefore) : [];
     if (saved && opts.typedLog) Profile.storeTypedLog(session.id, opts.typedLog);
     const balanceBefore = Shop.earned() - (saved ? Shop.forRound(session) : 0);
@@ -68,6 +70,12 @@ const Results = (() => {
     note.classList.toggle('hidden', !tooShort);
     if (tooShort) note.textContent = `⏹️ Nach ${session.seconds} s abgebrochen – Runden, die vor ${MIN_ABORT} Sekunden abgebrochen werden, ` +
       'erscheinen nicht im Fortschritt und haben keinen PDF-Nachweis.';
+
+    const box = $('res-notice'), notes = (Array.isArray(opts.notice) ? opts.notice : opts.notice ? [opts.notice] : []).slice();
+    if (lost) notes.unshift('⚠️ <b>Diese Runde konnte nicht dauerhaft gespeichert werden</b>, weil der Speicher des Browsers voll ist. Sichere deinen Fortschritt jetzt als Datei, dort ist sie dabei.');
+    box.innerHTML = notes.map(n => `<div>${n}</div>`).join('');
+    box.classList.toggle('hidden', !notes.length);
+    if (saved) Backup.resultHint($('res-backup')); else $('res-backup').classList.add('hidden');
 
     $('res-title').textContent = opts.title;
     $('res-hero').innerHTML = opts.hero || '';

@@ -6,6 +6,9 @@
 // es gibt Münzen, und ein PDF-Protokoll zeigt, was wie lange trainiert wurde.
 // =====================================================================
 
+// Übungen einer Trainingsrunde (in sehr alten Einträgen steht dort nur Text – die werden übersprungen)
+function weakList(r) { const w = r.extra && r.extra.weak; return Array.isArray(w) ? w.filter(x => x && typeof x === 'object') : []; }
+
 const Weak = (() => {
   const $ = id => document.getElementById(id);
   const INTENSITY = [['1', '⚡ Kurz', 'ca. 3 Minuten'], ['2', '💪 Normal', 'ca. 6 Minuten'], ['3', '🔥 Intensiv', 'ca. 10 Minuten']];
@@ -105,7 +108,7 @@ const Weak = (() => {
   function trainedSummary() {
     const list = History.forMode('weak');
     const per = {};
-    list.forEach(r => ((r.extra && r.extra.weak) || []).forEach(w => { per[w.title] = (per[w.title] || 0) + w.secs; }));
+    list.forEach(r => weakList(r).forEach(w => { per[w.title] = (per[w.title] || 0) + w.secs; }));
     const total = list.reduce((a, r) => a + (r.seconds || 0), 0);
     return { list, per, total };
   }
@@ -184,7 +187,7 @@ const Weak = (() => {
       title: res.aborted ? 'Training beendet – die Zeit zählt trotzdem 👍' : good ? 'Stark trainiert! 💪' : 'Gut gemacht – Übung macht den Meister! 🎯',
       detail: chosen.map(w => w.title).join(', '),
       hero: `<div class="weak-res">${weak.map(w => `<div><b>${escapeHTML(w.title)}</b><small>${Results.formatDuration(w.secs)} · ${w.errors} Fehler</small></div>`).join('')}</div>`,
-      stats: [['Anschläge/Min', res.apm], ['Genauigkeit', res.acc + ' %'], ['Fehler', res.errors], ['Zeichen', res.chars]],
+      stats: [['Anschläge/Min', res.apm], ['Genauigkeit', Genau.text(res.acc)], ['Fehler', res.errors], ['Zeichen', res.chars]],
       metrics: { apm: res.apm, acc: res.acc },
       extra: { keys: res.chars, weak },
       problems: Results.problemList(res.problems),

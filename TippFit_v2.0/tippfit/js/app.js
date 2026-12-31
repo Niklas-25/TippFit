@@ -66,7 +66,7 @@ const App = (() => {
     if (!modalOpen) opener = document.activeElement;
     box.innerHTML = html + '<div class="actions">' +
       buttons.map((b, i) => `<button class="btn ${b.cls || 'secondary'}" data-mb="${i}"${b.esc ? ' data-esc' : ''}>${b.label}</button>`).join('') + '</div>';
-    buttons.forEach((b, i) => box.querySelector(`[data-mb="${i}"]`).onclick = () => { closeModal(); if (b.fn) b.fn(); });
+    buttons.forEach((b, i) => box.querySelector(`[data-mb="${i}"]`).onclick = () => { if (!b.keep) closeModal(); if (b.fn) b.fn(); });   // keep: Fenster bleibt offen
     // Name des Fensters für Vorleseprogramme = seine Überschrift
     const h = box.querySelector('h1, h2, h3');
     if (h) { h.id = 'modal-title'; $('modal').setAttribute('aria-labelledby', 'modal-title'); $('modal').removeAttribute('aria-label'); }

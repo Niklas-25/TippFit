@@ -290,12 +290,12 @@ const Flight = (() => {
   function finish(quit) {
     if (s.over) return; s.over = true;
     cancelAnimationFrame(rafId); App.setKeyHandler(null); App.hideOverlay('flight');
-    const dist = Math.floor(s.dist), min = Math.max(s.air, 1) / 60, apm = Math.round(s.chars / min), acc = s.chars + s.errors ? Math.round(s.chars / (s.chars + s.errors) * 100) : 0;
+    const dist = Math.floor(s.dist), min = Math.max(s.air, 1) / 60, apm = Math.round(s.chars / min), acc = Genau.of(s.chars, s.chars + s.errors);
     const even = s.even.length ? Math.round(s.even.reduce((a, b) => a + b, 0) / s.even.length * 100) : 0, zones = s.zone + 1;
     Results.show({
       aborted: quit, mode: 'flight', title: quit ? `Sicher gelandet nach ${dist.toLocaleString('de-DE')} m` : `${dist.toLocaleString('de-DE')} Meter geflogen! ✈️`, detail: `${dist.toLocaleString('de-DE')} m`,
       hero: profileSVG(dist),
-      stats: [['Strecke', dist.toLocaleString('de-DE') + ' m', 'dist'], ['Anschläge/Min', apm, 'apm'], ['Genauigkeit', acc + ' %', 'acc'], ['Gleichmäßigkeit', even + ' %'], ['Höchsttempo', Math.round(s.topV * 3.6) + ' km/h'],
+      stats: [['Strecke', dist.toLocaleString('de-DE') + ' m', 'dist'], ['Anschläge/Min', apm, 'apm'], ['Genauigkeit', Genau.text(acc), 'acc'], ['Gleichmäßigkeit', even + ' %'], ['Höchsttempo', Math.round(s.topV * 3.6) + ' km/h'],
         ['Landschaften', zones], ['Goldene Wörter', `${s.goldHit} von ${s.goldAll}`], ['Längste Serie ohne Fehler', s.bestStreak + ' Wörter'], ['Tippfehler', s.errors]],
       metrics: { dist, apm, acc }, extra: { keys: s.chars, words: s.words, gold: s.goldHit, zones, streak: s.bestStreak, even, top: Math.round(s.topV * 3.6), storm: cfg.feel === 'sturm' },
       problems: Results.problemList(s.problems), settings: cfg.summary.concat(s.plane.name ? [['Flieger', s.plane.name]] : []), seconds: s.air, again: () => start()

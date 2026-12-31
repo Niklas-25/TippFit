@@ -57,7 +57,7 @@ function chartRange(mode, range, off = 0, opts = {}) {
       const metrics = {};
       Object.keys(MODES[mode].metrics).forEach(k => {
         const v = g.map(p => p.metrics && p.metrics[k]).filter(x => typeof x === 'number' && x > 0);
-        if (v.length) metrics[k] = Math.round(v.reduce((a, b) => a + b, 0) / v.length * 10) / 10;
+        if (v.length) { const f = MODES[mode].metrics[k].unit === ' %' ? 100 : 10; metrics[k] = Math.floor(v.reduce((a, b) => a + b, 0) / v.length * f) / f; }
       });
       const mains = g.map(p => p.main).filter(v => v > 0);
       const better = MODES[mode].metrics[MODES[mode].main].better;
@@ -181,10 +181,10 @@ function renderChart(host, data) {
     svg += `<rect class="chart-hit" data-i="${i}" x="${xa}" y="${T}" width="${Math.max(1, xb - xa)}" height="${ih}" fill="transparent"/>`;
   });
   svg += '</svg>';
-  let legend = `<div class="chart-legend"><span><i style="background:var(--primary)"></i>${data.main.label}${data.main.better === 'low' ? ' (weniger ist besser)' : ''}</span>`;
+  let legend = `<div class="chart-legend"><span><i style="background:var(--primary)"></i>${data.main.label}${data.main.better === 'low' ? ' (weniger ist besser)' : ''}${min > 0 ? ` · Achse beginnt bei ${Math.round(min)}` : ''}</span>`;
   if (data.second) legend += `<span><i style="background:var(--ok)"></i>${data.second.label} (rechte Achse)</span>`;
   if (data.unit && data.unit !== 'Runde') legend += `<span>Jeder Punkt = Durchschnitt ${{ Tag: 'eines Tages', Woche: 'einer Woche', Monat: 'eines Monats' }[data.unit]}</span>`;
-  if (ta) legend = `<div class="chart-legend"><span><i class="dot" style="background:var(--primary)"></i>jede Runde: ${data.main.label}</span><span><i style="background:var(--primary-2)"></i>Schnitt je ${data.avgUnit}</span>${data.second ? `<span><i style="background:var(--ok)"></i>${data.second.label} (Schnitt, rechte Achse)</span>` : ''}<span>${pts.length} Runde${pts.length === 1 ? '' : 'n'}</span>`;
+  if (ta) legend = `<div class="chart-legend"><span><i class="dot" style="background:var(--primary)"></i>jede Runde: ${data.main.label}${min > 0 ? ` (Achse beginnt bei ${Math.round(min)})` : ''}</span><span><i style="background:var(--primary-2)"></i>Schnitt je ${data.avgUnit}</span>${data.second ? `<span><i style="background:var(--ok)"></i>${data.second.label} (Schnitt, rechte Achse)</span>` : ''}<span>${pts.length} Runde${pts.length === 1 ? '' : 'n'}</span>`;
   legend += '</div>';
   host.innerHTML = `<div class="chart-wrap">${svg}<div class="chart-tip hidden" role="tooltip"></div></div>` + legend;
   chartHover(host, data, x, y);
@@ -193,7 +193,7 @@ function renderChart(host, data) {
 // Schöne Infobox beim Drüberfahren: Übungszeit, alle Messwerte, bei Monat/Jahr die Durchschnitte
 function chartTipHTML(data, p, prev) {
   const info = MODES[data.mode];
-  const fmt = (v, unit) => (Math.round(v * 10) / 10).toLocaleString('de-DE') + (unit || '');
+  const fmt = (v, unit) => unit === ' %' ? Genau.text(v) : (Math.round(v * 10) / 10).toLocaleString('de-DE') + (unit || '');
   const grp = !!p.n;
   const head = !grp ? p.date.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }) + ' · ' + p.date.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr'
     : data.unit === 'Tag' ? p.date.toLocaleDateString('de-DE', { weekday: 'long', day: '2-digit', month: 'long' })

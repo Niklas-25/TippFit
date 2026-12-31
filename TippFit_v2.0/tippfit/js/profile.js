@@ -22,7 +22,7 @@ const Profile = (() => {
     App.show('profile');
     const m = $('prof-msg');
     m.className = 'prof-msg warn';
-    m.textContent = '✋ Bevor es losgeht: Trag bitte deinen Namen ein. Er steht später auf deinen Lernnachweisen.';
+    m.textContent = '✋ Bevor es losgeht: Wie heißt du? Ein Vorname oder Spitzname reicht. Er steht später auf deinen Lernnachweisen.';
     $('prof-name').focus();
     return false;
   }
@@ -32,9 +32,18 @@ const Profile = (() => {
     $('player-avatar').textContent = has() ? avatar() : '👤';
   }
 
+  // Beim Verlassen eines Feldes still speichern (nur, wenn der Name gültig ist)
+  function autoSave() {
+    const n = Typeable.name($('prof-name').value).trim(), k = Typeable.name($('prof-class').value, 12).trim();
+    if (n.length < 2 || (n === name() && k === klasse())) return;
+    Store.set('name', n); Store.set('klasse', k); refreshChip();
+    if (!pendingStart) { $('prof-msg').className = 'prof-msg ok'; $('prof-msg').textContent = '✅ Gespeichert.'; }
+  }
+
   function save() {
-    const n = $('prof-name').value.trim().replace(/\s+/g, ' ');
-    const k = $('prof-class').value.trim();
+    const n = Typeable.name($('prof-name').value).trim();
+    const k = Typeable.name($('prof-class').value, 12).trim();
+    $('prof-name').value = n; $('prof-class').value = k;
     const m = $('prof-msg');
     if (n.length < 2) {
       m.className = 'prof-msg warn';
@@ -42,11 +51,11 @@ const Profile = (() => {
       Sound.error();
       return;
     }
-    Store.set('name', n);
+    if (!Store.set('name', n)) { m.className = 'prof-msg warn'; m.textContent = '⚠️ Konnte nicht gespeichert werden: Der Speicher des Browsers ist voll.'; return; }
     Store.set('klasse', k);
     refreshChip();
     m.className = 'prof-msg ok';
-    m.textContent = '✅ Gespeichert!';
+    m.textContent = Store.blocked ? '✅ Übernommen, bis du den Browser schließt (Speichern ist hier gesperrt).' : '✅ Gespeichert!';
     Sound.pop();
     if (pendingStart) { const f = pendingStart; pendingStart = null; setTimeout(f, 400); }
   }
@@ -96,7 +105,7 @@ const Profile = (() => {
     const modes = ['all'].concat(Object.keys(MODES).filter(m => all.some(r => r.mode === m)));
     $('prof-filter').innerHTML = modes.map(m => `<button class="chip ${m === filter ? 'sel' : ''}" data-f="${m}">${m === 'all' ? '🗂️ Alle' : MODES[m].icon + ' ' + MODES[m].label}</button>`).join('');
     $('prof-filter').querySelectorAll('[data-f]').forEach(b => b.onclick = () => { filter = b.dataset.f; shown = PAGE; renderRounds(); });
-    $('prof-count').textContent = `${all.length} Runde${all.length === 1 ? '' : 'n'} gespeichert · ${formatMinutes(History.practiceSeconds())} geübt · ${Achievements.count()} Erfolge`;
+    $('prof-count').textContent = `${History.total()} Runde${History.total() === 1 ? '' : 'n'} gespielt${History.sum().n ? ` (davon ${History.sum().n} ältere nur als Summe)` : ''} · ${formatMinutes(History.practiceSeconds())} geübt · ${Achievements.count()} Erfolge`;
     if (!list.length) {
       $('prof-rounds').innerHTML = '<p class="empty">Noch keine Runden – leg los! 🚀</p>';
       $('prof-more').classList.add('hidden');
@@ -105,7 +114,7 @@ const Profile = (() => {
     $('prof-rounds').innerHTML = list.slice(0, shown).map(r => {
       const info = MODES[r.mode] || { icon: '❓', label: r.mode };
       const d = new Date(r.date);
-      const acc = r.metrics.acc !== undefined ? `<span class="pill">🎯 ${escapeHTML(r.metrics.acc)} %</span>` : '';
+      const acc = r.metrics.acc !== undefined ? `<span class="pill">🎯 ${Genau.text(r.metrics.acc)}</span>` : '';
       const stars = Number.isInteger(r.stars) && r.stars >= 0 && r.stars <= 3 ? `<span class="pill">${'⭐'.repeat(r.stars)}</span>` : '';
       const flags = (r.unverified ? '<span class="pill warn" title="Aus einer älteren Sicherungsdatei ohne Prüfsumme übernommen">⚠️ nicht geprüft</span>' : '') +
         (r.archived ? '<span class="pill" title="Ältere Runde: nur die Ergebnisse sind gespeichert – das PDF zeigt keine Einstellungen und Problem-Tasten">🗄️ Archiv</span>' : '');
@@ -168,6 +177,7 @@ const Profile = (() => {
     $('prof-avatar-big').textContent = avatar();
     $('prof-hello').textContent = has() ? `Hallo, ${name().split(' ')[0]}!` : 'Willkommen bei TippFit!';
     if (!pendingStart) { $('prof-msg').className = 'prof-msg'; $('prof-msg').textContent = ''; }
+    $('prof-rounds-file').classList.toggle('hidden', !Store.full && !History.sum().n);   // nur bei vollem Speicher
     renderAvatars();
     renderGoal();
     if (typeof Garage !== 'undefined') Garage.render();
@@ -179,6 +189,7 @@ const Profile = (() => {
 
   function init() {
     $('prof-save').addEventListener('click', save);
+    ['prof-name', 'prof-class'].forEach(id => $(id).addEventListener('change', autoSave));
     ['prof-name', 'prof-class'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') save(); }));
     $('prof-more').addEventListener('click', () => { shown += PAGE; renderRounds(); });
     const setGoal = m => { Settings.set({ dailyGoal: Math.max(10, Math.min(120, m)) }); renderGoal(); };
@@ -189,6 +200,17 @@ const Profile = (() => {
     $('prof-cal').addEventListener('click', () => Calendar.open());
     $('prof-export').addEventListener('click', () => Account.download());
     $('prof-import').addEventListener('click', () => Account.pick());
+    $('prof-logout').addEventListener('click', () => Account.logout());
+    $('prof-paste').addEventListener('click', () => Account.paste());
+    $('prof-rounds-file').addEventListener('click', () => Account.downloadRounds());
+    // Zeichen, die es auf der Tastatur nicht gibt (Emojis …), gar nicht erst annehmen
+    ['prof-name', 'prof-class'].forEach(id => $(id).addEventListener('input', e => {
+      if (e.isComposing) return;
+      const v = e.target.value, c = Typeable.name(v, e.target.maxLength);
+      if (c === v) return;
+      e.target.value = c;
+      $('prof-msg').className = 'prof-msg warn'; $('prof-msg').textContent = 'Erlaubt sind Buchstaben, Ziffern, Leerzeichen und . - _ < >';
+    }));
     $('prof-report').addEventListener('click', () => PDF.report30());
     App.onEnter('profile', render);
     App.onLeave('profile', () => { pendingStart = null; });

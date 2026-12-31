@@ -238,7 +238,7 @@
     const min = Math.max(sec, 1) / 60;
     const { ok, bad } = counts();
     const wpm = Math.round(ok / 5 / min);
-    const acc = ok + bad ? Math.round(ok / (ok + bad) * 100) : 0;
+    const acc = Genau.of(ok, ok + bad);
     const okW = s.results.filter(r => r.ok).length, badW = s.results.length - okW;
     const best = History.best('words', 'wpm');
     const wrong = s.wrongList.slice(0, 30).map(x => `${x.w} (getippt: ${x.typed})`).join(', ');
@@ -249,12 +249,12 @@
       hero: `<div class="wpm-hero"><div class="wpm-big"><b>${wpm}</b><span>WPM</span><small>Wörter pro Minute</small></div>
         <div class="wpm-rows">
           <div><span>Anschläge</span><b><i class="ok">${ok}</i> | <i class="bad">${bad}</i></b></div>
-          <div><span>Genauigkeit</span><b>${acc} %</b></div>
+          <div><span>Genauigkeit</span><b>${Genau.text(acc)}</b></div>
           <div><span>Richtige Wörter</span><b class="ok">${okW}</b></div>
           <div><span>Falsche Wörter</span><b class="bad">${badW}</b></div>
           ${best ? `<div><span>Dein Rekord</span><b>${Math.max(best, wpm)} WPM</b></div>` : ''}
         </div></div>`,
-      stats: [['Wörter/Min (WPM)', wpm, 'wpm'], ['Anschläge/Min', Math.round(ok / min), 'apm'], ['Genauigkeit', acc + ' %', 'acc'],
+      stats: [['Wörter/Min (WPM)', wpm, 'wpm'], ['Anschläge/Min', Math.round(ok / min), 'apm'], ['Genauigkeit', Genau.text(acc), 'acc'],
         ['Richtige Wörter', okW], ['Falsche Wörter', badW], ['Anschläge richtig | falsch', `${ok} | ${bad}`], ['Verbesserungen (⌫)', s.corrections]],
       metrics: { wpm, apm: Math.round(ok / min), acc },
       extra: { keys: ok, words: okW, wrong: badW },

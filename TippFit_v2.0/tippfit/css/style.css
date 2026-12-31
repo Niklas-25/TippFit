@@ -317,6 +317,8 @@ select.field {
 .type-text .done { color: var(--muted); opacity: .7; }
 .type-text .wrong { color: var(--danger); background: var(--danger-soft); opacity: 1; }
 .type-text .had-error { color: var(--danger); opacity: 1; }
+.type-text .miss { text-decoration: underline wavy var(--danger); text-underline-offset: 4px; }
+.type-text .extra { box-shadow: -3px 0 0 var(--danger); }
 .type-text .corrected { color: var(--warn); opacity: 1; }
 .type-text .current { background: #ffe58a; color: #1b2433; box-shadow: 0 3px 0 var(--primary); }
 
@@ -946,7 +948,7 @@ body:is([data-screen=balloon], [data-screen=reaction], [data-screen=rhythm], [da
 .goal-chip { padding: 7px 12px; border-radius: 999px; border: 2px solid rgba(128,128,128,.35); background: transparent; color: inherit; font: inherit; font-size: 14px; cursor: pointer; }
 .goal-chip:hover { border-color: var(--primary); }
 .goal-chip.on { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 700; }
-.speed-input { cursor: text; user-select: none; } .speed-input .in-row span[data-i] { white-space: pre; }
+.speed-input { cursor: text; user-select: none; } .speed-input .in-row { overflow-wrap: anywhere; } .speed-input .in-row span[data-i] { white-space: pre-wrap; }
 /* v8: Zeitraum der Lernkurve, Tendenz */
 .chart-range { display: inline-flex; gap: 0; margin: 0 0 10px; border: 2px solid var(--primary); border-radius: 999px; overflow: hidden; }
 .chart-range button { border: 0; background: transparent; color: var(--primary); font: inherit; font-weight: 700; font-size: 14px; padding: 6px 14px; cursor: pointer; }
@@ -1125,6 +1127,7 @@ body:is([data-screen=balloon], [data-screen=reaction], [data-screen=rhythm], [da
 #screen-speed.exam #speed-text, #screen-speed.exam #speed-input, #screen-speed.exam #speed-kb, #screen-speed.exam #speed-finger { display: none !important; }
 #screen-speed.exam .speed-exam { display: block; margin-top: 12px; min-height: 340px; max-height: 58vh; overflow-y: auto; background: var(--panel); border: 3px solid var(--primary);
   border-radius: 16px; padding: 18px 24px; font-size: 1.35rem; line-height: 2.1rem; white-space: pre-wrap; word-break: break-word; cursor: text; user-select: none; color: var(--text); }
+.speed-exam[data-size="gross"] { font-size: 1.75rem !important; line-height: 2.7rem !important; } .speed-exam[data-size="sehrgross"] { font-size: 2.3rem !important; line-height: 3.4rem !important; }
 .speed-exam .caret { display: inline-block; width: 3px; height: 1.6rem; background: var(--primary); vertical-align: middle; margin: 0 1px; animation: caret 1s steps(1) infinite; }
 .speed-exam .exam-ph { color: var(--muted); font-style: italic; margin-left: 6px; }
 .exam-hero { display: flex; gap: 18px; align-items: stretch; justify-content: center; flex-wrap: wrap; margin: 6px auto 14px; max-width: 860px; }
@@ -1148,6 +1151,9 @@ body:is([data-screen=balloon], [data-screen=reaction], [data-screen=rhythm], [da
 .rv-mis::after { content: ''; position: absolute; left: -4px; bottom: -3px; border-left: 4px solid transparent; border-right: 4px solid transparent; border-bottom: 7px solid #d11a2a; }
 .rv-ext { color: #d11a2a; font-weight: 700; text-decoration: line-through 2px #d11a2a; }
 .rv-skip { color: #15803d; font-weight: 700; border: 1.5px dashed #15803d; border-radius: 8px; padding: 0 6px; font-size: .9em; white-space: normal; }
+.rv-x { color: #d11a2a; font-weight: 800; font-size: .65em; vertical-align: super; margin-left: 2px; }
+.rv-hand { display: inline-block; background: #fff3b0; color: #4a3b00; border-radius: 8px; padding: 0 8px; font-size: .8em; font-weight: 700; line-height: 1.8; }
+.rv-handnote { background: #fff3b0; color: #4a3b00; border-radius: 10px; padding: 8px 12px; margin: 0 0 10px; }
 .rv-nr { color: #d11a2a; font-weight: 800; font-size: .65em; margin-left: 1px; }
 .eg-grid { display: flex; flex-wrap: wrap; gap: 10px 24px; margin: 8px 0; }
 .eg-grid label, .eg-grades label { display: flex; align-items: center; gap: 8px; font-weight: 600; }

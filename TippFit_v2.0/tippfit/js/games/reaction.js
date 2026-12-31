@@ -583,7 +583,7 @@
     App.hideOverlay('reaction');
     const hits = s.times.length;
     const tries = hits + s.wrong + s.early + s.missed;
-    const acc = tries ? Math.round((hits / tries) * 100) : 0;
+    const acc = Genau.of(hits, tries);
     const average = avg(s.times);
     const slow = Object.entries(s.perKey).map(([k, a]) => [k, avg(a)]).sort((a, b) => b[1] - a[1]);
     const problems = Results.problemList(s.problems, n => n + '× falsch/verpasst');
@@ -595,7 +595,7 @@
       // Eigene Auswertung „Blitz-Wörter“ – getrennt von der Buchstaben-Reaktionszeit
       const secs = (performance.now() - s.startTime) / 1000;
       const wtries = s.wordHits + s.missed + (s.flawed || 0);
-      const wacc = s.chars + s.wrong ? Math.round(s.chars / (s.chars + s.wrong) * 100) : 0;
+      const wacc = Genau.of(s.chars, s.chars + s.wrong);
       const wapm = s.activeMs > 3000 ? Math.round(s.chars / (s.activeMs / 60000)) : 0;
       Results.show({
         aborted: quit, mode: 'reactwords',
@@ -604,7 +604,7 @@
         stats: [
           ['Punkte', s.score, 'score'], ['Level erreicht', s.level, 'level'], ['Wörter geschafft', `${s.wordHits} von ${wtries}`],
           ['Anschläge/Min (beim Tippen)', wapm || '–', 'apm'], ['Ø Zeit pro Wort', s.wordHits ? (Math.round(average / 100) / 10).toLocaleString('de-DE') + ' s' : '–'],
-          ['Genauigkeit', wacc + ' %', 'acc'], ['Richtige Anschläge', s.chars], ['Falsche Tasten / zu früh', `${s.wrong} / ${s.early}`], ['Wörter mit Fehler (0 Punkte)', s.flawed || 0],
+          ['Genauigkeit', Genau.text(wacc), 'acc'], ['Richtige Anschläge', s.chars], ['Falsche Tasten / zu früh', `${s.wrong} / ${s.early}`], ['Wörter mit Fehler (0 Punkte)', s.flawed || 0],
           ['Grundzeit zuletzt', (s.limit / 1000).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' s']
         ],
         metrics: { score: s.score, level: s.level, apm: wapm, acc: wacc },
@@ -624,7 +624,7 @@
       stats: [
         ['Level erreicht', s.level], ['Ø Reaktionszeit', hits ? average + ' ms' : '–', 'reaction'],
         ['Schnellste', hits ? Math.min(...s.times) + ' ms' : '–'], ['Treffer', hits],
-        ['Genauigkeit', acc + ' %', 'acc'], ['Falsche Taste / zu früh', `${s.wrong} / ${s.early}`], ['Mit Fehler (zählt nicht)', s.flawed || 0],
+        ['Genauigkeit', Genau.text(acc), 'acc'], ['Falsche Taste / zu früh', `${s.wrong} / ${s.early}`], ['Mit Fehler (zählt nicht)', s.flawed || 0],
         ['Zeit pro Buchstabe zuletzt', (s.limit / 1000).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' s']
       ],
       metrics: { reaction: average, acc },

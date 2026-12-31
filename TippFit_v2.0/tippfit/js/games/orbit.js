@@ -1468,7 +1468,7 @@ const Orbit = (() => {
     $('oh-score').textContent = s.score.toLocaleString('de-DE');
     $('oh-combo').textContent = s.combo;
     const c = s.counts, hits = c.perfect + c.early + c.late + c.vearly + c.vlate, tot = hits + c.miss + c.wrong;
-    $('oh-acc').textContent = tot ? Math.round(hits / tot * 100) + ' %' : '–';
+    $('oh-acc').textContent = tot ? Genau.text(Genau.of(hits, tot)) : '–';
     $('oh-lives').textContent = cfg.diff === 'easy' ? '🌱 ∞' : App.livesText(s.lives, s.maxLives);
   }
 
@@ -1487,7 +1487,7 @@ const Orbit = (() => {
     App.hideOverlay('orbit');
     App.setKeyHandler(null);
     const c = s.counts, hits = c.perfect + c.early + c.late + c.vearly + c.vlate, tot = hits + c.miss + c.wrong;
-    const acc = tot ? Math.round(hits / tot * 100) : 0;
+    const acc = Genau.of(hits, tot);
     const sec = (performance.now() - s.startedAt) / 1000;
     const best = s.done.reduce((a, d) => Math.max(a, d.no || 0), 0);
     const stars = s.done.reduce((a, d) => a + d.stars, 0);
@@ -1496,7 +1496,7 @@ const Orbit = (() => {
       mode: 'orbit', aborted: aborted && !s.done.length,
       title: s.done.length ? `${s.done.length} Level geschafft! 🪐` : (aborted ? 'Planeten-Tanz beendet' : 'Planeten-Tanz'),
       detail: s.level.songId ? `🎧 ${s.level.name}` : s.done.length ? (best ? `bis Level ${best}` : 'eigene Strecke') : (s.level.no ? `Level ${s.level.no}` : 'eigene Strecke'),
-      stats: [['Punkte', s.score, 'score'], ['Treffer', acc + ' %', 'acc'], ['Level geschafft', s.done.length],
+      stats: [['Punkte', s.score, 'score'], ['Treffer', Genau.text(acc), 'acc'], ['Level geschafft', s.done.length],
         ['Perfekt', c.perfect], ['Früh / Spät', `${c.early} / ${c.late}`], ['Sehr früh / sehr spät', `${c.vearly} / ${c.vlate}`],
         [s.level.songId ? 'Verpasst' : 'Extra-Runden (verpasst)', c.miss], ['Falsche Taste', c.wrong], ['Viel zu früh gedrückt', c.stray], ['Beste Kombo', s.maxCombo],
         ['Sterne gesammelt', stars], ['Zersprungen', s.fails + '×']],

@@ -295,7 +295,7 @@ const Story = (() => {
   };
   function hud() {
     $('st-scene').textContent = s.log.length + (s.phase === 'text' ? 1 : 0); const apm = s.typeTime > 4 ? Math.round(s.chars / s.typeTime * 60) : 0;
-    $('st-apm').textContent = apm || '–'; $('st-acc').textContent = s.chars ? Math.round(s.chars / (s.chars + s.errors) * 100) + ' %' : '–';
+    $('st-apm').textContent = apm || '–'; $('st-acc').textContent = s.chars ? Genau.text(Genau.of(s.chars, s.chars + s.errors)) : '–';
     $('st-ends').textContent = `${Object.keys(progress()[s.st.id].ends).length}/${s.st.ends.length}`;
   }
 
@@ -307,13 +307,13 @@ const Story = (() => {
   }
   function finish(quit) {
     if (s.over) return; if (s.phase === 'text') keepTyped(true); s.over = true; cancelAnimationFrame(rafId); App.setKeyHandler(null); App.hideOverlay('story');
-    const min = Math.max(s.typeTime, 1) / 60, apm = Math.round(s.chars / min), acc = s.chars + s.errors ? Math.round(s.chars / (s.chars + s.errors) * 100) : 0, st = s.st, e = quit ? null : s.node.end, p = progress()[st.id], got = Object.keys(p.ends).length;
+    const min = Math.max(s.typeTime, 1) / 60, apm = Math.round(s.chars / min), acc = Genau.of(s.chars, s.chars + s.errors), st = s.st, e = quit ? null : s.node.end, p = progress()[st.id], got = Object.keys(p.ends).length;
     lastRun = { st, name: s.name, end: e, log: s.log.slice(), typed: s.typedLog, date: new Date() };
     const btns = `<div class="btn-row st-res-btns">${s.log.length ? '<button class="btn secondary" data-story="read">📜 Meine Geschichte lesen</button><button class="btn secondary" data-story="pdf">📄 Geschichte als PDF</button>' : ''}<button class="btn secondary" data-story="map">🗺️ Karte ansehen</button>${e ? '<button class="btn secondary" data-story="own">✍️ Eigenen Schluss schreiben</button>' : ''}<button class="btn secondary" data-story="album">🗂️ Enden-Album</button></div>`;
     Results.show({
       aborted: quit, mode: 'story', title: quit ? 'Lesezeichen gesetzt 🔖' : `Ende: ${e.name}`, detail: quit ? st.title : `${st.title}: ${e.name}`,
       hero: `<div class="st-res${e ? '' : ' quit'}"><div class="st-res-ic" aria-hidden="true">${e ? e.icon : '🔖'}</div><div><b>${escapeHTML(st.title)}</b><p>${e ? (s.isNew ? `<b class="st-new">Neues Ende entdeckt!</b> ` : 'Dieses Ende kanntest du schon. ') + `Du hast jetzt <b>${got} von ${st.ends.length}</b> Enden gefunden.` + (got < st.ends.length ? ' Beim nächsten Mal biegst du vielleicht anders ab.' : ' Das sind alle!') : 'Beim nächsten Mal geht es an der letzten Kreuzung weiter.'}</p>${btns}</div></div>`,
-      stats: [['Anschläge/Min', apm, 'apm'], ['Genauigkeit', acc + ' %', 'acc'], ['Szenen', s.log.length], ['Entscheidungen', s.log.filter(x => x.choice).length], ['Enden dieser Geschichte', `${got} von ${st.ends.length}`], ['Tippfehler', s.errors]].concat(s.below ? [['Verbesserungen (⌫)', s.corr]] : []),
+      stats: [['Anschläge/Min', apm, 'apm'], ['Genauigkeit', Genau.text(acc), 'acc'], ['Szenen', s.log.length], ['Entscheidungen', s.log.filter(x => x.choice).length], ['Enden dieser Geschichte', `${got} von ${st.ends.length}`], ['Tippfehler', s.errors]].concat(s.below ? [['Verbesserungen (⌫)', s.corr]] : []),
       metrics: { apm, acc }, extra: { keys: s.chars, words: Math.round(s.chars / 5), story: st.id, end: e ? s.key : '', scenes: s.scenes, neu: !!(e && s.isNew) },
       review: s.typedLog.length ? StoryLog.html(s.typedLog) : '', reviewTitle: '📝 Das hast du getippt', typedLog: s.typedLog.length ? { scenes: s.typedLog } : null,
       problems: Results.problemList(s.problems), settings: cfg.summary.filter(x => x[0] !== 'Enden-Album'), seconds: s.typeTime, again: () => start()

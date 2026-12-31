@@ -81,7 +81,7 @@
         [{ label: 'Abbrechen', cls: 'secondary', esc: true },
          { label: '🗑️ Endgültig alles löschen', cls: 'danger', fn: () => {
            if ($('reset-confirm').value.trim().toUpperCase() !== WORD) return;
-           wipeAll();
+           Account.wipe();
          } }],
         () => {
           const inp = $('reset-confirm'), btn = document.querySelector('#modal .actions .btn.danger');
@@ -89,23 +89,6 @@
           inp.addEventListener('input', upd); upd(); inp.focus();
         });
     });
-  }
-
-  // Alles löschen: alle TippFit-Einträge im Browser-Speicher + eigene Lieder, dann neu laden
-  function wipeAll() {
-    KeyStats.reload();   // noch nicht gespeicherte Tastendaten verwerfen
-    try {
-      const keys = [];
-      for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('tippfit_')) keys.push(k); }
-      keys.forEach(k => localStorage.removeItem(k));
-      sessionStorage.clear();
-    } catch (e) { /* Speicher gesperrt */ }
-    const done = () => location.reload();
-    try {
-      const req = indexedDB.deleteDatabase('tippfit_songs');
-      req.onsuccess = req.onerror = req.onblocked = done;
-      setTimeout(done, 1500);
-    } catch (e) { done(); }
   }
 
   // Soundpakete und Designs
@@ -437,7 +420,7 @@
     updateNameDisplay();
 
     App.onEnter('home', renderHome);
-    App.onEnter('progress', Progress.render);
+    App.onEnter('progress', Progress.enter);
     App.onEnter('achievements', Achievements.renderPage);
     App.onEnter('settings', () => { openPicker.packs = openPicker.theme = false; renderChoices(); renderSongs(); renderTexts(); Layout.renderSettings($('layout-settings')); NavBar.renderSettings($('nav-settings')); initBgSettings(); });
     initToc();
@@ -469,6 +452,7 @@
     if (hash === '#finale' || hash === '#finale-demo') Finale.open({ preview: true, demo: hash === '#finale-demo' });
     else if (hash === '#willkommen') Welcome.open();
     else if (!PREVIEW) Welcome.maybeShow();
+    if (!PREVIEW) { Backup.startCheck(); if (window.SpeedTest && Profile.has()) SpeedTest.offerDraft(); }
     if (PREVIEW) showPreview();
     window.addEventListener('hashchange', () => {
       if (location.hash === '#finale' || location.hash === '#finale-demo') Finale.open({ preview: true, demo: location.hash === '#finale-demo' });
@@ -477,4 +461,5 @@
   }
 
   init();
+  window.TF_READY = true;   // für die Start-Prüfung in index.html
 })();

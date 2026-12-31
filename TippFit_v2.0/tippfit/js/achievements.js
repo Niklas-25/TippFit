@@ -47,16 +47,16 @@ const UNLOCKS = [
 const Achievements = (() => {
   // ---------- Kennzahlen aus dem Verlauf berechnen ----------
   function stats() {
-    const H = History.all();
+    const H = History.all(), S0 = History.sum();   // S0: ganz alte Runden, die nur noch zusammengefasst gespeichert sind
     const by = m => H.filter(s => s.mode === m);
     const ex = (s, k) => (s.extra && typeof s.extra[k] === 'number' ? s.extra[k] : 0);
     const max = arr => arr.length ? Math.max(...arr) : 0;
     const lp = Store.get('lessonProgress', {});
-    const balloon = by('balloon'), reaction = by('reaction'), rhythm = by('rhythm'), speed = by('speed');
+    const balloon = by('balloon'), reaction = by('reaction'), rhythm = by('rhythm'), speed = by('speed').filter(s => !(s.extra && s.extra.noScore));
     return {
-      rounds: H.length,
-      minutes: Math.floor(H.reduce((a, s) => a + (s.seconds || 0), 0) / 60),
-      keys: H.reduce((a, s) => a + ex(s, 'keys'), 0),
+      rounds: H.length + S0.n,
+      minutes: Math.floor((H.reduce((a, s) => a + (s.seconds || 0), 0) + S0.sec) / 60),
+      keys: H.reduce((a, s) => a + ex(s, 'keys'), 0) + S0.keys,
       streak: bestStreak(H),
       lessons2: Object.values(lp).filter(p => p.stars >= 2).length,
       lessons3: Object.values(lp).filter(p => p.stars >= 3).length,
@@ -118,6 +118,7 @@ const Achievements = (() => {
 
   function accOf(s) {
     const m = s.metrics || {};
+    if (s.extra && s.extra.noScore) return null;
     return typeof m.acc === 'number' ? m.acc : typeof m.hitRate === 'number' ? m.hitRate : null;
   }
 

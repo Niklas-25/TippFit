@@ -60,13 +60,13 @@ const Calendar = (() => {
     const first = new Date(y, m, 1), last = new Date(y, m + 1, 0);
     const offset = (first.getDay() + 6) % 7;   // Montag zuerst
     const today = key(new Date());
-    const g = goal() * 60;
+    const goals = Store.get('goalDays', {}), now = goal();
     let cells = '', monthSec = 0, monthDays = 0, goalDays = 0;
     for (let i = 0; i < offset; i++) cells += '<div class="cal-cell empty"></div>';
     for (let d = 1; d <= last.getDate(); d++) {
       const k = key(new Date(y, m, d)), info = data[k];
       const sec = info ? info.sec : 0;
-      const ratio = Math.min(1, sec / g);
+      const ratio = Math.min(1, sec / ((goals[k] || now) * 60));   // das Ziel, das an diesem Tag galt
       const future = k > today;
       let bg = '#000', fg = '#777', mark = '';
       if (sec > 0) {
@@ -107,8 +107,8 @@ const Calendar = (() => {
     const head = `<b>${d.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</b>`;
     if (!info) return head + '<br><small>An diesem Tag wurde nicht geübt.</small>';
     const modes = Object.entries(info.modes).map(([m, n]) => `${MODES[m] ? MODES[m].icon + ' ' + MODES[m].label : m} (${n}×)`).join(', ');
-    const pct = Math.round((info.sec / (goal() * 60)) * 100);
-    return `${head}<br><small>${formatMinutes(info.sec)} geübt (${pct} % vom Tagesziel) · ${info.rounds} Runde${info.rounds > 1 ? 'n' : ''}: ${modes || '–'}</small>` +
+    const dayGoal = Store.get('goalDays', {})[selected] || goal(), pct = Math.floor((info.sec / (dayGoal * 60)) * 100);
+    return `${head}<br><small>${formatMinutes(info.sec)} geübt (${pct} % vom Tagesziel an diesem Tag: ${dayGoal} Min.) · ${info.rounds} Runde${info.rounds > 1 ? 'n' : ''}: ${modes || '–'}</small>` +
       (info.ach.length ? `<div class="cal-ach">${info.ach.map(a => `<span class="pill gold">${a.icon} ${escapeHTML(a.title)}</span>`).join(' ')}</div>` : '');
   }
 

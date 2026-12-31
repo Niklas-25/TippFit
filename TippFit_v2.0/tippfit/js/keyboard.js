@@ -52,6 +52,14 @@ function keyFor(ch) {
   return { base: ch, shift: false };
 }
 
+// Liegt die gedrückte Taste genau eine Taste neben der gewünschten (gleiche Reihe)? 1 = zu weit rechts, -1 = zu weit links, sonst 0
+function keyShift(expected, typed) {
+  if (!expected || !typed || expected === ' ' || typed === ' ') return 0;
+  const a = keyFor(expected).base, b = keyFor(typed).base;
+  for (const row of KB_ROWS) { const i = row.indexOf(a), j = row.indexOf(b); if (i >= 0) return j >= 0 && Math.abs(i - j) === 1 ? j - i : 0; }
+  return 0;
+}
+
 function escapeHTML(t) {
   return String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 }

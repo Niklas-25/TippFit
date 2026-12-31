@@ -307,9 +307,10 @@ const CustomTexts = {
   list() { return Store.get('customTexts', []); },
   // Zeichen, die man schwer tippen kann, in einfache umwandeln
   clean(t) {
-    return String(t).replace(/[„“”«»]/g, '"').replace(/[‚‘’`´]/g, "'").replace(/[–—]/g, '-').replace(/…/g, '...')
+    return Typeable.tidy(t).replace(/[„“”«»‟]/g, '"').replace(/[‚‘’‛‹›`´]/g, "'").replace(/[‐‑‒–—―−]/g, '-').replace(/…/g, '...').replace(/[•·]/g, '-')
       .replace(/\s+/g, ' ').trim();
   },
+  MAX: 20000,   // längste erlaubte Länge eines eigenen Textes (auch in der Sicherungsdatei)
   add(title, text, source, tier) {
     const l = this.list();
     const t = { id: 'c' + Date.now().toString(36), title: this.clean(title), text: this.clean(text), source: this.clean(source || ''), unlock: 0, custom: true };

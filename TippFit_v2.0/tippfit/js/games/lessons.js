@@ -50,7 +50,7 @@ const Lessons = (() => {
       btn.style.setProperty('--c', color);
       btn.innerHTML = `<div class="num">Lektion ${i + 1} · ${escapeHTML(l.name)}</div>
         <div class="keys">${escapeHTML(levelKeysLabel(i))}</div>
-        <div class="best">${p ? '⭐'.repeat(p.stars) + '☆'.repeat(3 - p.stars) + ` · ${p.apm} A/min · ${p.acc} %` : 'noch nicht geübt'}</div>`;
+        <div class="best">${p ? '⭐'.repeat(p.stars) + '☆'.repeat(3 - p.stars) + ` · ${escapeHTML(p.apm)} A/min · ${Genau.text(+p.acc)}` : 'noch nicht geübt'}</div>`;
       btn.addEventListener('click', () => start(i));
       list.appendChild(btn);
     });
@@ -252,7 +252,7 @@ const Lessons = (() => {
     if (secs < 30) { App.setKeyHandler(null); App.show(s.custom.back || 'home'); return; }
     if (s.partStart !== null && s.partSecs[s.part] === undefined) { s.partSecs[s.part] = (performance.now() - s.partStart) / 1000; s.partErr[s.part] = s.partErrors; }
     App.setKeyHandler(null);
-    const apm = Math.round(s.chars / (secs / 60)), acc = s.chars + s.errors ? Math.round(s.chars / (s.chars + s.errors) * 100) : 0;
+    const apm = Math.round(s.chars / (secs / 60)), acc = Genau.of(s.chars, s.chars + s.errors);
     s.custom.finish({ aborted: true, seconds: secs, apm, acc, errors: s.errors, chars: s.chars, problems: s.problems, parts: s.parts, partSecs: s.partSecs, partErr: s.partErr });
   }
 
@@ -356,7 +356,7 @@ const Lessons = (() => {
     App.setKeyHandler(null);
     const seconds = Math.max(1, (performance.now() - s.startTime) / 1000);
     const apm = Math.round(s.chars / (seconds / 60));
-    const acc = Math.round((s.chars / (s.chars + s.errors)) * 100);
+    const acc = Genau.of(s.chars, s.chars + s.errors);
     const stars = acc >= 98 ? 3 : acc >= 94 ? 2 : acc >= 88 ? 1 : 0;
     if (s.custom) { s.custom.finish({ seconds, apm, acc, errors: s.errors, chars: s.chars, problems: s.problems, parts: s.parts, partSecs: s.partSecs, partErr: s.partErr }); return; }
     if (s.training) {
@@ -366,7 +366,7 @@ const Lessons = (() => {
         title: acc >= 94 ? 'Schwächen-Training geschafft! 💪' : 'Weiter so – übe die Tasten noch einmal',
         stars,
         detail: `Schwächen-Training: ${keys.map(k => k.toUpperCase()).join(' ')}`,
-        stats: [['Anschläge/Min', apm, 'apm'], ['Genauigkeit', acc + ' %', 'acc'], ['Fehler', s.errors], ['Zeichen', s.chars], ['Teile', s.parts.length]],
+        stats: [['Anschläge/Min', apm, 'apm'], ['Genauigkeit', Genau.text(acc), 'acc'], ['Fehler', s.errors], ['Zeichen', s.chars], ['Teile', s.parts.length]],
         metrics: { apm, acc },
         extra: { keys: s.chars, lessonId: 'training', stars },
         problems: Results.problemList(s.problems),
@@ -393,7 +393,7 @@ const Lessons = (() => {
       title: stars >= 2 ? `Lektion ${idx + 1} geschafft! 🎉` : stars === 1 ? 'Gut! Noch einmal für mehr Sterne?' : 'Übe diese Lektion noch einmal',
       stars,
       detail: `Lektion ${idx + 1}: ${lvl.name}`,
-      stats: [['Anschläge/Min', apm, 'apm'], ['Genauigkeit', acc + ' %', 'acc'], ['Fehler', s.errors], ['Zeichen', s.chars], ['Teile', s.parts.length]],
+      stats: [['Anschläge/Min', apm, 'apm'], ['Genauigkeit', Genau.text(acc), 'acc'], ['Fehler', s.errors], ['Zeichen', s.chars], ['Teile', s.parts.length]],
       metrics: { apm, acc },
       extra: { keys: s.chars, lessonId: lvl.id, stars },
       problems: Results.problemList(s.problems),

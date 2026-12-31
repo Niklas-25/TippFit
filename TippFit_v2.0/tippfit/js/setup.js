@@ -352,7 +352,7 @@ const Games = (() => {
     game.start(cfg);
   }
 
-  return { register, get, open, launch, init, presetChars, currentId: () => current };
+  return { register, get, open, launch, init, summaryOf: summary, presetChars, currentId: () => current };
 })();
 
 // Optionen für <select>; Einträge ['group', 'Name'] beginnen eine Gruppe

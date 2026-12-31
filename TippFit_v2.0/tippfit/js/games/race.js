@@ -391,13 +391,13 @@
     App.hideOverlay('race');
     const minutes = Math.max(s.typeTime, 1) / 60;
     const apm = Math.round(s.chars / minutes);
-    const acc = s.chars + s.errors ? Math.round((s.chars / (s.chars + s.errors)) * 100) : 0;
+    const acc = Genau.of(s.chars, s.chars + s.errors);
     Results.show({
       aborted: quit,
       mode: 'race',
       title: quit ? 'Rennen beendet' : `Alle Herzen weg – Level ${s.level} erreicht! 🏁`,
       detail: `Level ${s.level}`,
-      stats: [['Level erreicht', s.level, 'level'], ['Rennen gewonnen', s.wins], ['Anschläge/Min', apm, 'apm'], ['Genauigkeit', acc + ' %', 'acc'],
+      stats: [['Level erreicht', s.level, 'level'], ['Rennen gewonnen', s.wins], ['Anschläge/Min', apm, 'apm'], ['Genauigkeit', Genau.text(acc), 'acc'],
         ['Gegner zuletzt', rivalPace() + ' Anschl./Min'], ['Tippfehler', s.errors], ['Zeitstrafe gesamt', String(Math.round((s.penalty || 0) * 10) / 10).replace('.', ',') + ' s']],
       metrics: { level: s.level, apm, acc },
       extra: { level: s.level, wins: s.wins, keys: s.chars },

@@ -21,12 +21,12 @@ const Stats = (() => {
   // demo = Beispielwerte (nur für die Vorschau des Finales, ändert nichts)
   function compute(demo) {
     if (demo) return demoStats();
-    const H = History.all();
+    const H = History.all(), S0 = History.sum();
     const ex = (s, k) => (s.extra && typeof s.extra[k] === 'number' ? s.extra[k] : 0);
     const by = m => H.filter(s => s.mode === m);
     const maxOf = (arr, f) => arr.reduce((a, s) => Math.max(a, f(s) || 0), 0);
-    const seconds = H.reduce((a, s) => a + (s.seconds || 0), 0);
-    const keys = H.reduce((a, s) => a + ex(s, 'keys'), 0);
+    const seconds = H.reduce((a, s) => a + (s.seconds || 0), 0) + S0.sec;
+    const keys = H.reduce((a, s) => a + ex(s, 'keys'), 0) + S0.keys;
     // Tage
     const perDay = {};
     H.forEach(s => { const k = dayKey(s.date); perDay[k] = (perDay[k] || 0) + (s.seconds || 0); });
@@ -47,7 +47,7 @@ const Stats = (() => {
     H.forEach(s => { const d = new Date(s.date); hours[d.getHours()] += s.seconds || 0; wds[d.getDay()] += s.seconds || 0; });
     const favHour = H.length ? hours.indexOf(Math.max(...hours)) : null;
     const favWd = H.length ? wds.indexOf(Math.max(...wds)) : null;
-    const accs = H.filter(s => (s.seconds || 0) >= 30).map(s => s.metrics && (typeof s.metrics.acc === 'number' ? s.metrics.acc : s.metrics.hitRate)).filter(x => typeof x === 'number');
+    const accs = H.filter(s => (s.seconds || 0) >= 30 && !(s.extra && s.extra.noScore)).map(s => s.metrics && (typeof s.metrics.acc === 'number' ? s.metrics.acc : s.metrics.hitRate)).filter(x => typeof x === 'number');
     const longest = H.reduce((a, s) => (s.seconds || 0) > (a ? a.seconds : 0) ? s : a, null);
     const reactV = by('reaction').filter(s => ex(s, 'hits') >= 10).map(s => s.metrics.reaction).filter(x => x > 0);
     // Buchstaben
@@ -66,7 +66,7 @@ const Stats = (() => {
     return {
       demo: false,
       name: (typeof Profile !== 'undefined' && Profile.name()) || 'Du',
-      rounds: H.length, seconds, keys, words: Math.round(keys / 5),
+      rounds: H.length + S0.n, seconds, keys, words: Math.round(keys / 5),
       first: H.length ? H[0].date : null, last: H.length ? H[H.length - 1].date : null,
       days: days.length, bestStreak, streakEnd,
       maxDay: maxDay ? { date: maxDay, sec: perDay[maxDay] } : null,

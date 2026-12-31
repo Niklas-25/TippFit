@@ -40,10 +40,11 @@ const KeyStats = (() => {
   }
 
   // Ein Anschlag: expected = gewünschtes Zeichen, typed = gedrücktes Zeichen
-  function key(mode, expected, typed) {
+  // at = Zeitpunkt des Anschlags (der Tempo-Test meldet erst, wenn feststeht, was ein Folgefehler war)
+  function key(mode, expected, typed, at) {
     if (typeof expected !== 'string' || expected.length !== 1 || typeof typed !== 'string' || typed.length !== 1) return;
     load();
-    const now = performance.now();
+    const now = at === undefined ? performance.now() : at;
     const gap = last.mode === mode && now - last.t < MAX_GAP ? now - last.t : null;
     const k = expected;
     const e = db.keys[k] = db.keys[k] || { n: 0, err: 0, ms: 0, msN: 0 };
@@ -81,6 +82,14 @@ const KeyStats = (() => {
     db.conf[expected + '→' + typed] = (db.conf[expected + '→' + typed] || 0) + 1;
     db.recent.push([Date.now(), mode, expected, typed, '']);
     soon();
+  }
+  // Zeichen ausgelassen: ein Fehler bei dieser Taste, aber keine Verwechslung
+  function miss(mode, expected) {
+    if (typeof expected !== 'string' || expected.length !== 1) return;
+    load();
+    const e = db.keys[expected] = db.keys[expected] || { n: 0, err: 0, ms: 0, msN: 0 };
+    e.err++; lifeLoad().err++;
+    breakChain(); soon();
   }
   function hits(mode, text) {   // richtige Zeichen ohne Zeit (Abschrift)
     load();
@@ -210,5 +219,5 @@ const KeyStats = (() => {
   function exportData() { load(); return db; }
 
   function letters() { lifeLoad(); return life; }
-  return { key, confusion, hits, breakChain, analyze, relation, reset, exportData, save, letters, reload };
+  return { key, confusion, miss, hits, breakChain, analyze, relation, reset, exportData, save, letters, reload };
 })();

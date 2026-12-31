@@ -1523,7 +1523,7 @@
     Sound.release();
   }
 
-  function pct(a, b) { return b ? Math.round((a / b) * 100) + ' %' : '0 %'; }
+  function pct(a, b) { return Genau.text(Genau.of(a, b)); }
 
   function gameOver(quit) {
     if (s.over) return;
@@ -1537,7 +1537,7 @@
     const c = s.counts;
     const hits = c.perfect + c.good + c.ok;
     const total = hits + c.miss;
-    const hitRate = total ? Math.round((hits / total) * 100) : 0;
+    const hitRate = Genau.of(hits, total);
     const played = Math.max(1, Sound.now() - s.playStart);
     const songs = [...new Set(s.list.slice(0, Math.max(1, s.listPos)).map(e => e.title))];
     Results.show({
@@ -1546,7 +1546,7 @@
       title: s.practice ? `🧪 Übung beendet – ${s.practice.loop} ${s.practice.loop === 1 ? "Durchgang" : "Durchgänge"}` : quit ? 'Spiel beendet' : `Alle Herzen weg – Level ${s.level} erreicht! 🎵`,
       detail: `Level ${s.level}`,
       stats: [
-        ['Punkte', s.score, 'score'], ['Level erreicht', s.level], ['Treffer', hitRate + ' %', 'hitRate'],
+        ['Punkte', s.score, 'score'], ['Level erreicht', s.level], ['Treffer', Genau.text(hitRate), 'hitRate'],
         ['Perfekt', `${c.perfect} (${pct(c.perfect, total)})`], ['Gut', `${c.good} (${pct(c.good, total)})`], ['Knapp', `${c.ok} (${pct(c.ok, total)})`],
         ['Verpasst', `${c.miss} (${pct(c.miss, total)})`], ['Daneben gedrückt', c.stray], ['Beste Kombo', s.maxCombo],
         ['Steine insgesamt', total], ['Tasten-Faktor', `${s.lanes.length} Tasten · ×${String(keyFactor()).replace('.', ',')}`]
