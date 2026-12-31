@@ -352,7 +352,7 @@ select.field {
   opacity: 1; transform: translateY(-2px);
   box-shadow: 0 0 0 3px #fff, 0 0 14px 5px rgba(255,255,255,.75);
 }
-.kb-key:is(.target, .pressed-ok, .pressed-bad, .new-key, [data-marked]), .keyboard.picker .kb-key { background-image: none !important; color: #1b2433; }
+.kb-key:is(.target, .pressed-ok, .pressed-bad, .new-key, [data-marked]), .keyboard.picker .kb-key { background-image: none !important; color: #101722; }
 .kb-key.pressed-ok { opacity: 1; filter: brightness(1.12); }
 .kb-key.pressed-bad { opacity: 1; background: var(--bad-fill, var(--danger)) !important; color: var(--on-bad, #fff); }
 .kb-legend {

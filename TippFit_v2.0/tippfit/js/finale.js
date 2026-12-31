@@ -68,15 +68,15 @@ const Finale = (() => {
       s.first && ['🚀', S.fmtDate(s.first), 'Deine allererste Runde in TippFit.'],
       s.firstAch && ['🏅', S.fmtDate(s.firstAch), 'Dein erster Erfolg.'],
       s.maxDay && ['🏆', S.fmtDate(s.maxDay.date), `Dein fleißigster Tag: ${S.dur(s.maxDay.sec)} geübt.`],
-      s.streakEnd && s.bestStreak > 1 && ['🔥', S.fmtDate(s.streakEnd), `Ende deiner längsten Serie: ${S.n(s.bestStreak)} Tage am Stück.`],
-      s.lastAch && ['💎', S.fmtDate(s.lastAch), `Der letzte von ${S.n(s.achTotal)} Erfolgen. Alles geschafft!`]
+      s.streakEnd && s.bestStreak > 1 && ['🔥', S.fmtDate(s.streakEnd), `Ende deiner längsten Serie: ${S.n(s.bestStreak)} Übungstage.`],
+      s.lastAch && ['💎', S.fmtDate(s.lastAch), `Dein neuester Erfolg. Alle ${S.n(s.ach >= s.achAll ? s.achAll : s.achBasic)} geschafft!`]
     ].filter(Boolean);
     return `
       ${opt.preview ? `<div class="fin-ribbon">👀 Vorschau${s.demo ? ' mit Beispielwerten' : ' mit deinen Werten'} – es wird nichts gespeichert</div>` : ''}
       <header class="fin-head fin-in">
         <div class="fin-trophy">🏆</div>
         <h1>Geschafft, ${escapeHTML(t.vor)}!</h1>
-        <p class="fin-lead">Du hast <b>alle ${S.n(s.achTotal)} Erfolge</b> freigeschaltet. Das schaffen nur ganz wenige. Zeit für einen Blick zurück.</p>
+        <p class="fin-lead">Du hast <b>alle ${S.n(s.ach >= s.achAll ? s.achAll : s.achBasic)} Erfolge</b> freigeschaltet. Das schaffen nur ganz wenige. Zeit für einen Blick zurück.${s.ach < s.achAll ? ' <b>💎 Ab jetzt warten die Legenden auf dich.</b>' : ''}</p>
       </header>
       <section class="fin-story fin-in">
         <p>${t.first ? `Am <b>${S.fmtDate(s.first)}</b> hast du deine erste Runde gespielt. Seitdem sind <b>${S.n(t.span)} Tage</b> vergangen.` : ''}
@@ -131,9 +131,11 @@ const Finale = (() => {
 
   // Wird nach jeder Runde aufgerufen: alle Erfolge da und Finale noch nie gezeigt → zeigen
   function maybeShow() {
-    if (Store.get('finaleShown', null)) return;
-    if (Achievements.count() < Achievements.LIST.length) return;
-    Store.set('finaleShown', new Date().toISOString());
+    // zuerst: alle normalen Erfolge geschafft (dann öffnen sich die Legenden), später noch einmal: auch alle Legenden
+    if (!Achievements.allBasic()) return;
+    const key = Store.get('finaleShown', null) ? 'legendsShown' : 'finaleShown';
+    if (Store.get(key, null) || (key === 'legendsShown' && Achievements.count() < Achievements.LIST.length)) return;
+    Store.set(key, new Date().toISOString());
     setTimeout(() => open(), 1800);
   }
 

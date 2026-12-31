@@ -33,6 +33,7 @@ const Results = (() => {
     if (Tour.active()) { App.show('home'); return; }   // Anleitung: zählt nicht
     if (Play.stopped()) return;   // weggehämmerte Runde: zählt nicht
     opts = Object.assign({}, opts, { seconds: Play.practice(opts.seconds || 0), extra: Object.assign({}, opts.extra), metrics: Object.assign({}, opts.metrics), settings: (opts.settings || []).slice() });
+    if (opts.settings.some(([k, v]) => k === 'Tastatur-Hilfe' && v === 'nein')) opts.extra.blind = 1;   // ohne Bildschirm-Tastatur gespielt
     if (Play.tapped()) { opts.extra.touch = true; opts.settings.push(['Eingabe', 'auf dem Bildschirm angetippt (Handy oder Tablet), nicht mit einer Tastatur']); }
     const extraNotes = [];
     // Mehr, als ein Mensch schaffen kann (z. B. mit einem Tipp-Programm): kein Bestwert, keine Münzen
@@ -45,7 +46,7 @@ const Results = (() => {
       mode: opts.mode,
       title: opts.title,
       detail: opts.detail || '',
-      name: App.playerName(),
+      name: Profile.has() ? App.playerName() : '',
       klasse: App.playerClass(),
       date: new Date().toISOString(),
       seconds: Math.round(opts.seconds || 0),
@@ -93,9 +94,15 @@ const Results = (() => {
     const box = $('res-notice'), notes = (Array.isArray(opts.notice) ? opts.notice : opts.notice ? [opts.notice] : []).slice();
     const lv = saved ? Level.changed() : ''; if (lv) notes.push(lv);
     notes.unshift(...extraNotes);
+    if (saved && Play.slow() && Settings.get().perf !== 'on') notes.push('🐢 Das Bild lief bei dieser Runde nicht flüssig. Mit sparsamen Hintergründen fühlt sich das Spiel besser an. <button type="button" class="btn small primary" data-perf>Sparmodus einschalten</button>');
+    if (saved && !Profile.has()) notes.push('✏️ Diese Runde hat noch keinen Namen. Für einen Lernnachweis brauchst du einen. <button type="button" class="btn small secondary" data-name>Namen eintragen</button>');
     if (lost) notes.unshift('⚠️ <b>Diese Runde konnte nicht dauerhaft gespeichert werden</b>, weil der Speicher des Browsers voll ist. Sichere deinen Fortschritt jetzt als Datei, dort ist sie dabei.');
     box.innerHTML = notes.map(n => `<div>${n}</div>`).join('');
     box.classList.toggle('hidden', !notes.length);
+    const bp = box.querySelector('[data-perf]'), bn = box.querySelector('[data-name]');
+    if (bp) bp.onclick = () => { Settings.set({ perf: 'on' }); Settings.applyTheme(); bp.parentNode.textContent = '✅ Der Sparmodus ist an. Ändern kannst du das unter Einstellungen → Hintergrund.'; };
+    if (bn) bn.onclick = () => Profile.askName(() => { bn.parentNode.textContent = '✅ Der Name ist gespeichert.'; if (lastSession) { lastSession.name = App.playerName(); lastSession.klasse = App.playerClass(); } });
+    if (saved) Breather.afterRound(session.seconds);
     if (saved) Backup.resultHint($('res-backup')); else $('res-backup').classList.add('hidden');
 
     $('res-title').textContent = opts.title;
@@ -135,7 +142,7 @@ const Results = (() => {
 
     $('res-stats').innerHTML = opts.stats.map(([label, value, m]) => {
       const best = m && !hiddenMode && newRecords.includes(m);
-      return `<div class="stat${best ? ' best' : ''}"><b>${escapeHTML(value)}</b><small>${escapeHTML(label)}${best ? ' 🏆' : ''}</small></div>`;
+      return `<div class="stat${best ? ' best' : ''}"${/^Anschläge\/Min/.test(label) ? ' title="richtige Zeichen pro Minute, die Umschalttaste zählt nicht extra"' : ''}><b>${escapeHTML(value)}</b><small>${escapeHTML(label)}${best ? ' 🏆' : ''}</small></div>`;
     }).join('');
 
     $('res-problems').innerHTML = session.problems.length

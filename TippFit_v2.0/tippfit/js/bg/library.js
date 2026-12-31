@@ -61,7 +61,7 @@ const LibReader = (() => {
       </div></div>
       <div class="lib-bar">
         <button type="button" data-l="prev" title="Zurückblättern (←)">◀</button>
-        <span class="lib-pos"></span>
+        <span class="lib-pos"></span><span class="lib-count hidden" aria-live="polite"></span>
         <button type="button" data-l="next" title="Weiterblättern (→)">▶</button>
         <button type="button" data-l="aloud" class="lib-read">🔊 Vorlesen</button>
         <button type="button" data-l="speed" title="Vorlese-Tempo">🚶</button>
@@ -114,7 +114,64 @@ const LibReader = (() => {
     const j = Store.get('library_journal', null);
     return j && Array.isArray(j.pages) ? j : { pages: ['', ''], updated: null };
   }
-  function saveJournal(pages) { Store.set('library_journal', { pages: pages.slice(0, 200).map(p => String(p).slice(0, 3000)), updated: new Date().toISOString() }); }
+  function saveJournal(pages) { return Store.set('library_journal', { pages: pages.map(String), updated: new Date().toISOString() }); }
+
+  // Das eigene Buch hat 12 Seiten und fasst rund 10.000 Zeichen. Ist eine Seite voll, läuft der Text auf der
+  // nächsten weiter. Ist die letzte Seite voll, ist das Buch zu Ende. Nichts wird still abgeschnitten.
+  const JMAX = 10000, JPAGES = 12;
+  const jlen = () => st.pages.reduce((a, p) => a + p.length, 0);
+  function jinfo(full) {
+    const n = jlen(), end = full || n >= JMAX, e = el.querySelector('.lib-count');
+    e.textContent = end ? '📕 Das Buch ist zu Ende' : `${n.toLocaleString('de-DE')} von ${JMAX.toLocaleString('de-DE')} Zeichen`;
+    e.classList.toggle('full', end);
+  }
+  function jinput(t) {
+    const i = +t.dataset.p; let caret = t.selectionStart, full = false;
+    const before = st.pages[i] || '';
+    st.pages[i] = t.value;
+    const cut = n => { st.pages[i] = st.pages[i].slice(0, Math.max(0, caret - n)) + st.pages[i].slice(caret); caret = Math.max(0, caret - n); full = true; };
+    const over = jlen() - JMAX, grown = t.value.length - before.length;
+    if (over > 0 && grown > 0) cut(Math.min(over, grown));
+    // Passt der Text auf die Seite? Gemessen wird in einem unsichtbaren Feld gleicher Größe.
+    const m = t.cloneNode(false); m.removeAttribute('data-p'); m.setAttribute('aria-hidden', 'true'); m.tabIndex = -1;
+    m.style.cssText = 'position:absolute;left:0;top:0;visibility:hidden;pointer-events:none'; m.style.width = t.clientWidth + 'px'; m.style.height = t.clientHeight + 'px';
+    t.parentNode.appendChild(m);
+    const fits = x => { m.value = x; return m.scrollHeight <= m.clientHeight + 2; };
+    let cp = i, cc = caret;   // Seite und Stelle der Schreibmarke nach dem Umbruch
+    const flow = () => {
+      const pages = st.pages.slice(), last = Math.max(JPAGES, pages.length) - 1;
+      cp = i; cc = caret;
+      for (let k = i; !fits(pages[k] || ''); k++) {
+        if (k >= last) return null;
+        const x = pages[k]; let lo = 0, hi = x.length;
+        while (lo < hi) { const c = (lo + hi + 1) >> 1; if (fits(x.slice(0, c))) lo = c; else hi = c - 1; }
+        const sp = Math.max(x.lastIndexOf(' ', lo), x.lastIndexOf('\n', lo)), at = sp > lo - 40 && sp > 0 ? sp + 1 : Math.max(1, lo);
+        pages[k] = x.slice(0, at);
+        const rest = x.slice(at), nx = pages[k + 1] || '';
+        pages[k + 1] = rest + (nx && !/\s$/.test(rest) ? ' ' : '') + nx;
+        if (cp === k && cc >= at) { cp = k + 1; cc -= at; }
+      }
+      while (pages.length % 2) pages.push('');
+      return pages;
+    };
+    let out = flow();
+    if (!out && grown > 0) {   // letzte Seite voll: das eben Geschriebene passt nicht mehr, so viel wie möglich bleibt
+      const ins = Math.min(grown, caret), base = st.pages[i], c0 = caret; let lo = 0, hi = ins;
+      while (lo < hi) { const c = (lo + hi + 1) >> 1; st.pages[i] = base.slice(0, c0 - ins + c) + base.slice(c0); if (flow()) lo = c; else hi = c - 1; }
+      caret = c0; st.pages[i] = base; cut(ins - lo); out = flow() || st.pages;
+    }
+    m.remove();
+    if (out) st.pages = out;
+    clearTimeout(st.saveT); st.saveT = setTimeout(() => saveJournal(st.pages), 400);
+    el.querySelectorAll('textarea.lib-write').forEach(x => { const v = st.pages[+x.dataset.p] || ''; if (x.value !== v) x.value = v; });
+    if (cp !== i) {   // Schreibstelle ist auf eine spätere Seite gewandert
+      const to = cp, pos = cc;
+      const go = () => { const x = el.querySelector(`textarea.lib-write[data-p="${to}"]`); if (x) { x.focus(); x.setSelectionRange(pos, pos); } };
+      if (el.querySelector(`textarea.lib-write[data-p="${to}"]`)) go(); else { st.flipping = false; flip(Math.floor(to / st.per) - st.spread); go(); }
+    } else if (t.selectionStart !== caret) t.setSelectionRange(caret, caret);
+    jinfo(full);
+    if (full && !st.endTold) { st.endTold = true; App.modal('<h2>📕 Dein Buch ist zu Ende</h2><p>Du hast ein ganzes Buch vollgeschrieben – herzlichen Glückwunsch! Alles ist gespeichert. Wenn du etwas löschst, kannst du dort weiterschreiben.</p>', [{ label: 'OK', cls: 'primary', esc: true }]); }
+  }
 
   // ---------- Seiten aufteilen ----------
   const single = () => innerWidth < 760;
@@ -195,9 +252,11 @@ const LibReader = (() => {
     const total = Math.max(1, Math.ceil(st.pages.length / per));
     el.querySelector('.lib-pos').textContent = `${st.spread + 1} / ${total}`;
     el.querySelector('[data-l=prev]').disabled = st.spread === 0;
-    el.querySelector('[data-l=next]').disabled = st.spread >= total - 1 && !st.journal;
+    el.querySelector('[data-l=next]').disabled = st.spread >= total - 1 && (!st.journal || st.pages.length >= JPAGES);
+    el.querySelector('.lib-count').classList.toggle('hidden', !st.journal);
+    if (st.journal) jinfo(false);
     if (st.journal) el.querySelectorAll('textarea.lib-write').forEach(t => {
-      t.addEventListener('input', () => { st.pages[+t.dataset.p] = t.value; clearTimeout(st.saveT); st.saveT = setTimeout(() => saveJournal(st.pages), 400); });
+      t.addEventListener('input', () => jinput(t));
       t.addEventListener('pointerdown', e => e.stopPropagation());
     });
   }
@@ -207,7 +266,7 @@ const LibReader = (() => {
     if (!st || st.flipping) return;
     const per = st.per, total = Math.ceil(st.pages.length / per);
     let to = st.spread + dir;
-    if (st.journal && to >= total) { st.pages.push('', ''); saveJournal(st.pages); }
+    if (st.journal && to >= total && st.pages.length < JPAGES) { st.pages.push('', ''); saveJournal(st.pages); }
     else if (to < 0 || to >= total) return false;
     const bk = el.querySelector('.lib-book');
     const side = dir > 0 ? el.querySelector(per === 2 ? '.lib-right' : '.lib-left') : el.querySelector('.lib-left');
@@ -302,7 +361,8 @@ const LibReader = (() => {
       el.classList.toggle('smearing', st.smearOn); el.classList.toggle('cleaning', st.cleanOn);
     }
     if (a === 'tear') tear();
-    if (a === 'addpage') { st.pages.push('', ''); saveJournal(st.pages); st.spread = Math.ceil(st.pages.length / st.per) - 1; render(); playSound('flip'); }
+    if (a === 'addpage' && st.pages.length >= JPAGES) { jinfo(st.pages.every(x => x.trim())); el.querySelector('.lib-count').textContent = `📕 Mehr als ${JPAGES} Seiten hat das Buch nicht`; }
+    else if (a === 'addpage') { st.pages.push('', ''); saveJournal(st.pages); st.spread = Math.ceil(st.pages.length / st.per) - 1; render(); playSound('flip'); }
     if (a === 'close') close();
   }
 

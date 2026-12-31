@@ -25,7 +25,7 @@ const BG = (() => {
 
   // ---------- Einstellungen (zwischengespeichert, damit nicht jedes Bild localStorage liest) ----------
   function cfg() { if (!cfgCache) cfgCache = Settings.get(); return cfgCache; }
-  function refresh() { cfgCache = null; applyAttrs(); }
+  function refresh() { cfgCache = null; thrift = 1; applyAttrs(); }
   function applyAttrs() {
     const s = cfg(), r = document.documentElement;
     r.dataset.perf = s.perf === 'on' ? 'on' : 'off';
@@ -33,8 +33,10 @@ const BG = (() => {
   }
   const perfOn = () => cfg().perf === 'on';
   function q() { return perfOn() ? Math.max(0.15, Math.min(1, (cfg().perfDetail ?? 50) / 100)) : 1; }
-  function fpsCap() { return perfOn() ? (cfg().perfFps || 30) : 60; }
-  function dpr() { return Math.min(window.devicePixelRatio || 1, q() < 0.75 ? 1 : 1.5); }
+  function fpsCap() { return perfOn() ? Math.max(10, (cfg().perfFps || 30) * (thrift < 0.8 ? 0.67 : 1)) : 60; }
+  // Sparmodus: Das große Bild wird gröber gezeichnet (das kostet am meisten). Reicht das nicht, geht thrift schrittweise weiter herunter.
+  let thrift = 1;
+  function dpr() { return perfOn() ? Math.min(window.devicePixelRatio || 1, 0.4 + q() * 0.5) * thrift : Math.min(window.devicePixelRatio || 1, 1.5); }
   const inGame = () => GAMES.includes(document.body.dataset.screen);
   const runInGame = () => cfg().bgInGame === 'on';
   const motionOff = () => Settings.motionOff();
@@ -247,9 +249,11 @@ const BG = (() => {
   let resizeT = 0;
   addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(resize, 120); });
 
+  let tick = 0;
   function frame(now) {
     raf = requestAnimationFrame(frame);
     if (!cur) return;
+    const gap = now - tick; tick = now;
     const S = cur.S;
     if (!S.cv.isConnected) { stop(); return; }
     if (document.hidden) return;
@@ -263,24 +267,27 @@ const BG = (() => {
     S.dt = fr ? 0 : dt; S.t += S.dt; S.q = q(); S.frozenNow = fr;
     const t0 = performance.now();
     try { cur.def.draw(S); cur.errs = 0; } catch (e) { console.warn('BG draw', S.id, e); if ((cur.errs = (cur.errs || 0) + 1) > 8) { stop(); return; } }
-    measure(performance.now() - t0, fps);
+    measure(performance.now() - t0, fps, gap, fr);
   }
 
   // Merkt, wenn ein Rechner die Animation nicht schafft → einmal Sparmodus vorschlagen
-  function measure(ms, fps) {
-    if (perfOn() || !cur) return;
-    cur.frames++;
-    if (ms > Math.max(20, 900 / fps)) cur.slow++;
-    if (cur.frames >= 150) {
-      if (cur.slow > 60 && !Store.get('perfHint', false)) hint();
-      cur.frames = 0; cur.slow = 0;
+  // Gemessen wird der Abstand zwischen zwei Bildern (gap), nicht nur die Rechenzeit: Das Malen selbst passiert später.
+  function measure(ms, fps, gap, fr) {
+    if (!cur || fr || gap > 1500) return;
+    cur.frames++; cur.span = (cur.span || 0) + gap;
+    if (ms > Math.max(20, 900 / fps) || gap > Math.max(48, 1500 / fps)) cur.slow++;
+    if (cur.frames < 150 && cur.span < 8000) return;
+    if (cur.frames >= 20 && cur.slow > cur.frames * 0.4) {
+      if (!perfOn()) { if (!Store.get('perfHint', false)) hint(); }
+      else if (thrift > 0.55) { thrift *= 0.75; resize(); }
     }
+    cur.frames = 0; cur.slow = 0; cur.span = 0;
   }
   function hint() {
     Store.set('perfHint', true);
     const el = document.createElement('div');
     el.className = 'bg-toast';
-    el.innerHTML = '<b>🐢 Der Hintergrund ruckelt?</b><span>Mit dem Sparmodus laufen aufwendige Designs auch auf älteren Rechnern flüssig.</span><div><button class="btn small" data-a="on">Sparmodus an</button><button class="btn small secondary" data-a="no">Nein, danke</button></div>';
+    el.innerHTML = '<b>🐢 Der Hintergrund ruckelt?</b><span>Der Sparmodus zeichnet Hintergründe gröber und mit weniger Bewegung. Reicht das nicht, hilft „Animationen aus“ in den Einstellungen immer.</span><div><button class="btn small" data-a="on">Sparmodus an</button><button class="btn small secondary" data-a="no">Nein, danke</button></div>';
     document.body.appendChild(el);
     el.addEventListener('click', e => {
       const b = e.target.closest('[data-a]'); if (!b) return;

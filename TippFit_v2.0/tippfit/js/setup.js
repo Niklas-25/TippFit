@@ -336,7 +336,7 @@ const Games = (() => {
     const game = registry[current];
     const tour = window.Tour && Tour.active() ? Tour.settings(current) : null;   // Anleitung: fest eingestellt und ohne Rückfragen
     if (tour) { extra = tour; skipHint = true; }
-    else if (!Profile.require(() => { App.show('setup'); })) return;
+    else if (!Profile.require(() => startCurrent(skipHint, extra), current === 'speed' && state.view === 'exam')) return;
     if (game.usesKeys && state.randEach && skipHint !== true) { rollKeys(); refreshPicker(); }
     if (game.usesKeys && !tour) {
       const min = game.minKeys || 1;

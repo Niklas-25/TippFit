@@ -317,7 +317,10 @@ const Checksum = (() => {
 const HISTORY_DETAIL = 1000;
 const MAX_TRACKS = 1024;   // eigene Strecken im Planeten-Tanz
 // Einstellungen und Anzeigen, die nicht in „settings“ stehen, aber mit in die Sicherung gehören
-const PREF_KEYS = /^(navbar|layout|keycolors|lessonOptions|profile_(widgets|open|box)|chart_range|weak_int|perfHint|welcomeDone|introSeen|tourDone|toursDone|gripSeen|raceSeen|flightSeen|finaleShown|tutorDone|autoLevel|scan_\w+|bgx_(?!dayOffset_tmp$|dayWx$)\w+)$/;
+const PREF_KEYS = /^(navbar|layout|keycolors|lessonOptions|profile_(widgets|open|box)|chart_range|weak_int|perfHint|welcomeDone|introSeen|tourDone|toursDone|gripSeen|raceSeen|flightSeen|finaleShown|legendsShown|unlockKeep|tutorDone|autoLevel|scan_\w+|bgx_(?!dayOffset_tmp$|dayWx$)\w+)$/;
+const STREAK_REST = 2;   // so viele Tage Pause sind in einer Serie erlaubt
+// Tempo zählt überall nur mit mindestens 90 % Genauigkeit als Bestwert
+const tempoOk = (s, metric) => (metric !== 'apm' && metric !== 'wpm') || typeof s.metrics.acc !== 'number' || s.metrics.acc >= 90;
 const HISTORY_STEPS = [HISTORY_DETAIL, 500, 200, 50];
 
 // v3.0: Tipp-Abenteuer, Geheimnisse und Wörter am Himmel aus einer Sicherungsdatei (geprüft, beim Zusammenführen vereinigt)
@@ -518,7 +521,7 @@ const History = {
   // Bestwert eines Messwerts in einem Modus (oder null)
   best(mode, metric, list) {
     const better = MODES[mode].metrics[metric].better;
-    const vals = (list || this.forMode(mode)).filter(fairRound).map(s => s.metrics[metric]).filter(v => typeof v === 'number' && v > 0);
+    const vals = (list || this.forMode(mode)).filter(s => fairRound(s) && tempoOk(s, metric)).map(s => s.metrics[metric]).filter(v => typeof v === 'number' && v > 0);
     const old = this.sum().best[mode + '.' + metric];
     if (old > 0) vals.push(old);
     if (!vals.length) return null;
@@ -540,7 +543,7 @@ const History = {
     const newRecords = [];
     if (fairRound(session)) for (const m in MODES[session.mode].metrics) {
       const v = session.metrics[m];
-      if (typeof v !== 'number' || v <= 0) continue;
+      if (typeof v !== 'number' || v <= 0 || !tempoOk(session, m)) continue;
       const old = this.best(session.mode, m, before);
       const better = MODES[session.mode].metrics[m].better;
       if (old !== null && (better === 'low' ? v < old : v > old)) newRecords.push(m);
@@ -556,7 +559,7 @@ const History = {
   // Tagesziel des Tages merken: Wer sich später ein höheres Ziel setzt, verliert geschaffte Tage nicht
   _goalDay(session, list) {
     const d = new Date(session.date), k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const goals = Store.get('goalDays', {}), now = Math.max(10, Math.min(120, Settings.get().dailyGoal || 20)), day = d.toDateString();
+    const goals = Store.get('goalDays', {}), now = Math.max(5, Math.min(120, Settings.get().dailyGoal || 20)), day = d.toDateString();
     let sec = 0;
     for (let i = list.length - 1; i >= 0 && new Date(list[i].date).toDateString() === day; i--) if (list[i] !== session) sec += list[i].seconds || 0;
     if (goals[k] && sec >= goals[k] * 60) return;   // schon geschafft: dabei bleibt es
@@ -572,10 +575,17 @@ const History = {
   // Wie viele Tage in Folge (bis heute oder gestern) wurde geübt?
   streak() {
     const days = new Set(this._load().map(s => new Date(s.date).toDateString()));
-    let d = new Date();
-    if (!days.has(d.toDateString())) d.setDate(d.getDate() - 1);
+    const d = new Date();
     let n = 0;
-    while (days.has(d.toDateString())) { n++; d.setDate(d.getDate() - 1); }
+    // Bis zu 2 Tage Pause unterbrechen die Serie nicht (Wochenende, Krankheit); gezählt werden nur die Übungstage
+    for (let gap = 0; gap <= STREAK_REST; d.setDate(d.getDate() - 1)) { if (days.has(d.toDateString())) { n++; gap = 0; } else gap++; }
+    return n;
+  },
+  // Runden ohne Namen nachträglich zuordnen (Name wurde erst später eingetragen)
+  nameRounds(name, klasse) {
+    const list = this.all(); let n = 0;
+    list.forEach((s, i) => { if (!s.name) { list[i] = Object.assign({}, s, { name, klasse }); n++; } });
+    if (n) this._save(list);
     return n;
   },
 
@@ -746,7 +756,7 @@ const History = {
     // v23: eigenes Buch der Bibliothek (beim Zusammenführen werden neue Seiten hinten angehängt)
     const lj = S.obj(data.libraryJournal);
     if (lj && Array.isArray(lj.pages)) {
-      const pages = lj.pages.slice(0, 200).map(x => typeof x === 'string' ? x.slice(0, 3000) : '');
+      const pages = lj.pages.slice(0, 400).map(x => typeof x === 'string' ? x.slice(0, 10000) : '');
       const here = Store.get('library_journal', null), mine = here && Array.isArray(here.pages) ? here.pages : [];
       let out;
       if (mode === 'replace' || !mine.some(x => x.trim())) out = pages;
@@ -757,7 +767,7 @@ const History = {
           if (near !== undefined) { if (x.length > out[near].length) out[near] = x; } else out.push(x);
         }); }
       if (out.length % 2) out.push('');
-      Store.set('library_journal', { pages: out.slice(0, 200), updated: S.validDate(lj.updated) ? lj.updated : new Date().toISOString() });
+      Store.set('library_journal', { pages: out.slice(0, 400), updated: S.validDate(lj.updated) ? lj.updated : new Date().toISOString() });
     }
     const lc = S.obj(data.letterCount);
     if (lc && S.obj(lc.chars)) {   // v17: Buchstaben-Zählung (je Zeichen der größere Wert)
@@ -780,7 +790,7 @@ const History = {
         const ok = {}, one = (k, list) => { if (list.includes(st[k])) ok[k] = st[k]; }, num = (k, lo, hi) => { if (S.num(st[k], lo, hi)) ok[k] = st[k]; };
         one('theme', THEMES.map(t => t[0]));
         if (typeof st.sfxPack === 'string' && typeof Sound !== 'undefined' && Sound.PACKS()[st.sfxPack]) ok.sfxPack = st.sfxPack;
-        num('music', 0, 100); num('sfx', 0, 100); num('dailyGoal', 10, 120); num('perfDetail', 0, 100); num('perfFps', 5, 120); num('clickGuard', 0, 2000);
+        num('music', 0, 100); num('sfx', 0, 100); num('dailyGoal', 5, 120); num('perfDetail', 0, 100); num('perfFps', 5, 120); num('clickGuard', 0, 2000);
         const ENG = ['v1', 'v2', 'pulsar', 'nova41', 'nova42', 'nova43', 'quasar53', 'quasar54'], up = e => e === 'quasar51' || e === 'quasar52' ? 'quasar53' : e;
         if (ENG.includes(up(st.beatEngine))) ok.beatEngine = up(st.beatEngine);
         if (ENG.includes(up(st.beatEngineOrbit))) ok.beatEngineOrbit = up(st.beatEngineOrbit);
@@ -813,7 +823,7 @@ const History = {
       if (ks) Store.set('keystats', S.plain(ks));
     }
     const gd = S.obj(data.goalDays);
-    if (gd) { const here = Store.get('goalDays', {}); for (const k of Object.keys(gd).slice(-4000)) if (/^\d{4}-\d\d-\d\d$/.test(k) && S.num(gd[k], 10, 120) && !(here[k] <= gd[k])) here[k] = gd[k]; Store.set('goalDays', here); }
+    if (gd) { const here = Store.get('goalDays', {}); for (const k of Object.keys(gd).slice(-4000)) if (/^\d{4}-\d\d-\d\d$/.test(k) && S.num(gd[k], 5, 120) && !(here[k] <= gd[k])) here[k] = gd[k]; Store.set('goalDays', here); }
     if (Array.isArray(data.customTexts)) {
       const own = Store.get('customTexts', []);
       data.customTexts.forEach(t => {
@@ -840,6 +850,7 @@ const History = {
       if (mode === 'replace' || typeof Shop === 'undefined') Store.set('purchases', minDate(Store.get('purchases', {}), inc)); else unpaid = Shop.mergePurchases(inc);
     }
     if (typeof KeyStats !== 'undefined') KeyStats.reload();
+    if (typeof Achievements !== 'undefined' && !(data.prefs && data.prefs.unlockKeep)) Achievements.keepOld(Object.keys(S.obj(data.achievements) || {}).length);
     return { unpaid, added, rejected, wrongDate, dropped, tracksLeft };
   },
 

@@ -70,6 +70,7 @@ const Nav = (() => {
       <h3 class="help-h">🗺️ Was finde ich wo?</h3>
       <p class="muted" style="text-align:center;margin:0">Oben im Menüband sind alle Bereiche. Der Bereich, in dem du gerade bist, ist weiß hinterlegt.</p>
       <div class="help-map">${AREAS.map(([id, ic, t, d]) => `<button class="help-card" data-help-go="${id}"><span class="hi">${ic}</span><span><b>${t}</b><small>${d}</small></span></button>`).join('')}</div>
+      <p class="muted" style="font-size:.9rem;margin:10px 0 0">⌨️ <b>Anschläge pro Minute</b> sind hier die richtig getippten Zeichen je Minute, auch Leerzeichen. Die Umschalttaste zählt nicht extra. Bei der Abschrift (Prüfung) zählen alle getippten Zeichen, Fehler stehen getrennt daneben. In Schulbüchern wird manchmal anders gezählt.</p>
       <p class="muted" style="font-size:.9rem;margin:10px 0 0">💡 Kleine <span class="info-i" style="pointer-events:none">i</span>-Knöpfe neben Überschriften zeigen eine Erklärung, wenn du sie anklickst. Mit <kbd>Esc</kbd> hältst du jedes Spiel an. <button type="button" class="link-btn" data-teacher>Für Lehrkräfte</button></p>`,
       [{ label: '👋 Einführung', cls: 'secondary', fn: () => { Welcome.open(); } }, { label: 'Schließen', cls: 'primary', esc: true }],
       box => { Tour.bind(box); box.querySelectorAll('[data-help-go]').forEach(b => b.onclick = () => { App.closeModal(); App.show(b.dataset.helpGo); }); });

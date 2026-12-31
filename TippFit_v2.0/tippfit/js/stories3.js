@@ -70,14 +70,14 @@ Im Märchenwald, am Rand der Welt, da hat der Wolf sich krank gestellt. "Ich hab
 > Wolf besuchen | mit heißer Suppe | besuch
 > Rotkäppchen warnen | sie wartet vergeblich | kappe
 @ersatz wald
-Der Pelz ist groß, er kratzt, er zwickt, die Ohren sind schief angestrickt. Du übst ein Knurren, tief und rau, dann klingst du wölfisch, fast genau. Da kommt das Mädchen angehüpft, das Käppchen fest am Kinn verknüpft. "Du bist nicht er", sagt sie sogleich. "Die Pfoten sind doch viel zu weich."
+Der Pelz ist groß, er kratzt, er zwickt, die Ohren sind schief angestrickt. Du übst ein Knurren, tief und rau, dann klingst du wölfisch, fast genau. [!gewarnt: Da kommt das Mädchen angehüpft, das Käppchen fest am Kinn verknüpft.][gewarnt: Das Mädchen schaut dir dabei zu und prüft dich streng vom Ohr zum Schuh.] "Du bist nicht er", sagt sie sogleich. "Die Pfoten sind doch viel zu weich."
 > Weiter knurren | nicht aus der Rolle fallen | knurren
 > Alles zugeben | sie ist ja nicht dumm | team
 > Zur Großmutter rennen | schneller als sie | oma
 @knurren stadion * 🎬 Bühnenreif | Bleib in deiner Rolle, egal was kommt.
 Du knurrst und fauchst, du scharrst im Moos, du lässt die Rolle nicht mehr los. Die Rehe klatschen, laut und lang, ein Käuzchen ruft: "Was für ein Klang!" Nun spielst du jeden Samstag hier, mal bist du Baum, mal bist du Tier. Und in der ersten Reihe sitzt der echte Wolf, der Tränen schwitzt.
 @team wald
-"Der Wolf hat frei? Na, das ist fein! Dann muss ich heute auch nicht rein." Sie stellt den Korb auf einen Stein und lädt dich gleich zum Kuchen ein. "Ich kenn den Weg seit hundert Jahr'n, ich würde gern mal Skateboard fahr'n. Was machen wir mit diesem Tag, an dem mal niemand petzen mag?"
+[!gewarnt: "Der Wolf hat frei? Na, das ist fein! Dann muss ich heute auch nicht rein."][gewarnt: "Ganz ohne Wolf? Na, meinetwegen! Ich hab auch gar nichts mehr dagegen."] Sie stellt den Korb auf einen Stein und lädt dich gleich zum Kuchen ein. "Ich kenn den Weg seit hundert Jahr'n, ich würde gern mal Skateboard fahr'n. Was machen wir mit diesem Tag, an dem mal niemand petzen mag?"
 > Skateboard bauen | aus Brettern und Pilzen | skate
 > Märchen tauschen | einmal woanders mitspielen | tausch
 @skate stadt * 🛹 Rollkäppchen | Hilf jemandem, etwas ganz Neues zu lernen.
@@ -121,8 +121,8 @@ Du schreibst und schreibst, der Wolf, er lacht, ihr schreibt den Tag, ihr schrei
 @kappe wald
 Du warnst das Mädchen: "Hör mir zu, der Wolf, der liegt in sel'ger Ruh!" Sie runzelt kurz die Stirn und spricht: "Kein Wolf? Dann geht das Märchen nicht. Wer frisst denn dann? Wer wird bestraft? Der Jäger hat sich schon geschafft und wartet hinterm Haus bereit. Wir haben nicht viel Märchenzeit."
 > Jäger ablenken | mit einer Frage | jaeger
-> Selbst einspringen | als Wolf | ersatz
-> Schluss erfinden | ganz ohne Wolf | team
+> Selbst einspringen | als Wolf | ersatz +gewarnt
+> Schluss erfinden | ganz ohne Wolf | team +gewarnt
 @jaeger wald * 🌲 Der Förster | Gib jemandem eine bessere Aufgabe.
 "Herr Jäger", rufst du, "sagen Sie, wie heißt der Baum da? Nur die Knie sind mir bekannt an diesem Stamm." Da strahlt der Mann. Und er beginnt sodann und redet bis zum Abendstern von Eichen, denn die hat er gern. Die Flinte hängt er an den Ast. Seitdem ist er im Wald nur Gast.
 `);
@@ -165,8 +165,8 @@ Die Hütte ist klein, dunkel und wunderbar trocken. Im Ofen liegt Holz, auf dem 
 > Hinaufsteigen | mit Seil und Werkzeug | gipfel
 > Anleitung geben | Reparatur per Funk | anleitung
 > Hilfe rufen | das müssen Profis machen | bergwacht
-@gipfel berge * ⛰️ Vierhundert Meter | Geh los, wenn dich jemand braucht.
-Ihr bindet euch aneinander, zählt die Schritte und singt gegen den Wind. Als sich die Tür der Station öffnet, sagt Jonte lange nichts und umarmt euch dann beide gleichzeitig. Der Generator läuft um Mitternacht wieder. Am Morgen ist der Himmel blau, und ihr seht drei Länder auf einmal.
+@gipfel berge * ⛰️ Vierhundert Meter zu viel | Nicht jeder mutige Plan ist ein guter Plan.
+Ihr bindet euch aneinander und zählt die Schritte. Nach hundert Metern seht ihr eure eigenen Hände nicht mehr. Jetzt hilft nur noch der Notruf 112. Zwei Stunden später gräbt euch die Bergwacht aus dem Schnee und holt auch Jonte ab. "Bei Sturm bleibt man in der Hütte", sagt die Retterin streng. "Wer helfen will, ruft an." Ihr nickt sehr lange.
 @anleitung zimmer * 📻 Schraube für Schraube | Mit klaren Worten kann man auch reparieren.
 "Links neben dem Tank sitzt eine Schraube", sagst du langsam und deutlich. "Eine halbe Drehung." Es ist wie bei einem guten Text: ein Schritt nach dem anderen, und kein Wort zu viel. Nach vierzig Minuten brummt es im Hörer. Jonte lacht. So schön hat noch nie ein Motor geklungen.
 @bergwacht wolken * 🚁 Die richtige Nummer | Wissen, wann man andere holen muss, ist auch Mut.
@@ -180,8 +180,8 @@ Sechs Kilometer sind lang, wenn man seine Füße nicht sieht. Nach der Hälfte e
 > Bach folgen | Wasser fließt ins Tal | bach
 > Zum Licht gehen | es bewegt sich ein bisschen | licht
 > Kompass prüfen | erst denken, dann gehen | kompass
-@bach wald * 🏞️ Dem Wasser nach | Die Natur hat auch Wegweiser.
-Der Bach macht Bögen, kleine Fälle und viel Lärm, aber er weiß, wohin er will. Nach zwei Stunden taucht eine Mühle auf, daneben die Straße, darauf ein Bus. "Letzte Fahrt", sagt der Fahrer. "Ihr habt Glück." Ihr schaut auf eure Hosen aus Eis und findet: Das stimmt genau.
+@bach wald * 🏞️ Dem Wasser nach | Wasser nimmt gern die steilste Abkürzung.
+Der Bach macht Bögen und kleine Fälle, dann steht ihr vor einem großen. Weiter geht es nicht, zurück ist es zu glatt. Ihr bleibt sitzen, pfeift sechsmal in der Minute und wartet. Spät am Abend findet euch die Bergwacht. "Einem Bach folgt man nicht", schimpft der Retter. "Der endet fast immer in einer Schlucht." Dann gibt es heißen Tee.
 @licht nachtwald * 🏮 Das alte Paar | Folge einem Schimmer zwischen den Bäumen.
 Das Licht ist eine Laterne, und daran hängt eine alte Frau auf Schneeschuhen. "Ihr seid heute schon die Dritten", sagt sie. In ihrem Haus gibt es Apfelstrudel und einen Mann, der seit vierzig Jahren dieselbe Geschichte vom Yeti erzählt. Beim Abschied zwinkert sie. "Die Geschichte stimmt übrigens."
 @kompass wald * 🧭 Norden ist da, wo du denkst | Prüfe dein Werkzeug, bevor du ihm glaubst.

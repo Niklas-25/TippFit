@@ -4,6 +4,72 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>TippFit – 10-Finger-Training</title>
+  <!-- START-PRÜFUNG: Ladebalken, fehlende Dateien, zu alter Browser, Rettungsseite. Bewusst ganz einfaches JavaScript,
+       damit es auch in alten Browsern läuft, die den Rest der App nicht verstehen. -->
+  <script>
+    (function () {
+      var missing = [], errors = [], done = 0, box = null, preview = /[?&]preview/.test(location.search), CSS0 = 'font:16px/1.5 Segoe UI,Arial,sans-serif;color:#1b2433;';
+      window.TF_START = { missing: missing, errors: errors };
+      function name(u) { return String(u || '').split('?')[0].split('/').slice(-2).join('/'); }
+      function el(tag, css, html) { var e = document.createElement(tag); e.style.cssText = css; e.innerHTML = html || ''; return e; }
+      function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
+      window.addEventListener('error', function (e) {
+        var t = e.target;
+        if (t && t !== window && t.tagName) { if (/^(SCRIPT|LINK)$/.test(t.tagName)) missing.push(name(t.src || t.href)); }
+        else if (!window.TF_READY && e.message) errors.push(e.message + (e.filename ? ' (' + name(e.filename) + ':' + e.lineno + ')' : ''));
+      }, true);
+      // Ladebalken: erscheint nur, wenn das Laden länger dauert
+      document.addEventListener('load', function (e) { if (e.target && e.target.tagName === 'SCRIPT') { done++; bar(); } }, true);
+      var began = +new Date(), total = 0;
+      function bar() {
+        if (window.TF_READY || preview || !document.body || +new Date() - began < 700) return;
+        total = Math.max(total, document.querySelectorAll('script[src]').length, 120);
+        if (!box) {
+          box = el('div', CSS0 + 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:99999;background:#eef3ff;text-align:center;padding-top:32vh', '<div style="font-size:26px;font-weight:700">⌨️ TippFit wird geladen …</div><div style="width:min(340px,80vw);height:14px;margin:18px auto;border-radius:7px;background:#cfd9f2;overflow:hidden"><div style="height:100%;width:0;background:#2f5be0"></div></div><div>Einen Moment bitte.</div>');
+          box.setAttribute('role', 'status'); document.body.appendChild(box);
+        }
+        box.children[1].firstChild.style.width = Math.min(100, Math.round(done / total * 100)) + '%';
+      }
+      function clear() { if (box && box.parentNode) box.parentNode.removeChild(box); box = null; }
+      // Rohdaten sichern: alles, was TippFit im Browser gespeichert hat, ungeprüft als Datei
+      function raw() { var o = {}, i, k; try { for (i = 0; i < localStorage.length; i++) { k = localStorage.key(i); if (k.indexOf('tippfit_') === 0) o[k] = localStorage.getItem(k); } } catch (e) {} return o; }
+      function rescue() {
+        clear();
+        var old = !oldBrowser() ? '' : '<p><b>Dieser Browser ist zu alt.</b> TippFit braucht mindestens Chrome oder Edge 105, Firefox 121 oder Safari 16.4. Aktualisiere den Browser oder öffne TippFit mit einem anderen.</p>';
+        var gone = missing.length ? '<p><b>' + (missing.length === 1 ? 'Eine Datei fehlt' : missing.length + ' Dateien fehlen') + ':</b> ' + esc(missing.slice(0, 6).join(', ')) + (missing.length > 6 ? ' …' : '') + '</p><p>Entpacke die ZIP-Datei noch einmal ganz (Rechtsklick → „Alle extrahieren“) und öffne dann die index.html aus dem neuen Ordner.</p>' : '';
+        var r = el('div', CSS0 + 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:99999;background:#eef3ff;overflow:auto', '<div style="max-width:620px;margin:8vh auto;background:#fff;border:2px solid #b9c7ee;border-radius:14px;padding:22px 28px"><h1 style="font-size:24px;margin:0 0 8px">😕 TippFit konnte nicht starten</h1>' + old + gone + (old || gone ? '' : '<p>Beim Starten ist ein Fehler passiert. Lade die Seite zuerst neu. Hilft das nicht, sind vielleicht die gespeicherten Daten beschädigt.</p>') + '<p>Dein Fortschritt ist noch im Browser. Sichere ihn, bevor du etwas löschst.</p><p id="tf-r"></p>' + (errors.length ? '<p style="font-size:13px;color:#4a5568">Technische Angabe: ' + esc(errors[0]) + '</p>' : '') + '</div>');
+        r.setAttribute('role', 'alertdialog'); r.setAttribute('aria-label', 'TippFit konnte nicht starten');
+        (document.body || document.documentElement).appendChild(r);
+        var row = document.getElementById('tf-r');
+        function btn(label, col, fn) { var b = el('button', 'font:700 15px Segoe UI,Arial,sans-serif;margin:4px 8px 4px 0;padding:10px 16px;border:0;border-radius:9px;cursor:pointer;color:#fff;background:' + col, label); b.type = 'button'; b.onclick = fn; row.appendChild(b); return b; }
+        btn('🔄 Neu laden', '#2f5be0', function () { location.reload(); }).focus();
+        btn('💾 Daten sichern', '#1d7a4f', function () {
+          var a = document.createElement('a'); a.href = 'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify({ app: 'TippFit', kind: 'rohdaten', data: raw() })); a.download = 'TippFit_Rohdaten.json'; document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        });
+        btn('🗑️ Alles löschen und neu anfangen', '#b3262b', function () {
+          if (!confirm('Wirklich alles löschen? Name, Runden, Münzen und Erfolge auf diesem Computer sind dann weg.')) return;
+          for (var k in raw()) localStorage.removeItem(k); location.reload();
+        });
+      }
+      function oldBrowser() { try { return !(window.CSS && CSS.supports && CSS.supports('selector(:has(a))') && Array.prototype.at && String.prototype.replaceAll && window.structuredClone && window.Promise); } catch (e) { return true; } }
+      function strip(html) {
+        if (preview) return;
+        var s = el('div', CSS0 + 'position:fixed;left:12px;right:12px;bottom:12px;z-index:99998;max-width:760px;margin:0 auto;background:#fff7dd;border:2px solid #d9a521;border-radius:12px;padding:10px 14px', html + ' '); s.setAttribute('role', 'status');
+        var b = el('button', 'font:700 14px Segoe UI,Arial,sans-serif;margin-left:8px;padding:6px 14px;border:0;border-radius:8px;background:#5a4300;color:#fff;cursor:pointer', 'Verstanden'); b.type = 'button'; b.onclick = function () { s.parentNode.removeChild(s); try { sessionStorage.setItem('tf_old', '1'); } catch (e) {} };
+        s.appendChild(b); document.body.appendChild(s);
+      }
+      window.addEventListener('load', function () {
+        setTimeout(function () {
+          if (!window.TF_READY) { rescue(); return; }
+          clear();
+          var seen = false; try { seen = sessionStorage.getItem('tf_old') === '1'; } catch (e) {}
+          if (missing.length) strip('⚠️ <b>TippFit ist nicht vollständig.</b> Es fehlt: ' + esc(missing.slice(0, 4).join(', ')) + (missing.length > 4 ? ' …' : '') + '. Entpacke die ZIP-Datei bitte noch einmal ganz.');
+          else if (oldBrowser() && !seen) strip('🕰️ <b>Dein Browser ist etwas älter.</b> Vielleicht fehlen Bilder oder Animationen. Am besten läuft TippFit mit einem aktuellen Chrome, Edge oder Firefox.');
+        }, 0);
+      });
+      window.TF_STARTED = clear;
+    })();
+  </script>
   <!-- Theme so früh wie möglich setzen, damit es beim Laden nicht flackert -->
   <script>
     try {
@@ -33,6 +99,7 @@
   <link rel="stylesheet" href="css/lesbar.css">
 </head>
 <body data-screen="home">
+  <noscript><div style="padding:24px;font:18px/1.5 Arial,sans-serif;background:#fff7dd;color:#1b2433"><b>TippFit braucht JavaScript.</b> Es ist in diesem Browser ausgeschaltet. Schalte es in den Einstellungen des Browsers ein oder frag deine Lehrkraft.</div></noscript>
   <div id="theme-fx" aria-hidden="true"></div>
   <canvas id="story-canvas" class="story-stage" aria-hidden="true"></canvas>
   <div id="theme-fx-front" aria-hidden="true"></div>
@@ -77,8 +144,8 @@
           <div class="quick-stats">
             <div class="qs"><span class="qs-i">⏱️</span><b id="qs-today">0 min</b><small>heute geübt</small></div>
             <div class="qs"><span class="qs-i">📚</span><b id="qs-total">0 min</b><small>insgesamt</small></div>
-            <div class="qs"><span class="qs-i">⚡</span><b id="qs-apm">–</b><small>beste Anschläge/Min</small></div>
-            <button class="qs qs-btn" id="qs-streak-btn" title="Übungskalender öffnen"><span class="qs-i">🔥</span><b id="qs-streak">0</b><small>Tage in Folge · 📅</small></button>
+            <div class="qs"><span class="qs-i">⚡</span><b id="qs-apm">–</b><small title="Anschläge pro Minute, ab 90 % Genauigkeit">bester Tempo-Test</small></div>
+            <button class="qs qs-btn" id="qs-streak-btn" title="Übungskalender öffnen"><span class="qs-i">🔥</span><b id="qs-streak">0</b><small title="Übungstage in Serie. Bis zu 2 Tage Pause sind erlaubt.">Tage in Serie · 📅</small></button>
           </div>
         </div>
         <div class="hb" data-block="modes">
@@ -562,7 +629,7 @@
               <div class="goal-val"><b id="prof-goal-v">20 Min.</b><span>pro Tag</span></div>
               <button class="goal-step" id="prof-goal-plus" aria-label="5 Minuten mehr">+</button>
             </div>
-            <input type="range" id="prof-goal" class="goal-range" min="10" max="120" step="5" aria-label="Tagesziel in Minuten">
+            <input type="range" id="prof-goal" class="goal-range" min="5" max="120" step="5" aria-label="Tagesziel in Minuten">
             <div class="goal-chips" id="prof-goal-chips"></div>
           </div>
           <p class="muted" id="prof-goal-info"></p>
@@ -895,6 +962,7 @@
   <script src="js/orchestra.js"></script>
   <script src="js/klavier.js"></script>
   <script src="js/play.js"></script>
+<script src="js/breather.js"></script>
   <script src="js/tour.js"></script>
 <script src="js/keyboard.js"></script>
   <script src="js/hands.js"></script>

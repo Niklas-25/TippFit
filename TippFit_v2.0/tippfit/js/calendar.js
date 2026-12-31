@@ -126,7 +126,7 @@ const Calendar = (() => {
     view = new Date(); view.setDate(1);
     selected = key(new Date());
     App.modal(`<h2>📅 Mein Übungskalender</h2>
-      <p class="muted">Tagesziel: <b>${goal()} Minuten</b> (ändern im 👤 Profil) · aktuell <b>${History.streak()}</b> Tage in Folge</p>
+      <p class="muted">Tagesziel: <b>${goal()} Minuten</b> (ändern im 👤 Profil) · aktuell <b>${History.streak()}</b> Übungstage in Serie (bis zu 2 Tage Pause sind erlaubt)</p>
       <div id="cal-body"></div>`, [{ label: '🎯 Tagesziel ändern', fn: () => App.show('profile') }, { label: 'Schließen', cls: 'primary', esc: true }], render);
   }
 

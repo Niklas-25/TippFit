@@ -34,7 +34,7 @@ const Stats = (() => {
     let bestStreak = 0, cur = 0, prev = null, streakEnd = null;
     for (const d of days) {
       const t = new Date(d + 'T12:00:00').getTime();
-      cur = prev !== null && Math.round((t - prev) / 86400000) === 1 ? cur + 1 : 1;
+      cur = prev !== null && Math.round((t - prev) / 86400000) <= STREAK_REST + 1 ? cur + 1 : 1;
       if (cur > bestStreak) { bestStreak = cur; streakEnd = d; }
       prev = t;
     }
@@ -60,7 +60,7 @@ const Stats = (() => {
     const spaces = (life.chars || {})[' '] || 0;
     const digits = Object.entries(life.chars || {}).filter(([k]) => /^[0-9]$/.test(k)).reduce((a, [, v]) => a + v, 0);
     const lp = Store.get('lessonProgress', {});
-    const ach = Achievements.count(), achTotal = Achievements.LIST.length;
+    const achBasic = Achievements.BASIC.length, ach = Achievements.allBasic() ? Achievements.count() : Achievements.basicCount(), achAll = Achievements.LIST.length, achTotal = Achievements.allBasic() ? achAll : Achievements.BASIC.length;
     const got = Achievements.earned();
     const achDates = Object.values(got).sort();
     return {
@@ -79,7 +79,7 @@ const Stats = (() => {
       avgAcc: accs.length ? accs.reduce((a, b) => a + b, 0) / accs.length : null,
       perfectRounds: accs.filter(a => a >= 100).length,
       best: {
-        apm: Math.max(maxOf(by('speed'), s => s.metrics.acc >= 90 ? s.metrics.apm : 0), maxOf(by('race'), s => s.metrics.apm), maxOf(by('lesson'), s => s.metrics.acc >= 90 ? s.metrics.apm : 0)),
+        apm: History.best('speed', 'apm') || 0,
         wpm: maxOf(by('words'), s => s.metrics.wpm),
         balloonScore: maxOf(by('balloon'), s => s.metrics.score), balloonLevel: maxOf(by('balloon'), s => ex(s, 'level')),
         reaction: reactV.length ? Math.min(...reactV) : 0, reactionLevel: maxOf(by('reaction'), s => ex(s, 'level')),
@@ -95,7 +95,7 @@ const Stats = (() => {
       flightTotal: by('flight').reduce((a, s) => a + (s.metrics.dist || 0), 0), storyEnds: Story.counts().ends, storyAll: Story.counts().all,
       speedTests: by('speed').length,
       lessons: BASE_LEVELS.filter(l => lp[l.id] && lp[l.id].stars >= 2).length, lessons3: BASE_LEVELS.filter(l => lp[l.id] && lp[l.id].stars >= 3).length, lessonsTotal: BASE_LEVELS.length,
-      ach, achTotal, firstAch: achDates[0] || null, lastAch: achDates[achDates.length - 1] || null,
+      ach, achTotal, achAll, achBasic, firstAch: achDates[0] || null, lastAch: achDates[achDates.length - 1] || null,
       coins: typeof Shop !== 'undefined' ? Shop.earned() : 0,
       letterList, letterTotal: letterList.reduce((a, [, v]) => a + v, 0), caps, spaces, digits, letterErr: life.err || 0, letterSince: life.since || null
     };
@@ -114,7 +114,7 @@ const Stats = (() => {
       best: { apm: 512, wpm: 152, balloonScore: 1084300, balloonLevel: 104, reaction: 288, reactionLevel: 101, rhythmScore: 5230400, rhythmLevel: 103, raceLevel: 102, orbitScore: 912400, orbitLevel: 35, flight: 6214 }, flightTotal: 318400, storyEnds: 141, storyAll: 155,
       orbitStars: 105, orbitTotal: 35,
       perfects: 1003512, raceWins: 5210, sprintWords: 1004120, speedTests: 2560, lessons: BASE_LEVELS.length, lessons3: BASE_LEVELS.length, lessonsTotal: BASE_LEVELS.length,
-      ach: Achievements.LIST.length, achTotal: Achievements.LIST.length, firstAch: '2026-09-08T10:31:00', lastAch: '2028-06-24T13:52:00', coins: 104500,
+      ach: Achievements.LIST.length, achTotal: Achievements.LIST.length, achAll: Achievements.LIST.length, achBasic: Achievements.BASIC.length, firstAch: '2026-09-08T10:31:00', lastAch: '2028-06-24T13:52:00', coins: 104500,
       letterList, letterTotal: letterList.reduce((a, [, v]) => a + v, 0), caps: 402113, spaces: 610422, digits: 51230, letterErr: 61200, letterSince: '2026-09-08T10:15:00'
     };
   }
@@ -129,12 +129,12 @@ const Stats = (() => {
     return `<div class="st-tiles">` +
       tile('⌨️', n(s.keys), 'richtige Anschläge', `≈ ${n(s.keys / 1800)} Buchseiten`) +
       tile('📝', n(s.words), 'Wörter (≈)', '1 Wort = 5 Anschläge') +
-      tile('⏳', dur(s.seconds), 'Übungszeit gesamt', `in ${n(s.rounds)} Runden`) +
+      tile('⏳', dur(s.seconds), 'Übungszeit gesamt', `in ${n(s.rounds)} Runde${s.rounds === 1 ? '' : 'n'}`) +
       tile('🗓️', n(s.days), 'Übungstage', s.first ? 'seit ' + fmtDate(s.first) : '') +
       tile('🔥', n(s.bestStreak) + (s.bestStreak === 1 ? ' Tag' : ' Tage'), 'längste Serie', s.streakEnd ? 'bis ' + fmtDate(s.streakEnd) : '') +
       tile('🏆', s.maxDay ? dur(s.maxDay.sec) : '–', 'Rekord-Tag', s.maxDay ? fmtDate(s.maxDay.date) : '') +
       tile('⏱️', dur(s.avgDay), 'Ø pro Übungstag', `Ø ${dur(s.avgRound)} pro Runde`) +
-      tile('🎯', s.avgAcc === null ? '–' : String(Math.round(s.avgAcc * 10) / 10).replace('.', ',') + ' %', 'Ø Genauigkeit', `${n(s.perfectRounds)} Runden mit 100 %`) +
+      tile('🎯', s.avgAcc === null ? '–' : String(Math.round(s.avgAcc * 10) / 10).replace('.', ',') + ' %', 'Ø Genauigkeit', `${n(s.perfectRounds)} Runde${s.perfectRounds === 1 ? '' : 'n'} mit 100 %`) +
       tile('🏅', `${n(s.ach)} / ${n(s.achTotal)}`, 'Erfolge', '') +
       `</div>`;
   }
@@ -142,7 +142,7 @@ const Stats = (() => {
   function recordsHTML(s) {
     const B = s.best, ms = v => v ? n(v) + ' ms' : '–', z = v => v ? n(v) : '–';
     const rows = [
-      ['⏱️', 'Bestes Tempo (Anschläge/Min)', z(B.apm)], ['🔤', 'Wort-Sprint (WPM)', z(B.wpm)],
+      ['⏱️', 'Bester Tempo-Test (Anschläge/Min, ab 90 % genau)', z(B.apm)], ['🔤', 'Wort-Sprint (WPM)', z(B.wpm)],
       ['🎈', 'Ballon-Spiel', B.balloonScore ? `${n(B.balloonScore)} Punkte · Level ${B.balloonLevel}` : '–'],
       ['⚡', 'Blitz-Reaktion', B.reaction || B.reactionLevel ? `Ø ${ms(B.reaction)} · Level ${B.reactionLevel}` : '–'],
       ['🎵', 'Takt-Tasten', B.rhythmScore ? `${n(B.rhythmScore)} Punkte · Level ${B.rhythmLevel}` : '–'],

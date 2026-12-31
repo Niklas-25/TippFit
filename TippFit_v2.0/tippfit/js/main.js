@@ -19,7 +19,7 @@
     $('qs-today').textContent = formatMinutes(History.practiceSeconds(today));
     $('qs-total').textContent = formatMinutes(History.practiceSeconds());
     try { $('weak-teaser').textContent = Weak.teaser(); } catch (e) { /* noch keine Daten */ }
-    const bestApm = Math.max(History.best('speed', 'apm') || 0, History.best('lesson', 'apm') || 0);
+    const bestApm = History.best('speed', 'apm') || 0;
     $('qs-apm').textContent = bestApm || '–';
     $('qs-streak').textContent = History.streak();
     // Rekorde auf den Karten
@@ -481,6 +481,7 @@
     initSongs();
     SongLib.refresh();
     window.addEventListener('songlib-rated', () => renderSongs());
+    if (Store.get('unlockKeep', null) === null) Achievements.keepOld();   // Schwellen seit Version 1.0.1 höher: Vorhandenes bleibt
     Achievements.check();
 
     initSettings();
@@ -511,6 +512,8 @@
       if (location.hash === '#finale' || location.hash === '#finale-demo') Finale.open({ preview: true, demo: location.hash === '#finale-demo' });
       else if (location.hash === '#willkommen') Welcome.open();
     });
+    window.TF_READY = true;   // Start-Prüfung in index.html: alles geladen
+    if (window.TF_STARTED) TF_STARTED();
   }
 
   // ---------- Einstellungen „Lernen“ ----------

@@ -12,7 +12,17 @@ const Play = (() => {
   const IDLE = 15000;
   let active = 0, last = 0, presses = 0, hits = [], tapped = false, dead = false;
 
-  function begin() { active = 0; last = performance.now(); presses = 0; hits = []; tapped = false; dead = false; }
+  // ---------- Läuft das Bild flüssig? (Hinweis auf der Ergebnisseite) ----------
+  let fpsRaf = 0, ticks = 0, slowTicks = 0, fpsLast = 0;
+  function watchFps(now) {
+    if (!GAME_SCREENS.includes(App.current())) { fpsRaf = 0; return; }
+    if (fpsLast && !document.hidden && now - fpsLast < 1000) { ticks++; if (now - fpsLast > 40) slowTicks++; }
+    fpsLast = now; fpsRaf = requestAnimationFrame(watchFps);
+  }
+  const slow = () => ticks >= 150 && slowTicks / ticks > 0.4;
+
+  function begin() { ticks = 0; slowTicks = 0; fpsLast = 0; if (!fpsRaf) fpsRaf = requestAnimationFrame(watchFps); start0(); }
+  function start0() { active = 0; last = performance.now(); presses = 0; hits = []; tapped = false; dead = false; }
   function note(now = performance.now()) { active += Math.min(IDLE, now - last); last = now; presses++; }
   const activeSeconds = () => (active + Math.min(IDLE, performance.now() - last)) / 1000;
   // Übungszeit einer Runde ohne die Zeit, in der niemand getippt hat
@@ -74,5 +84,5 @@ const Play = (() => {
   const peek = {};
   const spot = (canvas, x, y, w, h) => { const r = canvas.getBoundingClientRect(); return { left: r.left + x, top: r.top + y, width: w, height: h }; };
 
-  return { peek, spot, begin, hit, practice, activeSeconds, running, handy, tapDown, tapped: () => tapped, stopped: () => dead, IDLE };
+  return { slow, peek, spot, begin, hit, practice, activeSeconds, running, handy, tapDown, tapped: () => tapped, stopped: () => dead, IDLE };
 })();

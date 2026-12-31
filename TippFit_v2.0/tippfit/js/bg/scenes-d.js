@@ -579,12 +579,14 @@ void main(){
     },
     resize(S) { }
   });
+  // Größere Städte stehen hier, damit die Ortssuche ohne Internet geht
+  const CITIES = { "Berlin": [52.52, 13.41], "Hamburg": [53.55, 9.99], "München": [48.14, 11.58], "Köln": [50.94, 6.96], "Frankfurt am Main": [50.11, 8.68], "Stuttgart": [48.78, 9.18], "Düsseldorf": [51.23, 6.78], "Leipzig": [51.34, 12.37], "Dortmund": [51.51, 7.47], "Essen": [51.46, 7.01], "Bremen": [53.08, 8.8], "Dresden": [51.05, 13.74], "Hannover": [52.37, 9.74], "Nürnberg": [49.45, 11.08], "Duisburg": [51.43, 6.76], "Bochum": [51.48, 7.22], "Wuppertal": [51.26, 7.15], "Bielefeld": [52.02, 8.53], "Bonn": [50.74, 7.1], "Münster": [51.96, 7.63], "Mannheim": [49.49, 8.47], "Karlsruhe": [49.01, 8.4], "Augsburg": [48.37, 10.9], "Wiesbaden": [50.08, 8.24], "Braunschweig": [52.27, 10.52], "Kiel": [54.32, 10.14], "Chemnitz": [50.83, 12.92], "Aachen": [50.78, 6.08], "Halle": [51.48, 11.97], "Magdeburg": [52.13, 11.62], "Freiburg": [47.99, 7.85], "Lübeck": [53.87, 10.69], "Erfurt": [50.98, 11.03], "Mainz": [49.99, 8.25], "Rostock": [54.09, 12.14], "Kassel": [51.31, 9.48], "Saarbrücken": [49.24, 7.0], "Potsdam": [52.39, 13.06], "Oldenburg": [53.14, 8.21], "Osnabrück": [52.28, 8.05], "Heidelberg": [49.4, 8.69], "Darmstadt": [49.87, 8.65], "Regensburg": [49.02, 12.1], "Würzburg": [49.79, 9.95], "Ingolstadt": [48.77, 11.42], "Ulm": [48.4, 9.99], "Heilbronn": [49.14, 9.22], "Göttingen": [51.53, 9.93], "Pforzheim": [48.89, 8.7], "Reutlingen": [48.49, 9.2], "Tübingen": [48.52, 9.06], "Koblenz": [50.36, 7.6], "Trier": [49.75, 6.64], "Jena": [50.93, 11.59], "Schwerin": [53.64, 11.41], "Flensburg": [54.79, 9.44], "Konstanz": [47.66, 9.18], "Ravensburg": [47.78, 9.61], "Bamberg": [49.9, 10.9], "Bayreuth": [49.95, 11.58], "Passau": [48.57, 13.46], "Kempten": [47.73, 10.32], "Cottbus": [51.76, 14.33], "Zwickau": [50.72, 12.5], "Gera": [50.88, 12.08], "Siegen": [50.88, 8.02], "Fulda": [50.55, 9.68], "Gießen": [50.58, 8.68], "Kaiserslautern": [49.44, 7.77], "Wien": [48.21, 16.37], "Graz": [47.07, 15.44], "Linz": [48.31, 14.29], "Salzburg": [47.8, 13.04], "Innsbruck": [47.27, 11.39], "Klagenfurt": [46.62, 14.31], "Bregenz": [47.5, 9.75], "Zürich": [47.37, 8.54], "Genf": [46.2, 6.14], "Basel": [47.56, 7.59], "Bern": [46.95, 7.45], "Lausanne": [46.52, 6.63], "Luzern": [47.05, 8.31], "St. Gallen": [47.42, 9.37], "Luxemburg": [49.61, 6.13], "Bozen": [46.5, 11.35] };
   if (typeof BGExtras !== 'undefined') BGExtras.add('daylight', '🌤️ Tageszeit (live)', host => {
     const loc = dayLoc();
     host.insertAdjacentHTML('beforeend', `<p class="hint" id="day-status">Ort: <b>${loc.name}</b></p>
       <div class="day-loc"><input type="text" id="day-city" placeholder="Stadt, z. B. Hamburg" maxlength="40"><button class="btn small secondary" id="day-find">Ort suchen</button><button class="btn small secondary" id="day-geo">📍 Mein Standort</button></div>`);
     BGExtras.ui.seg(host, 'Echtes Wetter (Wolken, Regen, Schnee) laden?', 'bgx_dayWeather', [['off', 'Nein'], ['on', 'Ja']], 'off', v => { if (v === 'on') fetchWeather(true).then(status); else status(); });
-    host.insertAdjacentHTML('beforeend', '<p class="hint">🔒 Für das Wetter wird nur der ungefähre Ort (Koordinaten, auf 2 Stellen gerundet) an open-meteo.com geschickt – kein Name, kein Konto. Ohne Wetter wird nur die Uhrzeit benutzt, ganz ohne Internet.</p>');
+    host.insertAdjacentHTML('beforeend', '<p class="hint">🔒 Für das Wetter wird nur der ungefähre Ort (Koordinaten, auf 2 Stellen gerundet) an open-meteo.com geschickt – kein Name, kein Konto. Kleinere Orte werden ebenfalls dort gesucht; dabei geht nur der eingetippte Ortsname hinaus. Ohne Wetter wird nur die Uhrzeit benutzt, ganz ohne Internet.</p>');
     BGExtras.ui.slider(host, 'Uhrzeit vorspulen (nur zum Ausprobieren)', 'bgx_dayOffset_tmp', -12, 12, 0.5, 0, v => (v > 0 ? '+' : '') + v + ' h', v => { const c = BG.current(); if (c && c.id === 'daylight') { c.data.offset = v; c.data.vt = 0; } });
     Store.set('bgx_dayOffset_tmp', 0);
     function status() {
@@ -598,6 +600,10 @@ void main(){
     host.querySelector('#day-find').onclick = async () => {
       const q = host.querySelector('#day-city').value.trim(); if (!q) return;
       const st = document.getElementById('day-status');
+      const key = x => x.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z]/g, '');
+      const hit = Object.keys(CITIES).find(c => key(c) === key(q)) || (key(q).length > 2 && Object.keys(CITIES).find(c => key(c).startsWith(key(q))));
+      if (hit) { setLoc(CITIES[hit][0], CITIES[hit][1], hit); return; }
+      if (Store.get('bgx_dayWeather', 'off') !== 'on') { st.textContent = 'Diesen Ort kenne ich nicht. Nimm die nächste größere Stadt – oder schalte unten das Wetter ein, dann wird der Ort im Internet gesucht.'; return; }
       try {
         const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=1&language=de`);
         const j = await r.json(), x = j.results && j.results[0];

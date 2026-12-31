@@ -16,6 +16,7 @@ const PDF = (() => {
     doc.addFont('AH-Regular.ttf', 'AH', 'normal');
     doc.addFont('AH-Bold.ttf', 'AH', 'bold');
     doc.setFont('AH', 'normal');
+    doc.setLanguage('de-DE'); doc.setProperties({ title: 'TippFit', creator: 'TippFit' });
     return doc;
   }
 
@@ -39,9 +40,15 @@ const PDF = (() => {
     }
   };
 
+  // Nachweise brauchen einen Namen: Fehlt er, wird erst jetzt danach gefragt
+  const named = fn => { const f = safe(fn); return (...a) => Profile.forProof(() => f(...a)); };
+  // Zeichen, die die Schrift im PDF nicht kennt
+  const plainText = t => String(t).replace(/⭐+/g, m => m.length === 1 ? '1 Stern' : [...m].length + ' Sternen').replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, '').replace(/ {2,}/g, ' ').trim();
+
   // Kopfzeile mit Farbverlauf (wie in der App)
   // who: Name und Klasse oben rechts – damit Ausdrucke schnell zugeordnet werden können
   function header(doc, title, subtitle, who) {
+    if (doc.internal.getNumberOfPages() === 1) doc.setProperties({ title: `TippFit: ${title}`, subject: String(subtitle || ''), creator: 'TippFit' });
     const a = hexToRgb(C.primary), b = hexToRgb(C.primary2);
     const steps = 60;
     for (let i = 0; i < steps; i++) {
@@ -618,7 +625,7 @@ const PDF = (() => {
       ...(App.playerClass() ? [['Klasse', App.playerClass()]] : []),
       ['Zeitraum', range],
       ['Übungstage', `${practiceDays} von 30 Tagen (Tagesziel ${goalMin} Min. an ${goalDays} Tagen erreicht)`],
-      ['Übungszeit', `${formatMinutes(sec)} in ${list.length} Runden` + (practiceDays ? ` · Ø ${formatMinutes(sec / practiceDays)} pro Übungstag` : '')],
+      ['Übungszeit', `${formatMinutes(sec)} in ${list.length} Runde${list.length === 1 ? '' : 'n'}` + (practiceDays ? ` · Ø ${formatMinutes(sec / practiceDays)} pro Übungstag` : '')],
       ['Ø Genauigkeit', accs.length ? Genau.text(Math.floor(accs.reduce((a, b) => a + b, 0) / accs.length * 100) / 100) : '–'],
       ['Lektionen', lessonLine()],
       ['Neue Erfolge', String(achIn.length)],
@@ -664,7 +671,7 @@ const PDF = (() => {
       if (y > 232) newPage();
       const info = MODES[m];
       const second = Object.keys(info.metrics).find(k => k !== info.main && info.metrics[k].unit === ' %');
-      y = sectionTitle(doc, y + 2, `${info.label}: Verlauf (${rs.length} Runden)`);
+      y = sectionTitle(doc, y + 2, `${info.label}: Verlauf (${rs.length} Runde${rs.length === 1 ? '' : 'n'})`);
       y = chart(doc, y, {
         mode: m,
         main: { key: info.main, label: info.metrics[info.main].label, unit: info.metrics[info.main].unit || '', better: info.metrics[info.main].better },
@@ -688,9 +695,13 @@ const PDF = (() => {
       doc.setFontSize(9.5); doc.setTextColor(C.text);
       for (const a of hard) {
         if (y > 278) newPage();
-        doc.setFont('AH', 'bold'); doc.text(`${a.title}`, M, y);
-        doc.setFont('AH', 'normal'); doc.text(`Stufe ${a.tier} von ${per[a.cat]} · ${new Date(got[a.id]).toLocaleDateString('de-DE')} · ${a.desc}`, M + 52, y, { maxWidth: PAGE_W - 2 * M - 52 });
-        y += 6;
+        doc.setFont('AH', 'bold');
+        const l = doc.splitTextToSize(plainText(a.title), 50);
+        doc.setFont('AH', 'normal');
+        const r = doc.splitTextToSize(`Stufe ${a.tier} von ${per[a.cat]} · ${new Date(got[a.id]).toLocaleDateString('de-DE')} · ${plainText(a.desc)}`, PAGE_W - 2 * M - 54);
+        doc.setFont('AH', 'bold'); doc.text(l, M, y);
+        doc.setFont('AH', 'normal'); doc.text(r, M + 54, y);
+        y += Math.max(l.length, r.length) * 4.4 + 2.2;
       }
     }
     y = accountsPart(doc, y, list, () => { newPage(); return y; });
@@ -916,5 +927,5 @@ const PDF = (() => {
     footer(doc, new Date());
   }
 
-  return { weekScore, foreign, session: safe(session), overview: safe(overview), report30: safe(report30), achievement: safe(achievement), examSheet: safe(examSheet), weakLog: safe(weakLog) };
+  return { weekScore, foreign, session: named(session), overview: named(overview), report30: named(report30), achievement: named(achievement), examSheet: safe(examSheet), weakLog: safe(weakLog) };
 })();

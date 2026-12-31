@@ -80,3 +80,29 @@ body:not(.bg-stage) main { padding-bottom: 84px; }
 /* Pause- und Startfenster im Spiel: Die Knöpfe bleiben auch in niedrigen Fenstern sichtbar, nur der Text darüber wird gerollt */
 .overlay-box { max-height: 100%; box-sizing: border-box; overflow: auto; } .overlay-box > .actions { position: sticky; bottom: 0; z-index: 2; margin: 8px -22px 0; padding: 10px 22px; background: var(--panel); border-top: 1px solid var(--border); }
 .overlay { padding: 6px; box-sizing: border-box; }
+
+/* ---------- Pausenhinweis nach 45 Minuten ---------- */
+.breather { text-align: center; }
+.br-svg { width: min(420px, 100%); height: auto; display: block; margin: 0 auto 6px; }
+.br-floor, .br-desk, .br-chair { fill: #8a6a4a; } .br-desk rect:nth-child(4), .br-desk rect:nth-child(5) { fill: #3b4658; }
+.br-screen { fill: #8fd0ff; animation: br-off 12s linear infinite; }
+.br-door rect { fill: #b98a5a; } .br-door circle { fill: #ffe08a; }
+.br-leg { stroke: #2d4a86; stroke-width: 8; stroke-linecap: round; transform-origin: 178px 110px; }
+.br-chest { fill: #f0803c; transform-origin: 178px 112px; animation: br-breath 12s ease-in-out infinite; }
+.br-arm { stroke: #f0803c; stroke-width: 7; stroke-linecap: round; transform-origin: 178px 78px; animation: br-arm 12s ease-in-out infinite; }
+.br-head { fill: #f6cda3; } .br-eye { fill: #2a2a35; } .br-mouth { fill: none; stroke: #7a3d2a; stroke-width: 1.6; }
+.br-man { animation: br-walk 12s ease-in-out infinite; } .br-leg.a { animation: br-leg-a 12s linear infinite; } .br-leg.b { animation: br-leg-b 12s linear infinite; }
+.br-air { fill: #9fd4ff; opacity: 0; animation: br-air 12s linear infinite; }
+@keyframes br-breath { 0%, 26%, 52%, 100% { transform: scale(1, 1); } 13%, 39% { transform: scale(1.28, 1.05); } }
+@keyframes br-arm { 0%, 26%, 52%, 100% { transform: rotate(0); } 13%, 39% { transform: rotate(38deg); } }
+@keyframes br-air { 0%, 14%, 26.5%, 40%, 53%, 100% { opacity: 0; transform: translateX(0); } 20%, 46% { opacity: 1; transform: translateX(-14px); } }
+@keyframes br-walk { 0%, 56% { transform: translateX(0); opacity: 1; } 84% { transform: translateX(118px); opacity: 1; } 88%, 97% { transform: translateX(118px); opacity: 0; } 98% { transform: none; opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes br-leg-a { 0%, 56%, 84%, 100% { transform: rotate(0); } 60%, 68%, 76% { transform: rotate(24deg); } 64%, 72%, 80% { transform: rotate(-24deg); } }
+@keyframes br-leg-b { 0%, 56%, 84%, 100% { transform: rotate(0); } 60%, 68%, 76% { transform: rotate(-24deg); } 64%, 72%, 80% { transform: rotate(24deg); } }
+@keyframes br-off { 0%, 54% { fill: #8fd0ff; } 57%, 98% { fill: #232b38; } }
+:root[data-motion="off"] .br-svg * { animation: none; }
+@media (prefers-reduced-motion: reduce) { .br-svg * { animation: none !important; } }
+
+/* eigenes Buch: Zähler und Schluss */
+.lib-count { color: #f2e6c8; font: 14px Georgia, serif; white-space: nowrap; } .lib-count.full { color: #2b1c05; background: #ffd98a; padding: 2px 10px; border-radius: 10px; font-weight: 700; }
+.ask-name { display: grid; gap: 10px; text-align: left; } .ask-name input { width: 100%; } .ask-msg { color: var(--bad-text, #b3262b); min-height: 1.4em; margin: 4px 0; font-weight: 700; }

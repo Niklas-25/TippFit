@@ -13,7 +13,7 @@ const Progress = (() => {
   function roundTitle(s) {
     const ex = s.extra || {};
     if (ex.exam) return '📝 Prüfung: Abschrift vom Blatt';
-    if (s.mode === 'lesson' && ex.lessonId) { const i = LEVELS.findIndex(l => l.id === ex.lessonId); if (i >= 0) return `Lektion ${i + 1}: ${LEVELS[i].title}`; }
+    if (s.mode === 'lesson' && ex.lessonId) { const i = LEVELS.findIndex(l => l.id === ex.lessonId); if (i >= 0) return `Lektion ${i + 1}: ${LEVELS[i].name}`; }
     return s.detail && !/^Level \d+$/.test(s.detail) ? s.detail : '';
   }
 
@@ -79,6 +79,9 @@ const Progress = (() => {
     nav.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => { const d = +b.dataset.nav; chartOff = d === 0 ? 0 : Math.max(0, chartOff - d); render(); });
     const names = { day: 'an diesem Tag', week: 'in dieser Woche', month: 'in diesem Monat', year: 'in diesem Jahr', all: '' };
     cd.empty = `<p class="hint">Keine Runden ${names[chartRangeSel]} in diesem Modus. Blättere mit ◀ zurück oder wähle einen anderen Zeitraum.</p>`;
+    // Seit der letzten Runde sind mehr als 2 Wochen vergangen: Die Linie läuft gestrichelt weiter
+    const all = History.forMode(chartMode), lastT = all.length ? new Date(all[all.length - 1].date).getTime() : 0, ago = Math.floor((Date.now() - lastT) / 864e5);
+    if (lastT && ago > 14 && (chartRangeSel === 'all' || (lastT >= cd.period.from && lastT < cd.period.to))) cd.stale = `seitdem keine Runde (letzte am ${new Date(lastT).toLocaleDateString('de-DE')}, vor ${ago} Tagen)`;
     renderChart($('progress-chart'), cd);
 
     // Tabelle der letzten Runden

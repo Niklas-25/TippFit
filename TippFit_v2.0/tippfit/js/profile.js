@@ -15,9 +15,12 @@ const Profile = (() => {
   function avatar() { return Store.get('avatar', '🦊'); }
   function has() { return name().length >= 2; }
 
-  // Vor jeder Runde aufrufen: ohne Namen geht es erst ins Profil
-  function require(startFn) {
-    if (has()) return true;
+  // Vor jeder Runde aufrufen: Ohne Namen erinnert ein Fenster daran. Spielen geht auch ohne, der Name wird erst für
+  // einen Nachweis gebraucht. must = ohne Namen geht es nicht weiter (Prüfung).
+  let nameless = false;
+  function require(startFn, must) {
+    if (has() || (nameless && !must)) return true;
+    if (!must) { askName(() => { if (startFn) startFn(); }, () => { nameless = true; if (startFn) startFn(); }); return false; }
     pendingStart = startFn || null;
     App.show('profile');
     const m = $('prof-msg');
@@ -26,6 +29,32 @@ const Profile = (() => {
     $('prof-name').focus();
     return false;
   }
+
+  // Fenster „Wie heißt du?“ mit Eingabefeld
+  function askName(ok, skip, why) {
+    const store = box => {
+      const n = Typeable.name(box.querySelector('#ask-name').value).trim(), k = Typeable.name(box.querySelector('#ask-class').value, 12).trim();
+      if (n.length < 2) { box.querySelector('#ask-msg').textContent = 'Bitte gib mindestens 2 Buchstaben ein.'; box.querySelector('#ask-name').focus(); return; }
+      setName(n, k); App.closeModal(); if (ok) ok();
+    };
+    let box = null;
+    App.modal(`<h2>👋 Wie heißt du?</h2><p>${why || 'Ein Vorname oder Spitzname reicht. Er steht später auf deinen Lernnachweisen und bleibt nur auf diesem Computer.'}</p>
+      <div class="ask-name"><label>Dein Name <input id="ask-name" class="field" maxlength="40" placeholder="Vorname oder Spitzname" autocomplete="off"></label>
+      <label>Klasse (freiwillig) <input id="ask-class" class="field" maxlength="12" autocomplete="off"></label></div><p id="ask-msg" class="ask-msg" role="alert"></p>`,
+      [{ label: skip ? 'Ohne Namen spielen' : 'Abbrechen', cls: 'secondary', fn: skip }, { label: '✅ Speichern', cls: 'primary', keep: true, fn: () => store(box) }], b => {
+        box = b; b.querySelectorAll('input').forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); store(b); } }));
+        b.querySelector('#ask-name').value = name(); b.querySelector('#ask-class').value = klasse(); b.querySelector('#ask-name').focus();
+      });
+  }
+  // Name speichern; Runden, die vorher ohne Namen gespielt wurden, bekommen ihn auch
+  function setName(n, k) {
+    const first = !has();
+    if (!Store.set('name', n)) return false;
+    Store.set('klasse', k); if (first) History.nameRounds(n, k);
+    refreshChip(); return true;
+  }
+  // Für Nachweise: ohne Namen erst fragen
+  function forProof(fn) { if (has()) return fn(); askName(fn, null, 'Auf einem Nachweis muss ein Name stehen. Ein Vorname oder Spitzname reicht.'); }
 
   function refreshChip() {
     $('player-name-display').textContent = has() ? name() + (klasse() ? ' · ' + klasse() : '') : 'Profil anlegen';
@@ -36,7 +65,7 @@ const Profile = (() => {
   function autoSave() {
     const n = Typeable.name($('prof-name').value).trim(), k = Typeable.name($('prof-class').value, 12).trim();
     if (n.length < 2 || (n === name() && k === klasse())) return;
-    Store.set('name', n); Store.set('klasse', k); refreshChip();
+    setName(n, k);
     if (!pendingStart) { $('prof-msg').className = 'prof-msg ok'; $('prof-msg').textContent = '✅ Gespeichert.'; }
   }
 
@@ -52,9 +81,7 @@ const Profile = (() => {
       Sound.error();
       return;
     }
-    if (!Store.set('name', n)) { m.className = 'prof-msg warn'; m.textContent = '⚠️ Konnte nicht gespeichert werden: Der Speicher des Browsers ist voll.'; return; }
-    Store.set('klasse', k);
-    refreshChip();
+    if (!setName(n, k)) { m.className = 'prof-msg warn'; m.textContent = '⚠️ Konnte nicht gespeichert werden: Der Speicher des Browsers ist voll.'; return; }
     m.className = 'prof-msg ok';
     m.textContent = Store.blocked ? '✅ Übernommen, bis du den Browser schließt (Speichern ist hier gesperrt).' : '✅ Gespeichert!';
     Sound.pop();
@@ -170,9 +197,9 @@ const Profile = (() => {
   function renderGoal() {
     const g = Settings.get().dailyGoal || 20;
     $('prof-goal').value = g;
-    $('prof-goal').style.setProperty('--fill', ((g - 10) / 110 * 100) + '%');
-    $('prof-goal-chips').innerHTML = [10, 15, 20, 30, 45, 60, 90, 120].map(m => `<button class="goal-chip${m === g ? ' on' : ''}" data-m="${m}">${m < 60 ? m + ' Min.' : String(m / 60).replace('.', ',') + ' Std.'}</button>`).join('');
-    $('prof-goal-minus').disabled = g <= 10; $('prof-goal-plus').disabled = g >= 120;
+    $('prof-goal').style.setProperty('--fill', ((g - 5) / 115 * 100) + '%');
+    $('prof-goal-chips').innerHTML = [5, 10, 15, 20, 30, 45, 60, 90, 120].map(m => `<button class="goal-chip${m === g ? ' on' : ''}" data-m="${m}">${m < 60 ? m + ' Min.' : String(m / 60).replace('.', ',') + ' Std.'}</button>`).join('');
+    $('prof-goal-minus').disabled = g <= 5; $('prof-goal-plus').disabled = g >= 120;
     $('prof-goal-v').textContent = g < 60 ? `${g} Min.` : `${Math.floor(g / 60)} Std.${g % 60 ? ' ' + (g % 60) + ' Min.' : ''}`;
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const done = Math.floor(History.practiceSeconds(today) / 60);
@@ -200,7 +227,7 @@ const Profile = (() => {
     ['prof-name', 'prof-class'].forEach(id => $(id).addEventListener('change', autoSave));
     ['prof-name', 'prof-class'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') save(); }));
     $('prof-more').addEventListener('click', () => { shown += PAGE; renderRounds(); });
-    const setGoal = m => { Settings.set({ dailyGoal: Math.max(10, Math.min(120, m)) }); renderGoal(); };
+    const setGoal = m => { Settings.set({ dailyGoal: Math.max(5, Math.min(120, m)) }); renderGoal(); };
     $('prof-goal').addEventListener('input', () => setGoal(+$('prof-goal').value));
     $('prof-goal-minus').addEventListener('click', () => setGoal((Settings.get().dailyGoal || 20) - 5));
     $('prof-goal-plus').addEventListener('click', () => setGoal((Settings.get().dailyGoal || 20) + 5));
@@ -225,5 +252,5 @@ const Profile = (() => {
     refreshChip();
   }
 
-  return { init, name, klasse, avatar, has, require, refreshChip, storeTypedLog, typedLogFor };
+  return { init, name, klasse, avatar, has, require, askName, forProof, refreshChip, storeTypedLog, typedLogFor };
 })();

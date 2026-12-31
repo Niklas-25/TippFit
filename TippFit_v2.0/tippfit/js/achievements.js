@@ -5,7 +5,7 @@
 // Lehrkräfte können die Schwellen unten in UNLOCKS anpassen.
 // =====================================================================
 
-// Was wird ab wie vielen Erfolgen freigeschaltet?
+// Was wird ab wie vielen Erfolgen freigeschaltet? (was = Schwelle bis Version 3.3; wer das schon hatte, behält es)
 const UNLOCKS = [
   { at: 0,  type: 'sound', id: 'classic', label: 'Soundpaket „Klassik“' },
   { at: 3,  type: 'sound', id: 'bubble',  label: 'Soundpaket „Blubb“' },
@@ -13,35 +13,35 @@ const UNLOCKS = [
   { at: 8,  type: 'sound', id: 'retro',   label: 'Soundpaket „Retro 8-Bit“' },
   { at: 11, type: 'sound', id: 'nature',  label: 'Soundpaket „Natur“' },
   { at: 14, type: 'theme', id: 'ocean',   label: 'Design „Ozean“' },
-  { at: 16, type: 'sound', id: 'wald',    label: 'Soundpaket „Wald“' },
-  { at: 18, type: 'theme', id: 'wald',    label: 'Design „Wald“' },
-  { at: 22, type: 'theme', id: 'candy',   label: '🍭 Design „Süßigkeitenland“' },
-  { at: 24, type: 'sound', id: 'candy',   label: 'Soundpaket „Süßigkeiten“' },
-  { at: 20, type: 'sound', id: 'xylo',    label: 'Soundpaket „Xylofon“' },
-  { at: 25, type: 'theme', id: 'bronze',  label: '🥉 Bronze-Design' },
-  { at: 28, type: 'sound', id: 'drum',    label: 'Soundpaket „Trommel“' },
-  { at: 32, type: 'theme', id: 'vulkan',  label: '🌋 Design „Vulkan-Glut“' },
-  { at: 34, type: 'sound', id: 'vulkan',  label: 'Soundpaket „Vulkan“' },
-  { at: 36, type: 'theme', id: 'neon',    label: 'Design „Neon“' },
-  { at: 40, type: 'sound', id: 'silver',  label: 'Soundpaket „Silber-Harfe“' },
-  { at: 45, type: 'theme', id: 'silver',  label: '🥈 Silber-Design' },
-  { at: 50, type: 'sound', id: 'space',   label: 'Soundpaket „Weltraum“' },
-  { at: 55, type: 'sound', id: 'bells',   label: 'Soundpaket „Glocken“' },
-  { at: 65, type: 'theme', id: 'gold',    label: '🥇 Goldenes Design' },
-  { at: 80, type: 'sound', id: 'gold',    label: 'Soundpaket „Gold-Fanfare“' },
+  { at: 18, was: 16, type: 'sound', id: 'wald',    label: 'Soundpaket „Wald“' },
+  { at: 21, was: 18, type: 'theme', id: 'wald',    label: 'Design „Wald“' },
+  { at: 28, was: 22, type: 'theme', id: 'candy',   label: '🍭 Design „Süßigkeitenland“' },
+  { at: 32, was: 24, type: 'sound', id: 'candy',   label: 'Soundpaket „Süßigkeiten“' },
+  { at: 24, was: 20, type: 'sound', id: 'xylo',    label: 'Soundpaket „Xylofon“' },
+  { at: 36, was: 25, type: 'theme', id: 'bronze',  label: '🥉 Bronze-Design' },
+  { at: 45, was: 28, type: 'sound', id: 'drum',    label: 'Soundpaket „Trommel“' },
+  { at: 56, was: 32, type: 'theme', id: 'vulkan',  label: '🌋 Design „Vulkan-Glut“' },
+  { at: 62, was: 34, type: 'sound', id: 'vulkan',  label: 'Soundpaket „Vulkan“' },
+  { at: 69, was: 36, type: 'theme', id: 'neon',    label: 'Design „Neon“' },
+  { at: 84, was: 40, type: 'sound', id: 'silver',  label: 'Soundpaket „Silber-Harfe“' },
+  { at: 100, was: 45, type: 'theme', id: 'silver',  label: '🥈 Silber-Design' },
+  { at: 120, was: 50, type: 'sound', id: 'space',   label: 'Soundpaket „Weltraum“' },
+  { at: 145, was: 55, type: 'sound', id: 'bells',   label: 'Soundpaket „Glocken“' },
+  { at: 200, was: 65, type: 'theme', id: 'gold',    label: '🥇 Goldenes Design' },
+  { at: 250, was: 80, type: 'sound', id: 'gold',    label: 'Soundpaket „Gold-Fanfare“' },
   // v9: neue Designs über allgemeine Erfolge
   { at: 4,  type: 'theme', id: 'chalk',    label: '🟩 Design „Schultafel“' },
   { at: 12, type: 'theme', id: 'autumn',   label: '🍂 Design „Herbststurm“' },
-  { at: 26, type: 'theme', id: 'gameboy',  label: '👾 Design „8-Bit“' },
-  { at: 38, type: 'theme', id: 'comic',    label: '💥 Design „Comic“' },
-  { at: 48, type: 'theme', id: 'terminal', label: '💻 Design „Hacker-Terminal“' },
-  { at: 58, type: 'theme', id: 'biotech',  label: '🧬 Design „Cyber-Dschungel“' },
+  { at: 40, was: 26, type: 'theme', id: 'gameboy',  label: '👾 Design „8-Bit“' },
+  { at: 76, was: 38, type: 'theme', id: 'comic',    label: '💥 Design „Comic“' },
+  { at: 110, was: 48, type: 'theme', id: 'terminal', label: '💻 Design „Hacker-Terminal“' },
+  { at: 160, was: 58, type: 'theme', id: 'biotech',  label: '🧬 Design „Cyber-Dschungel“' },
   // v12
-  { at: 30, type: 'theme', id: 'storm',     label: '⛈️ Design „Gewitter“' },
-  { at: 30, type: 'sound', id: 'school',    label: 'Soundpaket „Schule / Pausenhof“' },
-  { at: 44, type: 'theme', id: 'icepalace', label: '🧊 Design „Eispalast“' },
+  { at: 50, was: 30, type: 'theme', id: 'storm',     label: '⛈️ Design „Gewitter“' },
+  { at: 50, was: 30, type: 'sound', id: 'school',    label: 'Soundpaket „Schule / Pausenhof“' },
+  { at: 92, was: 44, type: 'theme', id: 'icepalace', label: '🧊 Design „Eispalast“' },
   // v15
-  { at: 52, type: 'theme', id: 'winter',    label: '❄️ Design „Wintersturm“' }
+  { at: 132, was: 52, type: 'theme', id: 'winter',    label: '❄️ Design „Wintersturm“' }
 ].sort((a, b) => a.at - b.at);
 
 const Achievements = (() => {
@@ -109,7 +109,21 @@ const Achievements = (() => {
       })(),
       // allgemeine Ziele (auch gut erreichbar, wenn man noch langsam tippt)
       accRounds: P => H.filter(s => (s.seconds || 0) >= 30 && accOf(s) >= P).length,
-      avgAcc: (() => { const v = H.filter(s => (s.seconds || 0) >= 30).map(accOf).filter(x => x !== null).slice(-20); return v.length >= 10 ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : 0; })(),
+      // v1.0.1: Lektionen genau, nach einer Woche wiederholt, ohne Hinsehen; Tage mit hoher Genauigkeit
+      ...(() => {
+        const L = H.filter(s => s.mode === 'lesson' && s.extra && s.extra.lessonId && s.extra.lessonId !== 'training' && (s.stars || 0) >= 2);
+        const exact = new Set(), first = {}, again = new Set(), blind = new Set(), day = {};
+        L.forEach(s => {
+          const id = s.extra.lessonId, t = new Date(s.date).getTime();
+          if ((s.metrics.acc || 0) >= 98) exact.add(id);
+          if (s.extra.blind) blind.add(id);
+          if (first[id] === undefined) first[id] = t; else if (t - first[id] >= 7 * 864e5) again.add(id);
+        });
+        H.forEach(s => { const a = accOf(s); if (a === null || !(s.seconds >= 30)) return; const k = new Date(s.date).toDateString(), o = day[k] = day[k] || { t: 0, a: 0 }; o.t += s.seconds; o.a += a * s.seconds; });
+        return { lessonsExact: exact.size, lessonsAgain: again.size, lessonsBlind: blind.size, exactDays: Object.values(day).filter(o => o.t >= 300 && o.a / o.t >= 95).length,
+          blindRounds: H.filter(s => s.extra && s.extra.blind && (s.seconds || 0) >= 60 && (accOf(s) || 0) >= 95).length };
+      })(),
+      avgAcc: (() => { const v = H.filter(s => (s.seconds || 0) >= 30).map(accOf).filter(x => x !== null).slice(-20); return v.length >= 10 ? Math.floor(v.reduce((a, b) => a + b, 0) / v.length) : 0; })(),
       practiceDays: P => { const per = {}; H.forEach(s => { const d = new Date(s.date).toDateString(); per[d] = (per[d] || 0) + (s.seconds || 0); }); return Object.values(per).filter(x => x >= P * 60).length; },
       modesTried: new Set(H.map(s => s.mode)).size,
       coins: typeof Shop !== 'undefined' ? Shop.earned() : 0
@@ -126,7 +140,7 @@ const Achievements = (() => {
     const days = [...new Set(H.map(s => new Date(s.date).toDateString()))].map(d => new Date(d).getTime()).sort((a, b) => a - b);
     let best = 0, cur = 0, prev = null;
     for (const d of days) {
-      cur = prev !== null && Math.round((d - prev) / 86400000) === 1 ? cur + 1 : 1;
+      cur = prev !== null && Math.round((d - prev) / 86400000) <= STREAK_REST + 1 ? cur + 1 : 1;
       best = Math.max(best, cur);
       prev = d;
     }
@@ -144,24 +158,24 @@ const Achievements = (() => {
   const n = v => v.toLocaleString('de-DE');
 
   tiers('Fleiß', '🎯', [1, 10, 25, 50, 100, 200, 350, 500, 750, 1000, 1500, 2000, 3000, 5000, 10000],
-    v => v === 1 ? 'Erste Runde' : `${n(v)} Runden`, v => `Spiele insgesamt ${n(v)} Runden (egal welcher Modus).`, st => st.rounds);
+    v => v === 1 ? 'Erste Runde' : `${n(v)} Runden`, v => v === 1 ? 'Spiele deine erste Runde (egal welcher Modus).' : `Spiele insgesamt ${n(v)} Runden (egal welcher Modus).`, st => st.rounds);
   tiers('Übungszeit', '⏳', [5, 15, 30, 60, 120, 240, 480, 600, 900, 1500, 3000, 4500, 6000, 9000, 12000, 18000, 30000, 60000],
-    v => v < 60 ? `${v} Minuten geübt` : `${n(v / 60)} Stunden geübt`, v => `Übe insgesamt ${n(v)} Minuten.`, st => st.minutes);
+    v => v < 60 ? `${v} Minuten geübt` : v === 60 ? '1 Stunde geübt' : `${n(v / 60)} Stunden geübt`, v => `Übe insgesamt ${n(v)} Minuten.`, st => st.minutes);
   tiers('Anschläge', '⌨️', [500, 2000, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1000000, 2500000, 5000000, 10000000, 25000000],
     v => `${n(v)} Anschläge`, v => `Tippe insgesamt ${n(v)} richtige Zeichen.`, st => st.keys);
   tiers('Dranbleiben', '📅', [2, 3, 5, 7, 10, 14, 21, 30, 45, 60, 100, 200, 365],
-    v => `${v} Tage in Folge`, v => `Übe an ${v} Tagen hintereinander.`, st => st.streak);
+    v => `${v} Übungstage in Serie`, v => `Übe an ${v} Tagen. Dazwischen dürfen höchstens ${STREAK_REST} Tage Pause liegen.`, st => st.streak);
   tiers('Übungstage', '🗓️', [3, 7, 15, 30, 60, 100, 200, 300, 500, 750, 1000],
-    v => `${v} Übungstage`, v => `Übe an ${v} verschiedenen Tagen mindestens 10 Minuten (müssen nicht hintereinander sein).`, st => st.practiceDays(10));
+    v => `${n(v)} Übungstage`, v => `Übe an ${v} verschiedenen Tagen mindestens 10 Minuten. Pausen dazwischen sind egal.`, st => st.practiceDays(10));
   [[1, 90], [5, 90], [10, 95], [25, 95], [50, 95], [100, 98], [250, 98], [500, 98], [1000, 98], [2500, 98], [5000, 98]].forEach(([cnt, P], i) => LIST.push({
     id: `Genau-${cnt}-${P}`, cat: 'Sorgfalt', icon: '🎯', tier: Math.min(5, i + 1), target: cnt,
-    title: cnt === 1 ? `Erste Runde mit ${P} %` : `${cnt} Runden mit ${P} %`,
-    desc: `Schaffe ${cnt === 1 ? 'eine Runde' : cnt + ' Runden'} (egal welches Spiel, mind. 30 Sekunden) mit mindestens ${P} % Genauigkeit.`, value: st => st.accRounds(P)
+    title: cnt === 1 ? `Erste Runde mit ${P} %` : `${n(cnt)} Runden mit ${P} %`,
+    desc: `Schaffe ${cnt === 1 ? 'eine Runde' : n(cnt) + ' Runden'} (egal welches Spiel, mind. 30 Sekunden) mit mindestens ${P} % Genauigkeit.`, value: st => st.accRounds(P)
   }));
   [1, 5, 20, 50, 100, 250, 500, 1000].forEach((cnt, i) => LIST.push({
     id: `Fehlerfrei-${cnt}`, cat: 'Fehlerfrei', icon: '💯', tier: i + 2, target: cnt,
-    title: cnt === 1 ? 'Fehlerfreie Runde' : `${cnt} fehlerfreie Runden`,
-    desc: `Schaffe ${cnt === 1 ? 'eine Runde' : cnt + ' Runden'} (mind. 30 Sekunden) mit 100 % Genauigkeit.`, value: st => st.accRounds(100)
+    title: cnt === 1 ? 'Fehlerfreie Runde' : `${n(cnt)} fehlerfreie Runden`,
+    desc: `Schaffe ${cnt === 1 ? 'eine Runde' : n(cnt) + ' Runden'} (mind. 30 Sekunden) mit 100 % Genauigkeit.`, value: st => st.accRounds(100)
   }));
   tiers('Ø Genauigkeit', '🎯', [80, 85, 90, 93, 95, 97],
     v => `Ø ${v} % genau`, v => `Deine letzten 20 Runden (mind. 10) sind im Durchschnitt mindestens ${v} % genau.`, st => st.avgAcc);
@@ -170,14 +184,25 @@ const Achievements = (() => {
   tiers('Münzen', '🪙', [10, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000],
     v => `${n(v)} Münzen verdient`, v => `Verdiene insgesamt ${n(v)} Münzen (Ausgeben zählt nicht dagegen).`, st => st.coins);
   tiers('Lektionen', '📘', [1, 3, 5, 8, 12, 16, 20, BASE_LEVELS.length],
-    v => v === BASE_LEVELS.length ? 'Alle Lektionen geschafft' : `${v} Lektionen geschafft`, v => `Schaffe ${v} Lektionen mit mindestens ⭐⭐.`, st => st.lessons2);
+    v => v === BASE_LEVELS.length ? 'Alle Lektionen geschafft' : v === 1 ? 'Erste Lektion geschafft' : `${v} Lektionen geschafft`, v => `Schaffe ${v === 1 ? 'eine Lektion' : v + ' Lektionen'} mit mindestens ⭐⭐.`, st => st.lessons2);
   tiers('Sternesammler', '⭐', [3, 8, 15, BASE_LEVELS.length],
     v => v === BASE_LEVELS.length ? 'Alle Lektionen mit 3 Sternen' : `${v}× drei Sterne`, v => `Schaffe ${v} Lektionen mit ⭐⭐⭐.`, st => st.lessons3);
+  const eineLekt = v => v === 1 ? 'eine Lektion' : `${v} verschiedene Lektionen`;
+  tiers('Genaue Lektionen', '🎯', [1, 3, 6, 10, 15, 20, BASE_LEVELS.length],
+    v => v === 1 ? 'Ganz genau' : `${v} Lektionen ganz genau`, v => `Schaffe ${eineLekt(v)} mit mindestens 98 % Genauigkeit.`, st => st.lessonsExact);
+  tiers('Aufgefrischt', '🔄', [1, 3, 5, 10, 15, BASE_LEVELS.length],
+    v => v === 1 ? 'Nochmal nach einer Woche' : `${v} Lektionen aufgefrischt`, v => `Wiederhole ${eineLekt(v)} frühestens nach einer Woche und hole wieder ⭐⭐.`, st => st.lessonsAgain);
+  tiers('Ohne Hinsehen', '🙈', [1, 5, 10, 15, BASE_LEVELS.length],
+    v => v === 1 ? 'Blind getippt' : `${v} Lektionen ohne Hilfe`, v => `Schaffe ${eineLekt(v)} mit ⭐⭐, ohne dass die Bildschirm-Tastatur zu sehen ist.`, st => st.lessonsBlind);
+  tiers('Genaue Tage', '🗓️', [1, 5, 10, 25, 50, 100, 200],
+    v => v === 1 ? 'Ein genauer Tag' : `${v} genaue Tage`, v => `Tippe an ${v === 1 ? 'einem Tag' : v + ' Tagen'} mindestens 5 Minuten mit durchschnittlich 95 % Genauigkeit.`, st => st.exactDays);
+  tiers('Freihändig', '🧠', [5, 20, 50, 100, 250],
+    v => `${v} Runden ohne Tastatur-Bild`, v => `Spiele ${v} Runden (mind. 1 Minute) mit 95 % Genauigkeit und ohne Bildschirm-Tastatur.`, st => st.blindRounds);
   tiers('Ballon-Punkte', '🎈', [500, 1000, 2500, 5000, 10000, 20000, 35000, 50000, 75000, 100000, 250000, 500000, 1000000],
     v => `${n(v)} Punkte im Ballon-Spiel`, v => `Erreiche ${n(v)} Punkte in einem Ballon-Spiel.`, st => st.balloonBest);
   [[5, 1000], [10, 2500], [25, 5000], [50, 10000], [100, 20000], [250, 35000], [500, 50000], [1000, 50000]].forEach(([cnt, P], i) => LIST.push({
     id: `Ballon-Serie-${cnt}`, cat: 'Ballon-Profi', icon: '🎈', tier: i + 1, target: cnt,
-    title: `${cnt} Ballon-Spiele über ${n(P)}`, desc: `Spiele ${cnt} Ballon-Spiele mit mindestens ${n(P)} Punkten.`, value: st => st.balloonCount(P)
+    title: `${n(cnt)} Ballon-Spiele über ${n(P)}`, desc: `Spiele ${n(cnt)} Ballon-Spiele mit mindestens ${n(P)} Punkten.`, value: st => st.balloonCount(P)
   }));
   tiers('Ballon-Level', '🎈', [3, 5, 8, 10, 13, 16, 20, 25, 30, 40, 50, 75, 100],
     v => `Ballon-Level ${v}`, v => `Erreiche Level ${v} im Ballon-Spiel.`, st => st.balloonLevel);
@@ -186,7 +211,7 @@ const Achievements = (() => {
   tiers('Reaktion-Level', '⚡', [3, 5, 8, 10, 13, 16, 20, 25, 30, 40, 50, 75, 100],
     v => `Reaktion Level ${v}`, v => `Erreiche Level ${v} in der Blitz-Reaktion.`, st => st.reactionLevel);
   tiers('Reaktion-Treffer', '⚡', [50, 250, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000, 1000000],
-    v => `${n(v)} Blitz-Treffer`, v => `Triff insgesamt ${n(v)} Buchstaben in der Blitz-Reaktion.`, st => st.reactionHits);
+    v => `${n(v)} Blitz-Treffer`, v => `Triff insgesamt ${n(v)}-mal in der Blitz-Reaktion.`, st => st.reactionHits);
   tiers('Takt-Level', '🎵', [2, 3, 5, 7, 10, 13, 16, 20, 25, 30, 40, 50, 75, 100],
     v => `Takt-Tasten Level ${v}`, v => `Erreiche Level ${v} bei Takt-Tasten.`, st => st.rhythmLevel);
   tiers('Takt-Perfekt', '🎵', [50, 200, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1000000],
@@ -202,14 +227,14 @@ const Achievements = (() => {
   tiers('Genauigkeit', '🎯', [90, 95, 98, 100],
     v => `${v} % genau`, v => `Schaffe einen Tempo-Test von mindestens 1 Minute mit ${v} % Genauigkeit.`, st => st.speedAcc);
   tiers('Tempo-Tests', '⏱️', [1, 5, 10, 25, 50, 100, 250, 500, 1000, 2500],
-    v => v === 1 ? 'Erster Tempo-Test' : `${v} Tempo-Tests`, v => `Mache ${v} Tempo-Tests.`, st => st.speedCount);
+    v => v === 1 ? 'Erster Tempo-Test' : `${n(v)} Tempo-Tests`, v => `Mache ${v === 1 ? 'einen Tempo-Test' : n(v) + ' Tempo-Tests'}.`, st => st.speedCount);
 
   tiers('Wort-Sprint', '🔤', [10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 150],
     v => `${v} WPM`, v => `Schaffe ${v} Wörter pro Minute im Wort-Sprint (mind. 90 % genau).`, st => st.wordsWpm);
   tiers('Wörter', '🔤', [100, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1000000],
     v => `${n(v)} richtige Wörter`, v => `Tippe im Wort-Sprint insgesamt ${n(v)} Wörter richtig.`, st => st.wordsTotal);
   tiers('Wort-Sprints', '🔤', [1, 5, 10, 25, 50, 100, 250, 500, 1000, 2500],
-    v => v === 1 ? 'Erster Wort-Sprint' : `${v} Wort-Sprints`, v => `Spiele ${v}× Wort-Sprint.`, st => st.wordsCount);
+    v => v === 1 ? 'Erster Wort-Sprint' : `${n(v)} Wort-Sprints`, v => `Spiele ${n(v)}× Wort-Sprint.`, st => st.wordsCount);
 
   // v22: Planeten-Tanz
   tiers('Planeten-Level', '🪐', [1, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 35],
@@ -272,18 +297,21 @@ const Achievements = (() => {
   tiers('Geheimnisse', '🤫', [1, 3, 6, 10, 15, typeof Secrets !== 'undefined' ? Secrets.LIST.length : 21],
     v => v === 1 ? 'Da war doch was' : v >= 20 ? 'Nichts bleibt verborgen' : `${v} Geheimnisse`, v => `Entdecke ${v === 1 ? 'ein Geheimnis' : v + ' Geheimnisse'} in „Papierflieger“ und „Tipp-Abenteuer“.`, st => st.secrets);
 
-  // v16: Legenden-Erfolge – die neuen, sehr großen Ziele für Dauer-Spieler (eigene Diamant-Medaille)
-  const OLD_COUNT = { 'Fleiß': 10, 'Übungszeit': 13, 'Anschläge': 10, 'Dranbleiben': 8, 'Übungstage': 7, 'Sorgfalt': 7, 'Fehlerfrei': 4, 'Münzen': 6,
-    'Ballon-Punkte': 8, 'Ballon-Profi': 5, 'Ballon-Level': 7, 'Reaktion': 8, 'Reaktion-Level': 7, 'Reaktion-Treffer': 5, 'Takt-Level': 7, 'Takt-Perfekt': 7,
-    'Takt-Punkte': 6, 'Rennen-Level': 8, 'Rennen-Siege': 6, 'Tempo': 11, 'Tempo-Tests': 6, 'Wörter': 6, 'Wort-Sprints': 5, 'Flugweite': 6, 'Reisekilometer': 4, 'Goldene Wörter': 5, 'Flugkunst': 4, 'Höchsttempo': 3, 'Sturmflieger': 3, 'Enden-Sammlung': 7, 'Neue Wege': 4, 'Klavierstücke': 6, 'Liederbuch': 3, 'Eigene Melodie': 4, 'Seitenzahl': 4 };
-  { const seen = {}; LIST.forEach(a => { seen[a.cat] = (seen[a.cat] || 0) + 1; if (OLD_COUNT[a.cat] && seen[a.cat] > OLD_COUNT[a.cat]) a.epic = true; }); }
-  // Wort-Sprint-WPM: Legenden sind alle Ziele über 80
-  LIST.forEach(a => { if (a.cat === 'Wort-Sprint' && a.target > 80) a.epic = true; });
+  // LEGENDEN: Ziele, die man in der Schulzeit (Klasse 5 bis 9, etwa 100 bis 130 Übungsstunden) kaum erreicht.
+  // Sie bleiben verborgen, bis alle normalen Erfolge geschafft sind. Hier steht je Reihe das letzte normale Ziel.
+  const NORMAL = { 'Fleiß': 1500, 'Übungszeit': 6000, 'Anschläge': 1000000, 'Dranbleiben': 30, 'Übungstage': 200, 'Sorgfalt': 250, 'Fehlerfrei': 50, 'Ø Genauigkeit': 95, 'Münzen': 2500,
+    'Genaue Tage': 100, 'Freihändig': 100, 'Ballon-Punkte': 35000, 'Ballon-Profi': 50, 'Ballon-Level': 16, 'Reaktion': 500, 'Reaktion-Level': 16, 'Reaktion-Treffer': 5000,
+    'Takt-Level': 13, 'Takt-Perfekt': 5000, 'Takt-Punkte': 100000, 'Klavierstücke': 30, 'Liederbuch': 12, 'Klavier-Treffer': 95, 'Eigene Melodie': 3000, 'Rennen-Level': 16, 'Rennen-Siege': 250,
+    'Tempo': 250, 'Tempo-Tests': 100, 'Wort-Sprint': 50, 'Wörter': 10000, 'Wort-Sprints': 100, 'Planeten-Level': 24, 'Planeten-Perfekt': 10000, 'Planeten-Sterne': 50, 'Eigene Lieder': 10,
+    'Lieder-Sterne': 5, 'Lieder-Tempo': 150, 'Lieder-Treffer': 95, 'Flugweite': 5000, 'Reisekilometer': 42195, 'Goldene Wörter': 250, 'Flugkunst': 60, 'Höchsttempo': 80, 'Sturmflieger': 1500,
+    'Enden-Sammlung': 75, 'Kartograf': 3, 'Neue Wege': 100, 'Seitenzahl': 400, 'Geheimnisse': 6 };
+  LIST.forEach(a => { const g = NORMAL[a.cat]; if (g !== undefined && (a.lower ? a.target < g : a.target > g)) a.epic = true; });
+  const BASIC = LIST.filter(a => !a.epic), LEGENDS = LIST.filter(a => a.epic);
 
   // ---------- Register auf der Erfolge-Seite ----------
   const GROUPS = [
-    { id: 'all', icon: '🌟', label: 'Allgemein', cats: ['Fleiß', 'Übungszeit', 'Übungstage', 'Dranbleiben', 'Anschläge', 'Sorgfalt', 'Fehlerfrei', 'Ø Genauigkeit', 'Entdecker', 'Münzen'] },
-    { id: 'lesson', icon: '📘', label: 'Lektionen', cats: ['Lektionen', 'Sternesammler'] },
+    { id: 'all', icon: '🌟', label: 'Allgemein', cats: ['Fleiß', 'Übungszeit', 'Übungstage', 'Dranbleiben', 'Anschläge', 'Sorgfalt', 'Fehlerfrei', 'Ø Genauigkeit', 'Genaue Tage', 'Freihändig', 'Entdecker', 'Münzen'] },
+    { id: 'lesson', icon: '📘', label: 'Lektionen', cats: ['Lektionen', 'Sternesammler', 'Genaue Lektionen', 'Aufgefrischt', 'Ohne Hinsehen'] },
     { id: 'balloon', icon: '🎈', label: 'Ballon', cats: ['Ballon-Punkte', 'Ballon-Profi', 'Ballon-Level'] },
     { id: 'reaction', icon: '⚡', label: 'Reaktion', cats: ['Reaktion', 'Reaktion-Level', 'Reaktion-Treffer'] },
     { id: 'rhythm', icon: '🎵', label: 'Takt-Tasten', cats: ['Takt-Level', 'Takt-Perfekt', 'Takt-Punkte', 'Klavierstücke', 'Liederbuch', 'Winterlieder', 'Klavier-Treffer', 'Eigene Melodie'] },
@@ -311,15 +339,28 @@ const Achievements = (() => {
 
   function earned() { return Store.get('achievements', {}); }
   function count() { return Object.keys(earned()).length; }
+  // Alle normalen Erfolge geschafft? Dann erscheinen die Legenden.
+  const allBasic = (got = earned()) => BASIC.every(a => got[a.id]);
+  const basicCount = (got = earned()) => BASIC.filter(a => got[a.id]).length;
+  // Sichtbar sind normale Erfolge und Legenden, die schon offen oder früher erreicht worden sind
+  const visible = (a, got, open) => !a.epic || open || !!got[a.id];
+  // Schon freigeschaltete Belohnungen behalten, obwohl die Schwellen gestiegen sind (c = Erfolge des alten Stands)
+  function keepOld(c = count()) {
+    const keep = new Set(Store.get('unlockKeep', []));
+    UNLOCKS.forEach(u => { if (u.was && c >= u.was) keep.add(u.type + ':' + u.id); });
+    Store.set('unlockKeep', [...keep]);
+  }
+  const kept = u => Store.get('unlockKeep', []).includes(u.type + ':' + u.id);
+  const open = (u, c = count()) => c >= u.at || kept(u);
 
   // Prüft und speichert neue Erfolge. Gibt die neu erreichten zurück.
   function check() {
     const st = stats();
     const got = earned();
     const fresh = [];
-    for (const a of LIST) {
-      if (!got[a.id] && reached(a, st)) { got[a.id] = new Date().toISOString(); fresh.push(a); }
-    }
+    const take = list => { for (const a of list) if (!got[a.id] && reached(a, st)) { got[a.id] = new Date().toISOString(); fresh.push(a); } };
+    take(BASIC);
+    if (allBasic(got)) take(LEGENDS);
     if (fresh.length) Store.set('achievements', got);
     if (typeof Finale !== 'undefined') Finale.maybeShow();   // v17: alles geschafft → großes Finale
     return fresh;
@@ -327,24 +368,24 @@ const Achievements = (() => {
 
   function isUnlocked(type, id) {
     const u = UNLOCKS.find(x => x.type === type && x.id === id);
-    return !u || count() >= u.at;
+    return !u || open(u);
   }
 
-  function nextUnlock() { return UNLOCKS.find(u => u.at > count()) || null; }
+  function nextUnlock() { return UNLOCKS.find(u => !open(u)) || null; }
 
   function unlockNote(freshCount) {
     const c = count();
-    const newly = UNLOCKS.filter(u => u.at > c - freshCount && u.at <= c);
+    const newly = UNLOCKS.filter(u => u.at > c - freshCount && u.at <= c && !kept(u));
     return newly.length ? `<div style="margin-top:6px">🔓 Freigeschaltet: <b>${newly.map(u => u.label).join(', ')}</b> – auswählbar unter ⚙️ Einstellungen.</div>` : '';
   }
 
   // die nächsten Ziele (am weitesten fortgeschritten zuerst)
   function nextGoals(k = 3) {
     const st = stats(), got = earned();
-    const open = LIST.filter(a => !got[a.id]);
+    const all = allBasic(got), todo = LIST.filter(a => !got[a.id] && (all || !a.epic));
     // pro Kategorie nur die nächste Stufe
     const seen = new Set(), firsts = [];
-    for (const a of open) { if (!seen.has(a.cat)) { seen.add(a.cat); firsts.push(a); } }
+    for (const a of todo) { if (!seen.has(a.cat)) { seen.add(a.cat); firsts.push(a); } }
     return firsts.map(a => ({ a, p: progressOf(a, st), v: a.value(st) })).sort((x, y) => y.p - x.p).slice(0, k);
   }
 
@@ -357,14 +398,14 @@ const Achievements = (() => {
 
   // ---------- Startseiten-Kasten ----------
   function renderHome(el) {
-    const c = count(), total = LIST.length, nu = nextUnlock();
+    const c = count(), got = earned(), legends = allBasic(got), total = legends ? LIST.length : BASIC.length, have = legends ? c : basicCount(got), nu = nextUnlock();
     el.innerHTML = `
       <div class="path-head">
-        <div><div class="section-title" style="margin:0">🏅 Erfolge: ${c} von ${total}</div>
+        <div><div class="section-title" style="margin:0">🏅 Erfolge: ${have} von ${total}</div>
         <small class="picker-info">${nu ? `Noch ${nu.at - c} Erfolg${nu.at - c === 1 ? '' : 'e'} bis: <b>${nu.label}</b>` : 'Alles freigeschaltet – stark!'}</small></div>
         <button class="btn secondary small" data-go-ach>Alle Erfolge ansehen</button>
       </div>
-      <div class="goal-bar big"><div style="width:${Math.round((c / total) * 100)}%"></div></div>
+      <div class="goal-bar big"><div style="width:${Math.round((have / total) * 100)}%"></div></div>
       <div class="goals">${nextGoals(3).map(goalHTML).join('')}</div>`;
     el.querySelector('[data-go-ach]').onclick = () => App.show('achievements');
   }
@@ -412,16 +453,17 @@ const Achievements = (() => {
   }
 
   function renderPage() {
-    const st = stats(), got = earned(), c = count();
-    document.getElementById('ach-summary').innerHTML = `<b>${c}</b> von ${LIST.length} Erfolgen erreicht`;
-    if (c >= LIST.length && typeof Finale !== 'undefined') {
-      document.getElementById('ach-summary').innerHTML += ' – <b>alles geschafft!</b> <button class="btn small primary" id="ach-finale">🎆 Finale noch einmal erleben</button>';
+    const st = stats(), got = earned(), c = count(), legends = allBasic(got), lg = LEGENDS.filter(a => got[a.id]).length;
+    document.getElementById('ach-summary').innerHTML = `<b>${basicCount(got)}</b> von ${BASIC.length} Erfolgen erreicht` +
+      (legends || lg ? ` · 💎 <b>${lg}</b>${legends ? ` von ${LEGENDS.length}` : ''} Legenden` : '<br><small>💎 Hast du alle geschafft, erscheinen die Legenden: Ziele für echte Meister.</small>');
+    if (legends && typeof Finale !== 'undefined') {
+      document.getElementById('ach-summary').innerHTML += ` – <b>${lg >= LEGENDS.length ? "wirklich alles geschafft!" : "alle normalen Erfolge geschafft!"}</b> <button class="btn small primary" id="ach-finale">🎆 Finale noch einmal erleben</button>`;
       document.getElementById('ach-finale').onclick = () => Finale.open();
     }
     renderHero();
     const tabs = document.getElementById('ach-tabs');
     tabs.innerHTML = GROUPS.map(g => {
-      const items = LIST.filter(a => g.cats.includes(a.cat));
+      const items = LIST.filter(a => g.cats.includes(a.cat) && visible(a, got, legends));
       const done = items.filter(a => got[a.id]).length;
       return `<button class="ach-tab ${g.id === tab ? 'sel' : ''}" data-tab="${g.id}"><span>${g.icon}</span><b>${g.label}</b><small>${done}/${items.length}</small></button>`;
     }).join('') + (() => { const r = rewards(c); return `<button class="ach-tab reward-tab ${tab === 'rewards' ? 'sel' : ''}" data-tab="rewards"><span>🎁</span><b>Freischaltbar</b><small>${r.open} offen</small></button>`; })();
@@ -435,9 +477,9 @@ const Achievements = (() => {
     road.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; Sound.click(); renderPage(); });
     if (tab === 'rewards') { renderRewards(c); return; }
     const group = GROUPS.find(g => g.id === tab) || GROUPS[0];
-    const cats = group.cats.filter(cat => LIST.some(a => a.cat === cat));
+    const cats = group.cats.filter(cat => LIST.some(a => a.cat === cat && visible(a, got, legends)));
     document.getElementById('ach-list').innerHTML = gameSkinsHTML(tab) + cats.map(cat => {
-      const items = LIST.filter(a => a.cat === cat);
+      const items = LIST.filter(a => a.cat === cat && visible(a, got, legends));
       const done = items.filter(a => got[a.id]).length;
       return `<div class="panel ach-cat"><h3>${items[0].icon} ${cat} <small>${done}/${items.length}</small></h3><div class="ach-items">` +
         items.map(a => {
@@ -449,7 +491,7 @@ const Achievements = (() => {
             ${ok ? `<button class="btn tiny ok" data-cert="${a.id}" title="Urkunde als PDF herunterladen">📄 Urkunde</button>` : `<div class="goal-bar"><div style="width:${Math.round(p * 100)}%"></div></div>`}</div></div>`;
         }).join('') + '</div></div>';
     }).join('') + (tab === 'all' ? `<div class="panel ach-cat"><h3>🔓 Freischaltungen durch Erfolge</h3><div class="unlocks">${UNLOCKS.filter(u => u.at > 0).map(u =>
-      `<div class="unlock ${c >= u.at ? 'on' : ''}"><span>${c >= u.at ? '🔓' : '🔒'}</span><b>${u.label}</b><small>ab ${u.at} Erfolgen</small></div>`).join('')}</div></div>` : '');
+      `<div class="unlock ${open(u, c) ? 'on' : ''}"><span>${open(u, c) ? '🔓' : '🔒'}</span><b>${u.label}</b><small>ab ${u.at} Erfolgen</small></div>`).join('')}</div></div>` : '');
     document.getElementById('ach-list').querySelectorAll('[data-cert]').forEach(b => b.onclick = () => {
       const a = LIST.find(x => x.id === b.dataset.cert);
       if (a) PDF.achievement(a, got[a.id]);
@@ -460,7 +502,7 @@ const Achievements = (() => {
   function roadHTML(c) {
     const list = UNLOCKS.filter(u => u.at > 0);
     const steps = [...new Set(list.map(u => u.at))].sort((a, b) => a - b);
-    const next = list.find(u => u.at > c);
+    const next = list.find(u => !open(u, c));
     // gleiche Abstände zwischen den Stationen; „Du“ steht anteilig zwischen zwei Stationen
     const GAP = 104, W = 60 + (steps.length) * GAP;
     const pos = v => {
@@ -471,7 +513,7 @@ const Achievements = (() => {
       return 30 + (i + (v - a0) / (steps[i] - a0)) * GAP;
     };
     const nodes = steps.map(at => {
-      const us = list.filter(u => u.at === at), ok = c >= at, isNext = next && next.at === at;
+      const us = list.filter(u => u.at === at), ok = us.every(u => open(u, c)), isNext = next && next.at === at;
       const ic = us.map(u => u.type === 'theme' ? '🎨' : '🔊').join('');
       const name = us.map(u => u.label.replace(/^[^A-Za-zÄÖÜäöü„]+/, '').replace(/^(Design|Soundpaket) /, '').replace(/-Design$/, '').replace(/[„“]/g, '')).join(' + ');
       return `<div class="road-node ${ok ? 'ok' : ''} ${isNext ? 'next' : ''}" style="left:${pos(at)}px" title="${escapeHTML(us.map(u => u.label).join(', '))}">
@@ -514,7 +556,7 @@ const Achievements = (() => {
     return Hangar.MODELS.filter(m => m.best || m.total).map(m => { const goal = m.total || m.best, v = m.total ? t : b; return { label: '✈️ ' + m.label, ok: v >= goal, p: Math.min(1, v / goal), need: Hangar.modelNeed(m), now: `${Math.min(v, goal).toLocaleString('de-DE')} / ${goal.toLocaleString('de-DE')} m` }; });
   }
   function rewards(c) {
-    const ach = UNLOCKS.filter(u => u.at > 0).map(u => ({ label: u.label, ok: c >= u.at, p: Math.min(1, c / u.at), need: `ab ${u.at} Erfolgen`, now: `${Math.min(c, u.at)}/${u.at}` }));
+    const ach = UNLOCKS.filter(u => u.at > 0).map(u => ({ label: u.label, ok: open(u, c), p: Math.min(1, c / u.at), need: `ab ${u.at} Erfolgen`, now: `${Math.min(c, u.at)}/${u.at}` }));
     const skins = {};
     for (const g in Cosmetics.SKINS) {
       skins[g] = Cosmetics.SKINS[g].filter(sk => sk.need).map(sk => {
@@ -556,5 +598,5 @@ const Achievements = (() => {
     document.getElementById('ach-list').querySelectorAll('[data-go]').forEach(b => b.onclick = () => App.show(b.dataset.go));
   }
 
-  return { LIST, GROUPS, check, count, earned, latest, isUnlocked, nextUnlock, unlockNote, renderHome, renderPage, stats };
+  return { LIST, BASIC, LEGENDS, GROUPS, allBasic, basicCount, keepOld, check, count, earned, latest, isUnlocked, nextUnlock, unlockNote, renderHome, renderPage, stats };
 })();

@@ -48,12 +48,12 @@ test('Münzen sinken nicht, wenn Runden ins Archiv wandern', () => {
   assert.ok(after > before, `vorher ${before}, nachher ${after}`);
 });
 
-test('Erfolge zählen alle Runden, auch archivierte (z. B. „2.000 Runden“)', () => {
+test('Erfolge zählen alle Runden, auch archivierte (z. B. „1.500 Runden“)', () => {
   const c = fresh();
   fill(c, 2000);
   c.get('Achievements.check()');
   const got = JSON.parse(c.localStorage.getItem('tippfit_achievements'));
-  assert.ok(got['Fleiß-2000'], 'Erfolg „2.000 Runden“ fehlt');
+  assert.ok(got['Fleiß-1500'], 'Erfolg „1.500 Runden“ fehlt');
 });
 
 test('Rekorde aus archivierten Runden bleiben Rekorde', () => {
@@ -200,4 +200,21 @@ test('Listen sind stimmig: Designs und Spiel-Bildschirme', () => {
   assert.ok(!dark.includes('light'));
   same([...screens].sort(), ['balloon', 'flight', 'lesson', 'orbit', 'race', 'reaction', 'rhythm', 'speed', 'story', 'words']);
   for (const id of ['sakura', 'galaxy', 'paper']) assert.ok(themes.some(t => t[0] === id), id);
+});
+
+test('v1.0.1: Serie mit bis zu 2 Tagen Pause, Bestwert nur ab 90 %, Legenden erst nach allen normalen Erfolgen, alte Freischaltungen bleiben', () => {
+  const c = load(FILES), H = c.get('History'), A = c.get('Achievements'), S = c.get('Store');
+  const at = d => new Date(Date.now() - d * 864e5 - 6e4).toISOString();
+  [0, 1, 4, 5, 9].forEach(d => H.add(round({ date: at(d) })));
+  assert.equal(H.streak(), 4);   // 0, 1, (2 Tage Pause), 4, 5 – dann 3 Tage Pause
+  H.add(round({ metrics: { apm: 400, acc: 80 } }));
+  assert.equal(H.best('speed', 'apm'), 150);
+  assert.ok(A.LEGENDS.length > 100 && A.BASIC.length > 250);
+  S.set('history', Array.from({ length: 12 }, () => round({ metrics: { apm: 420, acc: 97 } })));
+  H.forget(); A.check();
+  assert.ok(A.earned()['Tempo-250'] && !A.earned()['Tempo-300']);
+  const g = {}; A.BASIC.forEach(a => { g[a.id] = at(1); }); S.set('achievements', g); A.check();
+  assert.ok(A.earned()['Tempo-300'], 'Legende nach allen normalen Erfolgen');
+  S.set('achievements', { 'Fleiß-1': at(1) });
+  assert.ok(!A.isUnlocked('theme', 'gold')); A.keepOld(65); assert.ok(A.isUnlocked('theme', 'gold') && !A.isUnlocked('sound', 'gold'));
 });

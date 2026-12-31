@@ -116,7 +116,7 @@ function renderChart(host, data) {
   max += pad; min = Math.max(0, min - pad);
   const ta = data.timeAxis;
   const xt = t => L + ((t - ta.from) / (ta.to - ta.from)) * iw;
-  const x = ta ? i => xt(pts[i].date.getTime()) : i => L + (pts.length === 1 ? iw / 2 : (i / (pts.length - 1)) * iw);
+  const x = ta ? i => xt(pts[i].date.getTime()) : i => L + (pts.length === 1 ? iw / 2 : (i / (pts.length - 1)) * (data.stale ? iw - 70 : iw));
   const y = v => T + ih - ((v - min) / (max - min)) * ih;
   const y2 = v => T + ih - (v / 100) * ih;
 
@@ -177,7 +177,20 @@ function renderChart(host, data) {
   if (!ta && pts.length > 1) {
     svg += `<path d="${d} L${x(pts.length - 1)},${T + ih} L${x(0)},${T + ih} Z" fill="var(--primary)" opacity="0.1"/>`;
   }
-  if (!ta) svg += `<path d="${d}" fill="none" stroke="var(--primary)" stroke-width="3" stroke-linejoin="round"/>`;
+  // Lange Pausen (mehr als 2 Wochen ohne Runde) sind gestrichelt: Dazwischen liegt viel Zeit
+  const PAUSE = 14 * 864e5, tOf = p => (p.to || p.date).getTime();
+  if (!ta) {
+    let solid = '', gaps = '';
+    pts.forEach((p, i) => {
+      const at = `${x(i)},${y(p.main)}`;
+      if (i && p.date.getTime() - tOf(pts[i - 1]) > PAUSE) { gaps += `M${x(i - 1)},${y(pts[i - 1].main)} L${at} `; solid += `M${at} `; }
+      else solid += `${i ? 'L' : 'M'}${at} `;
+    });
+    svg += `<path d="${solid}" fill="none" stroke="var(--primary)" stroke-width="3" stroke-linejoin="round"/>`;
+    if (gaps) svg += `<path d="${gaps}" fill="none" stroke="var(--primary)" stroke-width="2.4" stroke-dasharray="7 7"/>`;
+    // Die letzte Runde ist schon länger her: gestrichelt weiter bis zum Rand
+    if (data.stale) svg += `<path d="M${x(pts.length - 1)},${y(pts[pts.length - 1].main)} L${W - 4},${y(pts[pts.length - 1].main)}" fill="none" stroke="var(--primary)" stroke-width="2.4" stroke-dasharray="7 7"/>`;
+  }
   if (!ta) pts.forEach((p, i) => {
     const last = i === pts.length - 1;
     svg += `<circle class="cpt" data-i="${i}" cx="${x(i)}" cy="${y(p.main)}" r="${last ? 6 : 4}" fill="${last ? 'var(--primary-2)' : 'var(--primary)'}" stroke="var(--panel)" stroke-width="2"></circle>`;
@@ -193,6 +206,7 @@ function renderChart(host, data) {
   if (data.second) legend += `<span><i style="background:var(--ok)"></i>${data.second.label} (rechte Achse)</span>`;
   if (data.unit && data.unit !== 'Runde') legend += `<span>Jeder Punkt = Durchschnitt ${{ Tag: 'eines Tages', Woche: 'einer Woche', Monat: 'eines Monats' }[data.unit]}</span>`;
   if (ta) legend = `<div class="chart-legend"><span><i class="dot" style="background:var(--primary)"></i>jede Runde: ${data.main.label}${min > 0 ? ` (Achse beginnt bei ${Math.round(min)})` : ''}</span><span><i style="background:var(--primary-2)"></i>Schnitt je ${data.avgUnit}</span>${data.second ? `<span><i style="background:var(--ok)"></i>${data.second.label} (Schnitt, rechte Achse)</span>` : ''}<span>${pts.length} Runde${pts.length === 1 ? '' : 'n'}</span>`;
+  if (data.stale) legend += `<span>╌╌ ${data.stale}</span>`;
   legend += '</div>';
   host.innerHTML = `<div class="chart-wrap">${svg}<div class="chart-tip hidden" role="tooltip"></div></div>` + legend;
   chartHover(host, data, x, y);

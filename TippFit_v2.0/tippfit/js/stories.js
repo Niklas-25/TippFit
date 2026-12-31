@@ -187,16 +187,16 @@ Du erzählst von einem kleinen Stern, der nicht einschlafen konnte. Der Drache h
 
 Stories.add('raumschiff', '🚀', 'Logbuch der Möwe 7', 'Science-Fiction', 2, 'Ein Raumschiff, ein sturer Bordcomputer und ein Paket, das tickt.', 'raumschiff', `
 @start raumschiff
-Logbuch der Möwe 7, Tag {212|318|407}. Es schreibt: {name}, Kurier dritter Klasse. Unsere Fracht besteht aus elf Tonnen Kartoffelsalat für die Marskolonie und einem kleinen Paket ohne Absender. Das Paket tickt. Der Bordcomputer Ottilie behauptet, das sei normal.
+Logbuch der Möwe 7, Tag 212. Es schreibt: {name}, Kurier dritter Klasse. Unsere Fracht besteht aus elf Tonnen Kartoffelsalat für die Marskolonie und einem kleinen Paket ohne Absender. Das Paket tickt. Der Bordcomputer Ottilie behauptet, das sei normal.
 > Paket öffnen | Neugier siegt | paket
 > Ottilie befragen | sie weiß doch etwas | ottilie
-> Paket abwerfen | hinaus ins All damit | abwurf
+> Paket abwerfen | hinaus ins All damit | abwurf +abgeworfen
 @paket raumschiff
 Im Paket liegt ein Ei aus blauem Metall. Es tickt schneller, sobald man es ansieht. Auf der Unterseite steht in winziger Schrift: Nicht wärmen, nicht schütteln, auf keinen Fall "Guten Tag" sagen. Du hältst es in beiden warmen Händen.
 > Guten Tag sagen | nur ganz leise | wesen
 > Vorsichtig kühlen | ab in den Kartoffelsalat | salat
 @wesen raumschiff
-Das Ei springt auf, und heraus schaut ein Wesen, das aussieht wie eine Teekanne mit Flügeln. "Guten Tag!", ruft es. "Ich bin die Botschafterin vom Planeten Uff. Wir wollten wissen, ob ihr freundlich seid. Das war der Test."
+[!abgeworfen: Das Ei springt auf][abgeworfen: Du öffnest die Luke. In dem Paket steckt ein Ei aus blauem Metall. Es springt auf], und heraus schaut ein Wesen, das aussieht wie eine Teekanne mit Flügeln. "Guten Tag!", ruft es. "Ich bin die Botschafterin vom Planeten Uff. Wir wollten wissen, ob ihr freundlich seid. Das war der Test."
 > Tee anbieten | passt irgendwie | botschaft
 > Nach Uff fliegen | der Salat kann warten | uff
 > Test anzweifeln | wer testet hier eigentlich wen | pruefung
@@ -216,7 +216,7 @@ Du drückst das Ei tief in den Kartoffelsalat. Es hört auf zu ticken. Dafür be
 @asteroiden weltall
 Links ein Brocken, rechts ein Brocken, dann einer, der aussieht wie {eine Kartoffel|dein Mathelehrer|ein schlafender Hund}. Du steuerst, als hättest du nie etwas anderes getan. Dann siehst du es: Zwischen den Steinen treibt ein altes Schiff, dunkel und still.
 > Schiff betreten | anklopfen und hinein | wrack
-> Vorbeifliegen | der Salat wird schlecht | puenktlich
+> Vorbeifliegen | der Salat wird schlecht | puenktlich +schiff
 @wrack raumschiff
 Im alten Schiff ist alles ordentlich aufgeräumt. Auf dem Tisch steht eine Tasse, und sie dampft noch. Daneben liegt ein Zettel in deiner eigenen Handschrift: "Bitte nicht wieder umdrehen. Diesmal geradeaus. Und nimm die Tasse mit."
 > Geradeaus fliegen | dem Zettel glauben | schleife
@@ -229,7 +229,7 @@ Du drehst um. Es blitzt. Logbuch der Möwe 7, Tag 212. Unsere Fracht besteht aus
 @tasse raumschiff * ☕ Kaffee von gestern und morgen | Ein warmes Getränk in kalter Umgebung.
 Die Tasse wird niemals leer und niemals kalt. Wissenschaftler von sechs Planeten wollen sie untersuchen, aber du gibst sie nicht her. Man soll die wichtigen Dinge nicht erklären. Man soll sie trinken, solange sie warm sind, also immer.
 @puenktlich wueste * ⏱️ Pünktlich wie nie | Lass dich nicht ablenken, egal wie geheimnisvoll es ist.
-Du landest zwölf Minuten zu früh auf dem Mars. So etwas ist noch nie vorgekommen. Die Kolonie macht ein Foto, der Salat wird mit Musik empfangen, und du wirst Kurier zweiter Klasse. Nur nachts denkst du manchmal an das dunkle Schiff und fragst dich, wer dort wohl gewartet hat.
+Du landest zwölf Minuten zu früh auf dem Mars. So etwas ist noch nie vorgekommen. Die Kolonie macht ein Foto, der Salat wird mit Musik empfangen, und du wirst Kurier zweiter Klasse. [schiff: Nur nachts denkst du manchmal an das dunkle Schiff und fragst dich, wer dort wohl gewartet hat.][!schiff: Nur nachts denkst du manchmal an Ottilies geheimen Planeten und fragst dich, wie warm das Wasser dort wohl ist.]
 @vertrauen raumschiff
 "Du gibst mir das Steuer?", fragt Ottilie leise. "Das hat noch niemand getan." Sie fliegt durch das Feld wie eine Tänzerin, und im Funk läuft dazu ein Walzer. Dahinter glitzert ein Planet, der auf keiner Karte steht. "Den habe ich für mich behalten", sagt sie. "Willst du ihn sehen?"
 > Gerne landen | sie freut sich so | planet
