@@ -131,8 +131,8 @@ const SongLib = (() => {
   function tier(meta, game, override) { const r = rate(meta, game, override); return r ? tierOf(r.nps) : null; }
   function uses(meta, game) { return !meta.missing && (!meta.use || meta.use[game] !== false); }
   // Auswahl fürs Spielmenü
-  // Im Alltag reichen zwei: „genau“ und „einfacher“. Die älteren Erkennungen stehen unter „erweitert“.
-  const SIMPLE = { quasar53: '🎯 genau', quasar54: '🙂 einfacher (weniger Steine)' };
+  // Oben stehen die beiden Quasar-Versionen, darunter die älteren (Pulsar, Nova).
+  const SIMPLE = { quasar53: ENGINES.quasar53, quasar54: ENGINES.quasar54 };
   const engineName = e => SIMPLE[e] || ENGINES[e];
   const engineChoices = game => [['auto', `wie eingestellt (${engineName(globalEngine(game))})`]].concat(Object.keys(SIMPLE).map(e => [e, SIMPLE[e]]),
     [['group', 'Ältere Erkennungen']], Object.keys(ENGINES).filter(e => !SIMPLE[e]).map(e => [e, ENGINES[e]]));

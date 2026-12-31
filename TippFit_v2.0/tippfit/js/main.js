@@ -204,11 +204,10 @@
     const job = SongLib.job, el = job && $('song-list').querySelector(`[data-job="${job.id}"]`);
     if (el) el.textContent = jobText(job); else renderSongs();
   }
-  let oldEngines = false;   // „erweitert“: auch die älteren Erkennungen anbieten
   function renderSongs() {
     const list = SongLib.list(), job = SongLib.job, queued = SongLib.queued;
     const E = SongLib.ENGINES, opts = sel => { const S = SongLib.SIMPLE, o = e => `<option value="${e}"${e === sel ? ' selected' : ''}>${S[e] || E[e]}${e === SongLib.DEFAULT_ENGINE ? ' (Standard)' : ''}</option>`, old = Object.keys(E).filter(e => !S[e]);
-      return Object.keys(S).map(o).join('') + (oldEngines || !S[sel] ? `<optgroup label="Ältere Erkennungen">${old.map(o).join('')}</optgroup>` : ''); };
+      return Object.keys(S).map(o).join('') + `<optgroup label="Ältere Erkennungen">${old.map(o).join('')}</optgroup>`; };
     for (const g of ['rhythm', 'orbit']) { const el = $('beat-engine-' + g); if (el) el.innerHTML = opts(SongLib.globalEngine(g)); }
     if ($('engine-info')) $('engine-info').innerHTML = Object.keys(E).map(e => `<li><b>${E[e]}:</b> ${escapeHTML(SongLib.ENGINE_INFO[e])}</li>`).join('');
     const state = m => {
@@ -292,7 +291,6 @@
       renderSongs();
     });
     window.addEventListener('songlib-progress', songProgress);
-    $('engine-more').addEventListener('toggle', e => { oldEngines = e.target.open; renderSongs(); });
     $('song-add').addEventListener('click', async () => {
       const f = $('song-file').files[0];
       const msg = $('song-msg');
