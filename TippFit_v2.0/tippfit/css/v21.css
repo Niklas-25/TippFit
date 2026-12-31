@@ -32,7 +32,7 @@
 .bg-tools button.on { border-color: #fff; background: rgba(255,255,255,.35); }
 .bg-tools button:hover { background: rgba(255,255,255,.3); }
 body:is([data-screen=balloon], [data-screen=reaction], [data-screen=rhythm], [data-screen=speed], [data-screen=lesson], [data-screen=race], [data-screen=words]) .bg-tools { display: none; }
-:root[data-motion="off"] .bg-tools { display: none; }
+:root[data-motion="off"] body:not(.bg-stage) .bg-tools, :root[data-motion="off"] .bg-tools:not(.lab-tools, .lab-side) { display: none; }
 
 /* Comic: Seite blättert beim Wechsel */
 @keyframes comicFlip { 0% { transform: perspective(1400px) rotateY(-14deg) translateX(-30px); opacity: .2; transform-origin: left center; } 100% { transform: none; opacity: 1; } }

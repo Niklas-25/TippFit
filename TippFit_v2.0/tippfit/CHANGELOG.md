@@ -1,5 +1,32 @@
 # TippFit – Änderungen
 
+## Neu in Version 1.1.0
+
+Das Design **🧪 Labor** ist neu gebaut. Man öffnet es mit „🧪 Labor frei“.
+
+**Versuche**
+
+- **76 Versuche** in sieben Themen, von Wasser und Lösungen über Gase, Feuer und Metalle bis Natur und Küche. Am Ende steht dabei, was dahintersteckt.
+- **Checkliste rechts:** Jeder Schritt wird abgehakt, sobald er wirklich geschafft ist. Eine Markierung zeigt, wohin der Stoff gehört. Ein Knopf nimmt den richtigen Stoff in die Hand, „▶ Vormachen“ zeigt den Schritt.
+- **Der Versuch bleibt stehen**, auch bei Klicks an anderer Stelle oder auf anderen Seiten. Nur „🧪 Neuer Versuch“ wechselt ihn. Nach dem Neuladen wird er neu aufgebaut.
+- **✨ Entdeckungen:** 67 Reaktionen zum Finden, auch ohne Versuch.
+
+**Physik**
+
+- **Gase gehen nicht mehr verloren.** Unter einem Dach bleiben sie, durch ein Loch entweichen sie. Leichte Gase steigen auf, schwere bleiben unten.
+- **Feuer braucht Sauerstoff.** Es verbraucht ihn und macht Kohlendioxid daraus. Unter etwa 15 % Sauerstoff gehen Brenner, Kerze und Feuer aus.
+- **Pflanzen** machen bei Licht aus Kohlendioxid wieder Sauerstoff.
+- Jede Stelle hat eine eigene Temperatur. Wasser kocht bei 100 °C, Dampf wird an kalten Stellen wieder Wasser, Metalle glühen und schmelzen. Zu viel Druck sprengt Glas.
+
+**Anzeige und Werkzeuge**
+
+- **Fenster oben rechts:** zeigt den Stoff unter dem Zeiger, seine Temperatur und bei geschlossenen Räumen Sauerstoff, Gase und Druck.
+- **Neun Gase** mit eigener Farbe und eigenem Muster, auf Wunsch mit Namen im Bild.
+- Viele neue Stoffe, acht Gefäße zum Aufstellen, Laser, Hitze- und Kälte-Pinsel, Rühren, Wärmebild, Licht aus, Tempo und „Rückgängig“.
+- **Ohne Maus:** „⌨️ Zeiger“ wird mit den Pfeiltasten bewegt, die Leertaste füllt ein. Alle Versuche gehen auch mit „▶ Vormachen“.
+- Das Labor läuft auf der freien Fläche auch bei „Animationen aus“, dann ohne Wackeln und Leuchten.
+- Zehn neue Erfolge für Versuche und Entdeckungen.
+
 ## Neu in Version 1.0.1
 
 Die Zählung beginnt neu: 1.0.1 folgt auf 3.3. Diese Version behebt die Fehler aus dem großen Test. Alte Sicherungsdateien lassen sich weiter einspielen.

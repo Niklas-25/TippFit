@@ -103,6 +103,7 @@ const Achievements = (() => {
           flightStorm: max(f.filter(s => s.extra && s.extra.storm).map(s => s.metrics.dist || 0)),
           storyEnds: st.ends, storyFull: st.full, storyStarted: st.started, storyScenes: by('story').reduce((a, s) => a + ex(s, 'scenes'), 0),
           storyWays: st.ways || 0, secrets: typeof Secrets !== 'undefined' ? Secrets.count() : 0,
+          labDone: Store.get('bgx_labDone', []).length, labFound: Store.get('bgx_labFound', []).length,   // v1.1: Versuche und Entdeckungen im Labor
           // v3.1: ganz gespielte Klavierstücke
           pianoDone: typeof Klavier !== 'undefined' ? Klavier.played() : 0, pianoVolk: typeof Klavier !== 'undefined' ? Klavier.played('volk') : 0, pianoFest: typeof Klavier !== 'undefined' ? Klavier.played('fest') : 0, pianoPct: typeof Klavier !== 'undefined' ? max(Object.values(Klavier.best()).map(x => x.pct || 0)) : 0
         };
@@ -297,6 +298,14 @@ const Achievements = (() => {
   tiers('Geheimnisse', '🤫', [1, 3, 6, 10, 15, typeof Secrets !== 'undefined' ? Secrets.LIST.length : 21],
     v => v === 1 ? 'Da war doch was' : v >= 20 ? 'Nichts bleibt verborgen' : `${v} Geheimnisse`, v => `Entdecke ${v === 1 ? 'ein Geheimnis' : v + ' Geheimnisse'} in „Papierflieger“ und „Tipp-Abenteuer“.`, st => st.secrets);
 
+  // v1.1: Labor (gehört zu einem Design aus dem Shop, deshalb für die Legenden nicht nötig: side)
+  const nLab = typeof LabVersuche !== 'undefined' ? LabVersuche.LIST.length : 76;
+  tiers('Labor-Versuche', '🧪', [1, 5, 15, 30, 50, nLab],
+    v => v === 1 ? 'Dein erster Versuch' : v === nLab ? 'Chef im Labor' : `${v} Versuche geschafft`, v => `Schließe im Design „Labor“ ${v === 1 ? 'einen Versuch' : v + ' verschiedene Versuche'} ab.`, st => st.labDone);
+  tiers('Entdeckungen', '✨', [5, 15, 30, 50],
+    v => `${v} Entdeckungen`, v => `Finde im Design „Labor“ ${v} verschiedene Reaktionen.`, st => st.labFound);
+  LIST.forEach(a => { if (a.cat === 'Labor-Versuche' || a.cat === 'Entdeckungen') a.side = true; });
+
   // LEGENDEN: Ziele, die man in der Schulzeit (Klasse 5 bis 9, etwa 100 bis 130 Übungsstunden) kaum erreicht.
   // Sie bleiben verborgen, bis alle normalen Erfolge geschafft sind. Hier steht je Reihe das letzte normale Ziel.
   const NORMAL = { 'Fleiß': 1500, 'Übungszeit': 6000, 'Anschläge': 1000000, 'Dranbleiben': 30, 'Übungstage': 200, 'Sorgfalt': 250, 'Fehlerfrei': 50, 'Ø Genauigkeit': 95, 'Münzen': 2500,
@@ -321,6 +330,7 @@ const Achievements = (() => {
     { id: 'orbit', icon: '🪐', label: 'Planeten-Tanz', cats: ['Planeten-Level', 'Planeten-Perfekt', 'Planeten-Sterne'] },
     { id: 'flight', icon: '✈️', label: 'Papierflieger', cats: ['Flugweite', 'Reisekilometer', 'Goldene Wörter', 'Flugkunst', 'Höchsttempo', 'Sturmflieger'] },
     { id: 'story', icon: '📖', label: 'Tipp-Abenteuer', cats: ['Enden-Sammlung', 'Bücherregal', 'Kartograf', 'Neue Wege', 'Seitenzahl'] },
+    { id: 'lab', icon: '🧪', label: 'Labor', cats: ['Labor-Versuche', 'Entdeckungen'] },
     { id: 'secret', icon: '🤫', label: 'Geheimnisse', cats: ['Geheimnisse'] },
     { id: 'songs', icon: '🎧', label: 'Eigene Lieder', cats: ['Eigene Lieder', 'Lieder-Sterne', 'Lieder-Tempo', 'Lieder-Treffer'] }
   ];
@@ -340,7 +350,7 @@ const Achievements = (() => {
   function earned() { return Store.get('achievements', {}); }
   function count() { return Object.keys(earned()).length; }
   // Alle normalen Erfolge geschafft? Dann erscheinen die Legenden.
-  const allBasic = (got = earned()) => BASIC.every(a => got[a.id]);
+  const allBasic = (got = earned()) => BASIC.every(a => a.side || got[a.id]);
   const basicCount = (got = earned()) => BASIC.filter(a => got[a.id]).length;
   // Sichtbar sind normale Erfolge und Legenden, die schon offen oder früher erreicht worden sind
   const visible = (a, got, open) => !a.epic || open || !!got[a.id];

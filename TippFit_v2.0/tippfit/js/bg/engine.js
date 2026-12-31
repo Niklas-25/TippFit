@@ -40,7 +40,9 @@ const BG = (() => {
   const inGame = () => GAMES.includes(document.body.dataset.screen);
   const runInGame = () => cfg().bgInGame === 'on';
   const motionOff = () => Settings.motionOff();
-  function frozen() { return (inGame() && !runInGame()) || motionOff() || document.body.dataset.screen === 'story'; }   // v3.1: im Tipp-Abenteuer liegt die Bühne davor
+  // live: Szenen zum Selbermachen (Labor) laufen auf der freien Bühne auch bei „Animationen aus“, denn dort startet jede Bewegung von Hand und lässt sich anhalten
+  const liveNow = () => !!(cur && cur.def.live && document.body.classList.contains('bg-stage'));
+  function frozen() { return (inGame() && !runInGame()) || (motionOff() && !liveNow()) || document.body.dataset.screen === 'story'; }   // v3.1: im Tipp-Abenteuer liegt die Bühne davor
 
   // ---------- Werkzeuge für die Szenen ----------
   const U = {
@@ -399,7 +401,7 @@ const BG = (() => {
   // ---------- Bildschirm wackeln (z. B. T-Rex-Schritte) ----------
   let shakeT = 0;
   function shake(px = 4, ms = 160) {
-    if (frozen() || inGame()) return;
+    if (frozen() || inGame() || motionOff()) return;
     const el = document.getElementById('app'); if (!el) return;
     const t0 = performance.now();
     cancelAnimationFrame(shakeT);

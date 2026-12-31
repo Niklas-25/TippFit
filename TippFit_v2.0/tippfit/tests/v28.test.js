@@ -1,4 +1,4 @@
-// v2.8: Quasar 5.4, Labor (neue Stoffe, Laser), Galaxie (Kometen)
+// v2.8: Quasar 5.4, Galaxie (Kometen)
 const test = require('node:test');
 const assert = require('node:assert');
 const { load } = require('./helpers');
@@ -39,44 +39,6 @@ test('Quasar 5.4 verändert die gespeicherte Analyse nicht', () => {
   const c = quasar(), an = song(), vorher = JSON.stringify(an);
   c.get('Quasar54').refine(an); c.get('Quasar54').rating(an, 96);
   assert.equal(JSON.stringify(an), vorher);
-});
-
-// ---------- Labor ----------
-function lab() {
-  const c = load([]);
-  c.BG = { U: { sound: () => null }, register() {}, shake() {} };
-  c.document.createElement = () => ({ getContext: () => ({ createImageData: (w, h) => ({ data: { buffer: new ArrayBuffer(w * h * 4) } }), putImageData() {} }) });
-  Object.assign(c, { Uint8Array, Uint32Array });
-  require('vm').runInContext(require('fs').readFileSync(require('path').join(__dirname, '../js/bg/lab-sandbox.js'), 'utf8'), c);
-  const L = c.LabSandbox, S = { w: 240, h: 240, q: 1, data: { brush: 2 } }, G = L.grid(S);
-  const fill = (x0, y0, x1, y1, ...ty) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) L.set(G, y * G.gw + x, ty[(x + y) % ty.length]); };
-  const n = id => G.t.reduce((a, v) => a + (v === id), 0);
-  return { L, S, G, fill, n, I: L.ids, run: k => { for (let i = 0; i < k; i++) L.step(S, G); } };
-}
-test('Labor: jeder Stoff steht in genau einem Fach und hat eine Erklärung', () => {
-  const { L } = lab(), all = L.TABS.flatMap(t => t[3]);
-  assert.equal(new Set(all.map(x => x[0])).size, all.length);
-  all.forEach(([id, tip]) => assert.ok(tip && tip.length > 15 && !/["<>]/.test(tip), String(id)));
-  L.TABS.forEach(t => assert.ok(t[3].length <= 8, t[2]));
-});
-test('Labor: Peroxid + Hefe schäumt, Schaum fällt wieder zusammen', () => {
-  const { fill, n, I, run } = lab();
-  fill(20, 45, 40, 60, I.H2O2); fill(27, 41, 33, 45, I.YEAST); run(150);
-  const viel = n(I.FOAM); assert.ok(viel > 400, 'Schaum ' + viel); run(2500); assert.ok(n(I.FOAM) < viel / 4);
-});
-test('Labor: Eisen rostet, Stickstoff friert Wasser ein, Kalk sprudelt in Säure, Rotkohl zeigt sauer und basisch', () => {
-  let l = lab(); l.fill(0, 40, 60, 60, l.I.BRINE); l.fill(20, 50, 30, 60, l.I.FE); l.run(1500); assert.ok(l.n(l.I.RUST) > 3);
-  l = lab(); l.fill(0, 45, 60, 60, l.I.WATER); l.fill(10, 30, 50, 42, l.I.LN2); l.run(200); assert.ok(l.n(l.I.ICE) > 30);
-  l = lab(); l.fill(0, 45, 60, 60, l.I.ACID); l.fill(20, 40, 30, 45, l.I.LIME); l.run(120); assert.ok(l.n(l.I.LIME) < 25 && l.n(l.I.CO2) > 5);
-  l = lab(); l.fill(0, 45, 60, 60, l.I.CAB); l.fill(20, 40, 30, 45, l.I.VINEGAR); l.run(300); assert.ok(l.n(l.I.CABR) > 50);
-  l = lab(); l.fill(0, 45, 60, 60, l.I.CAB); l.fill(20, 40, 30, 45, l.I.SODA); l.run(300); assert.ok(l.n(l.I.CABG) > 50);
-});
-test('Labor: Laser geht durch Glas, schmilzt viel schneller als der Hitze-Pinsel und zündet Rost + Aluminium', () => {
-  const zeit = p => { const { L, S, G, I } = lab(); let k = 0; for (let q = 0; q < 200; q++) { L.set(G, 210, I.SAND); while (G.t[210] === I.SAND) { L.heat(S, G, 210, 10, 10, p); k++; } } return k / 200; };
-  assert.ok(zeit(1) > 8 * zeit(15));
-  const l = lab(); l.fill(0, 40, 60, 41, l.I.GLASS); l.fill(10, 50, 50, 60, l.I.RUST, l.I.AL);
-  for (let i = 0; i < 40; i++) { l.L.laser(l.S, l.G, 120, 230); l.run(1); }
-  assert.equal(l.n(l.I.GLASS), 60); assert.ok(l.n(l.I.IRONL) > 20, 'flüssiges Eisen ' + l.n(l.I.IRONL));
 });
 
 // ---------- Galaxie ----------

@@ -1,6 +1,6 @@
 # TippFit – 10-Finger-Training für die Schule
 
-Version 1.0.1 · [Was ist neu?](CHANGELOG.md) · [Anleitung zum Ausdrucken](ANLEITUNG.html)
+Version 1.1.0 · [Was ist neu?](CHANGELOG.md) · [Anleitung zum Ausdrucken](ANLEITUNG.html)
 
 Ein Tippspiel im Browser. **Starten: Doppelklick auf `index.html`.** Es braucht kein Internet, keine Installation und keine Adminrechte (aktuelles Chrome, Edge oder Firefox).
 
@@ -65,9 +65,10 @@ Der Fortschritt liegt nur im Browser dieses Rechners. Darum am Ende der Stunde u
 
 ## Motivation
 
-- **🏅 Erfolge:** 323 Ziele, viele leichte für den Anfang. Sind alle geschafft, erscheinen 181 Legenden. Mit ihnen schaltet man Designs und Sounds frei.
+- **🏅 Erfolge:** 333 Ziele, viele leichte für den Anfang. Sind alle geschafft (die 10 für das Labor zählen dabei nicht), erscheinen 181 Legenden. Mit ihnen schaltet man Designs und Sounds frei.
 - **🪙 Münzen:** Für richtige Anschläge ab 80 % Genauigkeit, Rekorde und Erfolge. Im Shop gibt es Profilbilder, Designs, Sounds, Spiel-Hintergründe, Planeten und Teile für das eigene Rennauto und den Papierflieger. Es geht nie um echtes Geld.
 - **✈️ Flieger-Werkstatt:** Zehn Modelle (nur mit geflogenen Metern freischaltbar), Papier, Farben, Sticker und Spuren, dazu ein eigener Name und eine selbst gemalte Zeichnung.
+- **🧪 Labor:** Im Design „Labor“ (90 Münzen im Shop) gibt es bei „🧪 Labor frei“ 76 Versuche mit Checkliste zum Nachmachen.
 - **📈 Fortschritt:** Lernkurve, Bestwerte, Tagesziel und Übungskalender.
 
 ## Eigene Lieder
@@ -123,6 +124,7 @@ Kein Build, keine Pakete: Dateien ändern und `index.html` neu laden.
 | Eigene Lieder und Takt-Erkennung | `js/songlib.js`, `js/quasar.js`, `js/quasar54.js`, `js/beat2.js` |
 | Bildschirmwechsel, Tastatur, Fenster und Fokus | `js/app.js` |
 | Bewegte Hintergründe | `js/bg/`, `js/scenes.js`, `js/galaxyfx.js`, `js/galaxycomets.js` |
+| Labor | `js/bg/lab-sandbox.js` (Stoffe und Physik), `js/bg/lab-versuche.js` (Versuche), `js/bg/lab-ui.js` (Bedienung) |
 | Aussehen | `css/` (Grundlage: `style.css`) |
 
 **Tests** der Rechenlogik (nur [Node.js](https://nodejs.org) nötig), im Ordner `tippfit`:

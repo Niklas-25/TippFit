@@ -124,36 +124,66 @@ body.bg-stage { overflow: hidden; }
 body:is([data-screen=balloon], [data-screen=reaction], [data-screen=rhythm], [data-screen=speed], [data-screen=lesson], [data-screen=race], [data-screen=words], [data-screen=orbit]) .bg-stage-btn { display: none; }
 :root[data-motion="off"] .screen.active > * { transition: none; }
 
-/* ===== v23/v2.8: Labor-Sandbox – Werkzeugleiste mit Fächern (senkrecht am linken Rand) ===== */
-.bg-tools.lab-tools { left: 8px; top: 84px; bottom: auto; display: block; width: 86px; box-sizing: border-box; padding: 6px; background: rgba(6,18,18,.82); border: 1px solid rgba(120,220,200,.25); }
+/* ===== Labor: Werkzeugleiste links, Anzeige und Versuch rechts ===== */
+.bg-tools.lab-tools { left: 8px; top: 84px; bottom: auto; display: block; width: 86px; max-height: calc(100vh - 150px); overflow-y: auto; box-sizing: border-box; padding: 6px; background: rgba(6,18,18,.9); border: 1px solid rgba(120,220,200,.25); scrollbar-width: thin; scrollbar-color: #4c8f82 transparent; }
 .lab-tabs, .lab-mats, .lab-acts { display: grid; grid-template-columns: repeat(2, 34px); gap: 4px; }
 .lab-tools button { width: 34px; height: 34px; font-size: .72rem; font-weight: 800; border-radius: 8px; border: 2px solid rgba(255,255,255,.22); padding: 0; }
 .lab-tools .lab-tab { background: rgba(255,255,255,.08); font-size: 1rem; }
-.lab-tools .lab-tab.on { background: #1d6f5e; border-color: #7ff0d4; }
+.lab-tools .lab-tab.on, .lab-acts button.on:not(.lab-mat) { background: #1d6f5e; border-color: #7ff0d4; }
 .lab-tools button.lab-mat.on { border-color: #fff; box-shadow: 0 0 0 2px #3ad0a8; }
-.lab-tools .lab-nm, .lab-tools .lab-tip, .lab-tools .lab-idea { display: none; }
-.lab-tools .lab-head { margin: 7px 0 4px; padding-top: 6px; border-top: 1px solid rgba(120,220,200,.3); color: #bff5e6; font: 700 .7rem/1.15 system-ui, sans-serif; text-align: center; }
+.lab-tools .lab-nm, .lab-tools .lab-tip { display: none; }
+body:not(.bg-stage) .lab-tools .lab-free { display: none; }
+.lab-tools .lab-head { margin: 7px 0 4px; padding-top: 6px; border-top: 1px solid rgba(120,220,200,.3); color: #bff5e6; font: 700 .7rem/1.15 system-ui, sans-serif; text-align: center; hyphens: auto; }
 .lab-tools .lab-acts { margin-top: 7px; padding-top: 7px; border-top: 1px solid rgba(120,220,200,.3); }
 .lab-tools .lab-info { margin: 6px 0 0; color: #dff; font: 600 .7rem/1.25 system-ui, sans-serif; text-align: center; overflow-wrap: anywhere; hyphens: auto; }
 /* „Labor frei“: Platz für Namen und Erklärung */
-@media (min-width: 761px) and (min-height: 700px) {
-  body.bg-stage .bg-tools.lab-tools { width: 272px; padding: 10px; }
-  body.bg-stage .lab-tabs, body.bg-stage .lab-mats, body.bg-stage .lab-acts { grid-template-columns: repeat(2, 1fr); gap: 5px; }
-  body.bg-stage .lab-tools button { width: 100%; height: 36px; display: flex; align-items: center; gap: 6px; padding: 0 7px; font-size: .74rem; text-align: left; }
-  body.bg-stage .lab-tools .lab-ic { flex: none; min-width: 22px; text-align: center; }
-  body.bg-stage .lab-tools .lab-nm { display: block; font-size: .76rem; font-weight: 700; line-height: 1.05; overflow-wrap: anywhere; hyphens: auto; }
+@media (min-width: 761px) and (min-height: 600px) {
+  body.bg-stage .bg-tools.lab-tools { width: 300px; padding: 9px; max-height: calc(100vh - 96px); }
+  body.bg-stage .lab-tabs, body.bg-stage .lab-mats, body.bg-stage .lab-acts { grid-template-columns: repeat(3, 1fr); gap: 4px; }
+  body.bg-stage .lab-tools button { width: 100%; height: 38px; display: flex; align-items: center; gap: 4px; padding: 0 5px; text-align: left; overflow: hidden; }
+  body.bg-stage .lab-tools .lab-ic { flex: none; font-size: .95rem; }
+  body.bg-stage .lab-tools .lab-mats .lab-ic { display: none; }
+  body.bg-stage .lab-tools .lab-nm { display: block; min-width: 0; font-size: .74rem; font-weight: 700; line-height: 1.08; overflow-wrap: anywhere; hyphens: auto; }
+  body.bg-stage .lab-tools .lab-mats .lab-nm { width: 100%; text-align: center; }
   body.bg-stage .lab-tools .lab-tip { display: block; margin-top: 3px; font-weight: 500; }
   body.bg-stage .lab-tools .lab-head { font-size: .82rem; text-align: left; }
-  body.bg-stage .lab-tools .lab-info { font-size: .8rem; line-height: 1.35; text-align: left; min-height: 5.4em; }
+  body.bg-stage .lab-tools .lab-info { font-size: .82rem; line-height: 1.35; text-align: left; min-height: 5.4em; }
 }
-@media (max-width: 760px), (max-height: 620px) {
-  .bg-tools.lab-tools { width: auto; top: auto; bottom: 70px; right: 8px; max-width: 420px; }
+/* rechte Seite */
+.bg-tools.lab-side { display: none; left: auto; right: 10px; top: 130px; bottom: auto; width: 316px; max-height: calc(100vh - 142px); box-sizing: border-box; flex-direction: column; flex-wrap: nowrap; gap: 8px; padding: 0; background: none; border: 0; color: #eafffa; font: 500 .92rem/1.4 system-ui, sans-serif; }
+body.bg-stage .bg-tools.lab-side { display: flex; }
+.lab-read, .lab-exp { background: rgba(6,18,18,.93); border: 1px solid rgba(120,220,200,.35); border-radius: 14px; box-sizing: border-box; width: 100%; padding: 10px 12px; }
+.lab-read { flex: none; min-height: 104px; display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-content: start; }
+.lab-rn { font-size: .98rem; line-height: 1.25; overflow-wrap: anywhere; } .lab-rn i { display: inline-block; width: 13px; height: 13px; border-radius: 4px; border: 1px solid #cff; margin-right: 7px; vertical-align: -1px; }
+.lab-rt { font-size: 1.05rem; font-weight: 800; color: #ffe08a; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lab-tb { grid-column: 1 / -1; position: relative; height: 7px; border-radius: 4px; background: linear-gradient(90deg, #a07cff 0, #4a9cff 12%, #3ad0a8 24%, #ffd84a 50%, #ff6a2a 75%, #fff 100%); } .lab-tb i { position: absolute; top: -3px; width: 5px; height: 13px; margin-left: -2px; border-radius: 3px; background: #fff; box-shadow: 0 0 0 2px #04100f; }
+.lab-rs { grid-column: 1 / -1; font-size: .82rem; line-height: 1.35; color: #cdeee6; }
+.lab-exp { min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #4c8f82 transparent; }
+.lab-side .lab-h { margin: 0; font-size: 1.05rem; line-height: 1.25; color: #fff; } .lab-side .lab-h3 { margin: 8px 0 4px; font-size: .92rem; color: #bff5e6; } .lab-side .lab-count { margin: 2px 0 6px; font-size: .84rem; font-weight: 700; color: #ffe08a; }
+.lab-bar { height: 6px; border-radius: 4px; background: rgba(255,255,255,.16); overflow: hidden; } .lab-bar i { display: block; height: 100%; background: #3ad0a8; transition: width .3s; }
+.lab-steps { list-style: none; margin: 8px 0 0; padding: 0; counter-reset: s; } .lab-steps li { display: flex; gap: 8px; padding: 6px 7px; border-radius: 10px; color: #cfe6e0; } .lab-steps li.ok { color: #b5d6cd; } .lab-steps li.now { background: rgba(58,208,168,.16); outline: 2px solid #3ad0a8; outline-offset: -2px; color: #fff; font-weight: 600; } .lab-tick { flex: none; }
+.lab-do { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+.bg-tools.lab-side button { width: auto; height: auto; min-height: 34px; padding: 5px 10px; font: 700 .84rem/1.2 system-ui, sans-serif; border-radius: 9px; border: 2px solid rgba(255,255,255,.3); background: rgba(255,255,255,.12); color: #fff; }
+.bg-tools.lab-side button.lab-chip { border-color: #fff; background: #1d6f5e; }
+.bg-tools.lab-side button:hover { filter: brightness(1.15); }
+.lab-foot { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding-top: 9px; border-top: 1px solid rgba(120,220,200,.3); }
+.bg-tools.lab-side button.lab-new { background: #1d6f5e; border-color: #7ff0d4; }
+.lab-why { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: rgba(255,224,138,.12); } .lab-why p { margin: 0; } .lab-why .lab-h3 { margin-top: 0; color: #ffe08a; } .lab-why .lab-eq { margin-top: 6px; font-weight: 800; color: #fff; }
+.lab-cats { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; } .bg-tools.lab-side .lab-cats button { padding: 4px 0; font-size: 1.05rem; } .bg-tools.lab-side .lab-cats button.on, .bg-tools.lab-side .lab-list button.on { background: #1d6f5e; border-color: #7ff0d4; }
+.lab-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; } .bg-tools.lab-side .lab-list button { width: 100%; text-align: left; font-weight: 600; } .lab-found li { padding: 3px 4px; font-size: .88rem; } .lab-open { color: #ffe08a; }
+@media (max-width: 1080px) and (min-width: 761px) { .bg-tools.lab-side { width: 264px; } body.bg-stage .bg-tools.lab-tools { width: 236px !important; } body.bg-stage .lab-tabs, body.bg-stage .lab-mats, body.bg-stage .lab-acts { grid-template-columns: repeat(2, 1fr) !important; } }
+@media (max-width: 760px), (max-height: 599px) {
+  .bg-tools.lab-tools { width: auto; top: auto; bottom: 8px; left: 8px; right: 8px; max-height: 26vh; }
   .lab-tabs, .lab-mats, .lab-acts { grid-template-columns: repeat(auto-fill, 34px); }
   .lab-tools .lab-head { display: none; } .lab-tools .lab-mats { margin-top: 6px; }
 }
+@media (max-width: 760px) { .bg-tools.lab-side { left: 8px; right: 8px; width: auto; top: 124px; max-height: 32vh; } .lab-read { min-height: 0; padding: 6px 10px; } .lab-exp { padding: 8px 10px; } }
+@media (max-height: 599px) and (min-width: 761px) { body .bg-tools.lab-tools { width: 212px !important; right: auto; top: 84px; max-height: calc(100vh - 92px); } body.bg-stage .lab-tabs, body.bg-stage .lab-mats, body.bg-stage .lab-acts { grid-template-columns: repeat(auto-fill, 34px) !important; } body:not(.bg-stage) .bg-tools.lab-tools { width: 86px !important; } }
+/* Hinweise nicht über die Checkliste legen */
+body.bg-stage:has(#lab-side) .bg-toast { right: auto; left: 50%; transform: translateX(-50%); top: 132px; bottom: auto; }
+@media (max-width: 760px) { body.bg-stage:has(#lab-side) .bg-toast { top: auto; bottom: calc(26vh + 16px); } }
 /* Handy: ohne „Labor frei“ gibt es keine freie Fläche zum Malen, dann verdeckt die Leiste nur die Kacheln */
 @media (max-width: 760px) { body:not(.bg-stage) .bg-tools.lab-tools { display: none; } }
-@media (min-width: 761px) and (min-height: 700px) { body.bg-stage .lab-tools .lab-ic[data-same] { display: none; } body.bg-stage .lab-tools .lab-idea { display: flex; } }
 body.bg-stage .bg-stage-btn { top: 78px; bottom: auto; }
 
 /* ===== v23: Startseite – Lektionen links allein, Rest rechts gleichmäßig ===== */
